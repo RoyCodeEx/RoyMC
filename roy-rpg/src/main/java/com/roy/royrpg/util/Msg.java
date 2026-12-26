@@ -1,0 +1,68 @@
+package com.roy.royrpg.util;
+
+import com.roy.royrpg.RoyRPGPlugin;
+import java.util.Map;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+
+/** MiniMessage helper: reads messages from config.yml with {placeholder} substitution. */
+public final class Msg {
+    private static final MiniMessage MM = MiniMessage.miniMessage();
+
+    private Msg() {
+    }
+
+    public static Component parse(String raw, Map<String, String> placeholders) {
+        String input = raw == null ? "" : raw;
+        if (placeholders != null) {
+            for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+                String value = entry.getValue() == null ? "" : entry.getValue();
+                input = input.replace("{" + entry.getKey() + "}", value);
+            }
+        }
+        try {
+            return MM.deserialize(input);
+        } catch (RuntimeException ex) {
+            return Component.text(input);
+        }
+    }
+
+    public static Component prefix(RoyRPGPlugin plugin) {
+        return parse(plugin.getConfig().getString("messages.prefix",
+                "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <dark_gray>»</dark_gray> "), Map.of());
+    }
+
+    public static Component raw(RoyRPGPlugin plugin, String key, Map<String, String> placeholders) {
+        String template = plugin.getConfig().getString("messages." + key,
+                "<red>[누락된 메시지: " + key + "]</red>");
+        return parse(template, placeholders);
+    }
+
+    public static void send(org.bukkit.command.CommandSender sender, RoyRPGPlugin plugin, String key, Map<String, String> placeholders) {
+        if (sender == null) {
+            return;
+        }
+        sender.sendMessage(prefix(plugin).append(Component.space()).append(raw(plugin, key, placeholders)));
+    }
+
+    public static void sendRaw(org.bukkit.command.CommandSender sender, RoyRPGPlugin plugin, String template, Map<String, String> placeholders) {
+        if (sender == null) {
+            return;
+        }
+        sender.sendMessage(prefix(plugin).append(Component.space()).append(parse(template, placeholders)));
+    }
+
+    public static void actionBar(org.bukkit.entity.Player player, RoyRPGPlugin plugin, String key, Map<String, String> placeholders) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        player.sendActionBar(raw(plugin, key, placeholders));
+    }
+
+    public static void actionBarRaw(org.bukkit.entity.Player player, String template, Map<String, String> placeholders) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        player.sendActionBar(parse(template, placeholders));
+    }
+}

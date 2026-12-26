@@ -1,0 +1,23 @@
+name: RoyRPG
+version: '${version}'
+main: com.roy.royrpg.RoyRPGPlugin
+description: Paper 26.3 RoyRPG 0.1.0 - weapon skills, special enchant books, gathering jobs
+author: Roy
+api-version: '26.3'
+depend: [RoyCore]
+
+commands:
+  royrpg:
+    description: RoyRPG 상태·관리자 명령어
+    usage: /royrpg <status|skill|reload|givebook|xp|setlevel|info>
+  job:
+    description: 보조직업 선택·전환·상태
+    usage: /job <status|list|switch|choose> [직업]
+
+permissions:
+  royrpg.use:
+    description: RoyRPG 일반 기능 사용 (스킬·보조직업·상태 확인)
+    default: true
+  royrpg.admin:
+    description: RoyRPG 관리자 (reload, givebook, xp, setlevel, info)
+    default: op

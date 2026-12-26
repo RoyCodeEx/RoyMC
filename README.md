@@ -4,8 +4,8 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
 - 루트 프로젝트 이름: `RoyMC`
-- 현재 빌드 대상: `roy-core` (RoyCore 1.1.0)
-- 예정 모듈: `roy-rpg` (2차), `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
+- 현재 빌드 대상: `roy-core` (RoyCore 1.1.0) + `roy-rpg` (RoyRPG 0.1.0)
+- 예정 모듈: `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
 
 ---
 
@@ -14,14 +14,14 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 | 단계 | 모듈 폴더 | 플러그인 (`plugin.yml` name) | 상태 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|---|
 | 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.1.0 | 공통 PDC·SQLite API, 출석부, 포탈(귀환 주문서·마을 포탈·복귀 영역) | 없음 |
-| 2차 | `roy-rpg` | **RoyRPG** | 예정 (README만 있음) | 보조 직업, 스킬, 특수 인챈트 북 | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
+| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.1.0 (1차 범위) | 무기 스킬 8종, 특수 인챈트 북 10종, 보조직업 4종 | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 예정 (README만 있음) | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
 ### 저장소 구조
 
 ```text
 RoyMC/
-├─ settings.gradle.kts        # rootProject.name = "RoyMC", include("roy-core")  (+ 주석 처리된 roy-rpg·roy-visual)
+├─ settings.gradle.kts        # rootProject.name = "RoyMC", include("roy-core", "roy-rpg")  (+ 주석 처리된 roy-visual)
 ├─ build.gradle.kts           # subprojects 공통: Java 25 툴체인, UTF-8 인코딩, mavenCentral·PaperMC 저장소
 ├─ gradle.properties          # org.gradle.jvmargs, parallel
 ├─ gradlew / gradlew.bat, gradle/wrapper/   # Gradle 9.8.1 Wrapper
@@ -34,8 +34,12 @@ RoyMC/
 │  └─ src/main/
 │     ├─ java/com/roy/roycore/...
 │     └─ resources/{plugin.yml, config.yml}
-├─ roy-rpg/
-│  └─ README.md               # 2차 RoyRPG 계획 범위와 활성화 방법
+├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.1.0)
+│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.1.0, archivesName RoyRPG
+│  ├─ README.md               # RoyRPG 구현 범위·명령어·config·테스트 체크리스트
+│  └─ src/main/
+│     ├─ java/com/roy/royrpg/...
+│     └─ resources/{plugin.yml, config.yml}
 └─ roy-visual/
    └─ README.md               # 3차 RoyVisual 계획 범위와 활성화 방법
 ```
@@ -76,15 +80,15 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 ### 빌드 결과물
-- `roy-core/build/libs/RoyCore-1.1.0.jar` — Paper 26.3 서버의 `plugins/`에 넣으면 됩니다.
+- `roy-core/build/libs/RoyCore-1.1.0.jar`, `roy-rpg/build/libs/RoyRPG-0.1.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
 - jar 파일은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외).
 - 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.1.0.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
 
 ---
 
-## 4. 새 모듈(`roy-rpg` / `roy-visual`) 활성화하기
+## 4. 모듈 구성 (`roy-rpg` 활성화됨 · `roy-visual` 예정)
 
-`roy-rpg`·`roy-visual`은 빈 플러그인 jar가 생기지 않도록 지금은 `settings.gradle.kts`에서 주석 처리되어 있습니다. 구현을 시작할 때 아래 순서로 켭니다.
+`roy-rpg`는 0.1.0으로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
 
 ### 1) `settings.gradle.kts`에서 include 주석 해제
 
@@ -142,4 +146,5 @@ api-version: '26.3'
 
 ## 5. 변경 이력
 
+- **2026-12-26 (RoyRPG 0.1.0)** — `roy-rpg` 1차 구현 완료: 007 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4) + 008-1 보조직업 4종(Lv.1~10). `settings.gradle.kts`에 `roy-rpg` include 활성화, `roy-core` 기본 config의 `attendance.shop.skill_book_example`을 `enabled: true`(60코인, action `royrpg:skill_book`)로 변경. 10초 되돌리기(undo)는 미구현(제외), 2차 보류 목록은 `roy-rpg/README.md` 참고.
 - **2026-12-26** — 저장소 이름 `RoyMC-Core` → **`RoyMC`** 변경. 소스를 `roy-core/` 모듈로 이동(`git mv`, 이전 커밋 `5e2f9cd` 히스토리 유지)하고 Gradle 멀티 모듈 레이아웃(`roy-core`, `roy-rpg`, `roy-visual`)으로 전환. `RoyCore 1.1.0` 소스·동작·패키지·public API 변경 없음(재빌드 jar가 기존 1.1.0 산출물과 동일).

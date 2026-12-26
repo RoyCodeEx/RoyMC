@@ -1,0 +1,143 @@
+package com.roy.royrpg.enchants;
+
+import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.util.Msg;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+
+/**
+ * 특수 인챈트 북(일반 BOOK + 인챈트 글로우 + PDC)과 장비의 특수 인챈트 PDC 관리.
+ * 007 §2-1: 획득은 출석 코인 상점 전용, 모루 합성 1회용 소멸.
+ */
+public final class EnchantBookService {
+    private final RoyRPGPlugin plugin;
+    private final NamespacedKey bookKey;
+    private final NamespacedKey enchantKey;
+
+    public EnchantBookService(RoyRPGPlugin plugin) {
+        this.plugin = plugin;
+        this.bookKey = plugin.key("skill_book");
+        this.enchantKey = plugin.key("enchants");
+    }
+
+    public NamespacedKey bookKey() {
+        return bookKey;
+    }
+
+    public NamespacedKey enchantKey() {
+        return enchantKey;
+    }
+
+    public ItemStack createBook(SpecialEnchant enchant, int amount) {
+        ItemStack book = new ItemStack(Material.BOOK, Math.max(1, amount));
+        ItemMeta meta = book.getItemMeta();
+        if (meta == null) {
+            return book;
+        }
+        meta.displayName(Msg.parse(plugin.getConfig().getString("messages.enchant-book-name",
+                "<gradient:#2cb67d:#7f5af0><bold>특수 인챈트 북 · {enchant}</bold></gradient>"),
+                Map.of("enchant", enchant.displayName())));
+        List<Component> lore = new ArrayList<>();
+        lore.add(Msg.parse("<gray>" + enchant.description() + "</gray>", Map.of()));
+        lore.add(Msg.parse("<dark_gray>적용 대상: " + enchant.slots() + "</dark_gray>", Map.of()));
+        lore.add(Msg.parse("<dark_gray>모루에서 장비 + 이 책을 합성하세요.</dark_gray>", Map.of()));
+        lore.add(Msg.parse("<yellow>1회용 · 출석 상점 전용</yellow>", Map.of()));
+        meta.lore(lore);
+        meta.setEnchantmentGlintOverride(Boolean.TRUE);
+        meta.getPersistentDataContainer().set(bookKey, PersistentDataType.STRING, enchant.id());
+        book.setItemMeta(meta);
+        return book;
+    }
+
+    public SpecialEnchant parseBook(ItemStack item) {
+        if (item == null || item.getType() != Material.BOOK || !item.hasItemMeta()) {
+            return null;
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return null;
+        }
+        String id = meta.getPersistentDataContainer().get(bookKey, PersistentDataType.STRING);
+        return SpecialEnchant.fromId(id);
+    }
+
+    public EnumSet<SpecialEnchant> enchantsOn(ItemStack item) {
+        EnumSet<SpecialEnchant> set = EnumSet.noneOf(SpecialEnchant.class);
+        if (item == null || !item.hasItemMeta()) {
+            return set;
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return set;
+        }
+        String csv = meta.getPersistentDataContainer().get(enchantKey, PersistentDataType.STRING);
+        if (csv == null || csv.isBlank()) {
+            return set;
+        }
+        for (String part : csv.split(",")) {
+            SpecialEnchant enchant = SpecialEnchant.fromId(part);
+            if (enchant != null) {
+                set.add(enchant);
+            }
+        }
+        return set;
+    }
+
+    public boolean hasEnchant(ItemStack item, SpecialEnchant enchant) {
+        return enchant != null && enchantsOn(item).contains(enchant);
+    }
+
+    /** Adds the enchant PDC, lore line and glint to a clone of {@code target}. */
+    public ItemStack withEnchant(ItemStack target, SpecialEnchant enchant) {
+        ItemStack result = target.clone();
+        ItemMeta meta = result.getItemMeta();
+        if (meta == null) {
+            return result;
+        }
+        EnumSet<SpecialEnchant> set = enchantsOn(result);
+        set.add(enchant);
+        StringBuilder csv = new StringBuilder();
+        for (SpecialEnchant e : set) {
+            if (!csv.isEmpty()) {
+                csv.append(',');
+            }
+            csv.append(e.id());
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.set(enchantKey, PersistentDataType.STRING, csv.toString());
+        List<Component> lore = new ArrayList<>();
+        List<Component> existing = meta.lore();
+        if (existing != null) {
+            lore.addAll(existing);
+        }
+        lore.add(Msg.parse("<light_purple>✦ " + enchant.displayName() + "</light_purple> <dark_gray>· 특수 인챈트</dark_gray>", Map.of()));
+        meta.lore(lore);
+        meta.setEnchantmentGlintOverride(Boolean.TRUE);
+        result.setItemMeta(meta);
+        return result;
+    }
+
+    public int triggerCount(EnumSet<SpecialEnchant> set) {
+        int count = 0;
+        for (SpecialEnchant enchant : set) {
+            if (enchant.isTrigger()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** 상호 배타 쌍(1차 범위에서는 견인↔급소 중 급소 미구현이라 실제 충돌 없음). 2차 확장 대비. */
+    public boolean conflicts(SpecialEnchant candidate, EnumSet<SpecialEnchant> existing) {
+        return false;
+    }
+}

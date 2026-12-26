@@ -1,0 +1,296 @@
+# ============================================================
+#  RoyRPG 0.1.0 설정 (Paper 26.3 / Java 25)
+#  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 1차 구현 범위: 007 MVP 18종(기본 스킬 8 + 무기 인첸트 6 + 방어구 인첸트 4)
+#    + 008-1 보조직업 4종(벌목꾼·광부·발굴가·낚시꾼, Lv.1~10)
+#  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
+#  - 2차 보류: 빙결·검기 증폭·파쇄·화염폭·급소·보호막·허기 절약·2단 점프·착지 충격파·경보,
+#    자동 제련·자석, 추가 직업.
+# ============================================================
+config-version: 1
+
+# ------------------------------------------------------------
+# 보호 구역 판정 (RoyCore 연동)
+#  - RoyCore 복귀 영역(return-region) + 마을 중심(townSpot)·목적지(destination) 반경
+#  - 보호 구역에서는 범위 파괴·대시·유해 스킬·AoE 인챈트가 비활성화됩니다.
+# ------------------------------------------------------------
+protection:
+  # 마을 중심·포탈 목적지 기준 보호 반경 (블록). 0 이하면 반경 보호를 끕니다.
+  safe-radius: 16.0
+
+# ------------------------------------------------------------
+# 설치 블록 보호 캐시 (DB 영구 저장 없이 청크 단위 인메모리 TTL)
+#  - 플레이어가 설치한 원목·광석·발굴류를 기억해 범위 파괴/XP 어뷰징을 막습니다.
+# ------------------------------------------------------------
+placed-block-cache:
+  ttl-minutes: 240
+  cleanup-interval-seconds: 300
+
+# ------------------------------------------------------------
+# 무기 숙련도 (4계열, Lv.1~20)
+#  - 다음 레벨 필요 XP: round(100 × Lv^1.5)
+#  - 스킬 해금: 첫 스킬 Lv.5, 두 번째 스킬 Lv.12
+# ------------------------------------------------------------
+weapon:
+  max-level: 20
+  xp-per-damage: 0.25
+  xp-per-kill: 12.0
+  # 같은 종류의 몹을 연속 처치하면 XP가 감소합니다(최소 배율까지).
+  same-mob-decay-window-seconds: 60
+  same-mob-decay-step: 0.25
+  same-mob-decay-floor: 0.25
+
+skills:
+  # 직접 타격 스킬(검기·발도·분쇄)의 PvP 허용 / 범위 넉백(대지 강타·회오리)의 PvP 허용
+  pvp-allow-direct: true
+  pvp-allow-aoe: false
+  unlock-skill1-level: 5
+  unlock-skill2-level: 12
+  # 키 반복·더블클릭 방지 (밀리초)
+  debounce-ms: 175
+  # 서버가 감지할 수 있는 입력 프리셋만 지정할 수 있습니다.
+  inputs:
+    skill1: "SHIFT_F"       # SHIFT_F | SHIFT_Q | SNEAK_JUMP | SNEAK_RIGHT_CLICK
+    skill2: "SHIFT_Q"
+  # 쿨타임 남았을 때만 ActionBar 표시(틱). 10틱 = 0.5초
+  actionbar-update-ticks: 10
+  cooldowns-seconds:
+    sword_slash: 10
+    sword_dash: 18
+    axe_crush: 16
+    axe_quake: 18
+    bow_pierce: 14
+    bow_backshot: 25
+    spear_bind: 14
+    spear_whirl: 18
+  sword-slash:
+    range: 4.0
+    damage-ratio: 0.8       # 일반 공격 피해의 80%
+    arc-degrees: 110.0
+  sword-dash:
+    distance: 5.0
+    damage-ratio: 0.9
+    arc-degrees: 130.0
+    protected-distance-ratio: 0.3   # 보호 구역에서는 대시 거리 제한
+  axe-crush:
+    damage: 10.0
+    range: 4.0
+    cone-degrees: 45.0
+  axe-quake:
+    radius: 4.0
+    knockback: 0.85
+    slow-seconds: 3.0
+    slow-amplifier: 1
+  bow-pierce:
+    multiplier: 1.5
+    pierce-level: 4
+    arm-seconds: 5.0
+  bow-backshot:
+    arrow-speed: 2.2
+    damage: 8.0
+    jump-back: 0.55
+    jump-up: 0.32
+    protected-jump-ratio: 0.25
+    landing-speed-seconds: 3.0
+    protected-arrow-only: false
+  spear-bind:
+    seconds: 2.5
+    pvp-seconds: 1.0
+    internal-cooldown-seconds: 6.0
+    long-range-threshold: 3.5
+    long-range-bonus-seconds: 0.5
+    boss-slowness-seconds: 2.5
+    arm-seconds: 5.0
+  spear-whirl:
+    radius: 4.0
+    knockback: 0.9
+
+# ------------------------------------------------------------
+# 특수 인챈트 (1차 10종: 무기 6 + 방어구 4)
+# ------------------------------------------------------------
+enchants:
+  # 표식 발광은 전원 공유(Paper API 제약)입니다. false면 발광 없이 피해 증가만 적용합니다.
+  mark-glow: true
+  # 발동형 인챈트 개수 상한 / 아이템당 특수 인챈트 총개수 상한
+  max-trigger-per-item: 2
+  max-total-per-item: 4
+  lifesteal:
+    heal: 1.0
+    internal-cooldown-ms: 1000
+  lightning:
+    chance: 0.2
+    skill-chance-multiplier: 0.5   # 스킬 피해(검기 등)로 발동 시 확률 배율
+    internal-cooldown-ms: 3000
+  ascend:
+    velocity: 0.9
+    internal-cooldown-ms-per-target: 3000
+    ceiling-check-height: 4
+  mark:
+    duration-seconds: 8.0
+    damage-bonus: 0.10
+  frost-arrow:
+    radius: 2.5
+    duration-ticks: 100
+    wait-ticks: 5
+    slow-ticks: 40
+    slow-amplifier: 0
+  pull:
+    min-distance: 2.5
+    max-distance: 3.0
+    speed: 0.9
+    max-knockback-resistance: 0.8
+    allow-pvp: false
+    pvp-distance-ratio: 0.5
+  night-vision:
+    light-threshold: 7
+    refresh-ticks: 100
+  health:
+    bonus-max-health: 4.0   # +2하트
+  jump:
+    bonus-jump-strength: 0.05
+  speed:
+    bonus-percent: 0.08
+    combat-lock-seconds: 5.0
+  task-interval-ticks: 20
+
+# ------------------------------------------------------------
+# 보조직업 4종 (Lv.1~10, 순차 마스터리)
+#  - 다음 레벨 필요 XP: round10(80 × Lv^1.4)
+#  - 편의 패시브는 Lv.10 마스터 후 영구 유지, 생산·범위 액티브는 활성 직업일 때만.
+#  - 범위 채집(Chop Tree, 광맥 연쇄, 3×3)은 Shift를 누를 때만 발동합니다.
+# ------------------------------------------------------------
+jobs:
+  max-level: 10
+  xp-curve-base: 80.0
+  xp-curve-exponent: 1.4
+  xp-round-to: 10
+  # 직업 전환: 비전투(피격·공격 후 10초) + 쿨타임
+  switch-combat-lock-seconds: 10.0
+  switch-cooldown-minutes: 15.0
+  # 보조직업 코인 보상 일일 하드 캡 (Asia/Seoul 날짜 기준)
+  daily-coin-cap: 5
+  xp:
+    log: 8
+    chop-tree-log: 4
+    ore: 12
+    vein-ore: 5
+    excavate: 5
+    area-excavate: 2
+    fish: 10
+  lumberjack:
+    drop-bonus-chance: 0.15
+    chop-max-blocks: 64
+    chop-giant-max-blocks: 128
+    natural-leaves-min: 4
+    natural-leaves-search-radius: 3
+    horizontal-radius: 2
+    giant-horizontal-radius: 3
+    structure-block-threshold: 2
+    apple-stick-bonus-chance: 0.10
+  miner:
+    speed-bonus-active-level: 3
+    extra-xp-materials: [COAL_ORE, DEEPSLATE_COAL_ORE, COPPER_ORE, DEEPSLATE_COPPER_ORE, IRON_ORE, DEEPSLATE_IRON_ORE]
+    extra-xp-multiplier: 0.5
+    vein-max-blocks: 12
+    fortune-synergy-max-extra: 1
+    detect-radius: 8
+    detect-cooldown-seconds: 18.0
+    detect-minerals:
+      - IRON_ORE
+      - DEEPSLATE_IRON_ORE
+      - GOLD_ORE
+      - DEEPSLATE_GOLD_ORE
+      - DIAMOND_ORE
+      - DEEPSLATE_DIAMOND_ORE
+      - EMERALD_ORE
+      - DEEPSLATE_EMERALD_ORE
+      - LAPIS_ORE
+      - DEEPSLATE_LAPIS_ORE
+      - REDSTONE_ORE
+      - DEEPSLATE_REDSTONE_ORE
+      - ANCIENT_DEBRIS
+      - NETHER_GOLD_ORE
+      - NETHER_QUARTZ_ORE
+  excavator:
+    speed-bonus-active-level: 3
+    treasure-chance: 0.15
+    area-radius: 1
+    rare-chance: 0.02
+    rare-coin-chance: 0.25
+  fisher:
+    bite-reduction-active-level: 3
+    bite-time-multiplier: 0.75
+    double-catch-chance: 0.20
+    treasure-bonus-chance: 0.10
+    rare-chance: 0.03
+    rare-coin-chance: 0.30
+
+# ------------------------------------------------------------
+# 출석 상점 연동 (RoyCore AttendanceShop action: royrpg:skill_book)
+#  - RoyCore config.yml의 attendance.shop 항목에서 action을 royrpg:skill_book 으로 두고
+#    enabled: true 로 바꾸면 이 설정대로 특수 인챈트 북을 지급합니다.
+# ------------------------------------------------------------
+skill-book-shop:
+  # 고정 인챈트 id (lifesteal, lightning, ascend, mark, frost_arrow, pull,
+  # night_vision, health, jump, speed) 또는 random
+  enchant: "random"
+  pool:
+    - lifesteal
+    - lightning
+    - ascend
+    - mark
+    - frost_arrow
+    - pull
+    - night_vision
+    - health
+    - jump
+    - speed
+
+# ------------------------------------------------------------
+# 메시지 (MiniMessage)
+# ------------------------------------------------------------
+messages:
+  prefix: "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <dark_gray>»</dark_gray> "
+  no-permission: "<red>권한이 없습니다.</red>"
+  player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
+  reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
+  unknown-command: "<yellow>/royrpg <status|skill|reload|givebook|xp|setlevel|info></yellow>"
+  unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
+  skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
+  skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
+  skill-no-target: "<gray>대상이 없습니다.</gray>"
+  skill-protected: "<red>보호 구역에서는 사용할 수 없습니다.</red>"
+  skill-ready: "<aqua>{skill} 준비 완료</aqua> <gray>— 다음 적중 시 발동</gray>"
+  skill-no-ammo: "<red>사용할 화살이 없습니다.</red>"
+  skill-no-crossbow-arrow: "<red>석궁에 장전된 화살이 없습니다.</red>"
+  skill-bind-applied: "<aqua>{target}을(를) <white>{seconds}초</white> 속박했습니다.</aqua>"
+  skill-bind-boss: "<aqua>{target}은(는) 보스라 <white>{seconds}초</white> 둔화만 적용됩니다.</aqua>"
+  enchant-book-name: "<gradient:#2cb67d:#7f5af0><bold>특수 인챈트 북 · {enchant}</bold></gradient>"
+  enchant-book-given: "<green>{player}에게 특수 인챈트 북 <white>{enchant}</white>을(를) 지급했습니다.</green>"
+  enchant-book-received: "<light_purple>특수 인챈트 북 <white>{enchant}</white>을(를) 받았습니다.</light_purple>"
+  enchant-anvil-applied: "<green>모루에 <white>{enchant}</white> 특수 인챈트를 부여할 수 있습니다.</green> <gray>(책 1권 소모)</gray>"
+  enchant-anvil-duplicate: "<red>이미 같은 특수 인챈트가 붙어 있습니다.</red>"
+  enchant-anvil-wrong-item: "<red>이 인챈트는 해당 장비에 적용할 수 없습니다.</red> <gray>({enchant}: {slots})</gray>"
+  enchant-anvil-trigger-limit: "<red>발동형 인챈트는 아이템당 최대 {max}개까지입니다.</red>"
+  enchant-anvil-total-limit: "<red>특수 인챈트는 아이템당 최대 {max}개까지입니다.</red>"
+  enchant-anvil-conflict: "<red>{enchant}과(와) 함께 붙일 수 없는 인챈트가 있습니다.</red>"
+  job-none-active: "<gray>아직 선택한 보조직업이 없습니다.</gray> <yellow>/job choose <직업></yellow>"
+  job-selected: "<green>보조직업을 <white>{job}</white>(으)로 선택했습니다.</green>"
+  job-switched: "<green>보조직업을 <white>{job}</white>(으)로 전환했습니다.</green> <gray>(쿨타임 {minutes}분)</gray>"
+  job-same: "<gray>이미 <white>{job}</white> 직업을 사용 중입니다.</gray>"
+  job-combat-blocked: "<red>전투 중에는 직업을 바꿀 수 없습니다.</red> <gray>({seconds}초 후)</gray>"
+  job-cooldown: "<yellow>직업 전환 쿨타임 중입니다.</yellow> <gray>({minutes}분 {seconds}초 남음)</gray>"
+  job-level-up: "<gold><bold>{job} Lv.{level} 달성!</bold></gold> <gray>{unlock}</gray>"
+  job-mastered: "<gradient:#f59e0b:#fde68a><bold>{job} 마스터(Lv.10) 달성!</bold></gradient> <gray>편의 패시브가 영구 유지됩니다.</gray>"
+  job-xp-gain: "<aqua>+{xp} {job} XP</aqua>"
+  job-chop-structure: "<red>주변에 건축 블록이 있어 벌목(Chop Tree)을 취소했습니다.</red>"
+  job-chop-not-natural: "<gray>자연 나무가 아니어서 Chop Tree가 발동하지 않았습니다.</gray>"
+  job-chop-protected: "<red>보호 구역에서는 범위 파괴가 비활성화됩니다.</red>"
+  job-detect-found: "<aqua>주변 {radius}칸 내 광물 신호 감지!</aqua> <white>({direction})</white>"
+  job-detect-none: "<gray>감지된 광물 없음</gray>"
+  job-detect-cooldown: "<yellow>탐지 펄스 쿨타임</yellow> <gray>({seconds}초)</gray>"
+  job-coin-capped: "<gray>오늘 보조직업 코인 보상 한도({cap}코인)에 도달했습니다.</gray>"
+  job-coin-gained: "<gold>보조직업 보상으로 출석 코인 {coins}개를 획득했습니다.</gold> <gray>(오늘 {used}/{cap})</gray>"
+  job-rare-found: "<gradient:#fbbf24:#f472b6><bold>희귀 발견!</bold></gradient> <white>{item}</white>"
+  job-unknown: "<red>알 수 없는 직업입니다.</red> <gray>가능: 벌목꾼, 광부, 발굴가, 낚시꾼</gray>"
+  info-header: "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>"
