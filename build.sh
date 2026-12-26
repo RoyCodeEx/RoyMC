@@ -18,13 +18,16 @@ case "$JVER" in
     ;;
 esac
 
-echo "[2/3] Gradle 빌드 실행..."
+echo "[2/3] Gradle 빌드 실행 (RoyMC 모노레포 — settings.gradle.kts에 포함된 모듈)..."
 ./gradlew clean build --no-daemon
 
 echo
 echo "[3/3] 빌드 완료:"
-ls -lh build/libs/*.jar
+shopt -s nullglob
+for jar in */build/libs/*.jar; do
+  ls -lh "$jar"
+done
 echo
-echo "이 .jar 파일을 Paper 26.3 서버의 plugins 폴더에 넣고 서버를 재시작하세요."
-echo "첫 실행 후 plugins/RoyCore/config.yml 이 생성됩니다."
-echo "마을 포탈 목적지는 서버에서 /roycore portal setdest 로 지정하세요."
+echo "이 .jar 파일들을 Paper 26.3 서버의 plugins 폴더에 넣고 서버를 재시작하세요."
+echo "roy-core: 첫 실행 후 plugins/RoyCore/config.yml 이 생성됩니다."
+echo "roy-core: 마을 포탈 목적지는 서버에서 /roycore portal setdest 로 지정하세요."

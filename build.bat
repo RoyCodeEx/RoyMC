@@ -2,10 +2,10 @@
 setlocal EnableExtensions
 chcp 65001 >nul
 cd /d "%~dp0"
-title RoyCore Build (Paper 26.3 / JDK 25)
+title RoyMC Build (Paper 26.3 / JDK 25)
 
 echo ============================================================
-echo  RoyCore - Paper 26.3 플러그인 빌드
+echo  RoyMC - Paper 26.3 멀티 모듈 빌드
 echo ============================================================
 echo.
 
@@ -24,7 +24,7 @@ echo [1/3] Java 버전 확인: %JVER%
 echo %JVER% | findstr /b "25." >nul
 if errorlevel 1 goto wrong_java
 
-echo [2/3] Gradle 빌드 실행 (처음 실행 시 Gradle 9.8.1과 Paper API 다운로드)...
+echo [2/3] Gradle 빌드 실행 (RoyMC 모노레포 — settings.gradle.kts에 포함된 모듈, 처음 실행 시 Gradle 9.8.1과 Paper API 다운로드)...
 echo.
 call gradlew.bat clean build --no-daemon
 if errorlevel 1 goto build_failed
@@ -32,12 +32,12 @@ if errorlevel 1 goto build_failed
 echo.
 echo [3/3] 빌드 완료!
 echo ============================================================
-for %%f in (build\libs\*.jar) do echo  결과 파일: %%~ff
+for /d %%d in (*) do if exist "%%d\build\libs\*.jar" for %%f in ("%%d\build\libs\*.jar") do echo  결과 파일: %%~ff
 echo ============================================================
 echo.
-echo 위 .jar 파일을 Paper 26.3 서버의 plugins 폴더에 복사한 뒤 서버를 재시작하세요.
+echo 위 .jar 파일들을 Paper 26.3 서버의 plugins 폴더에 복사한 뒤 서버를 재시작하세요.
 echo 첫 실행 후 plugins\RoyCore\config.yml 이 생성됩니다.
-echo 마을 포탈 목적지는 서버에서 /roycore setspawn 으로 지정하세요.
+echo roy-core: 마을 포탈 목적지는 서버에서 /roycore portal setdest 로 지정하세요.
 echo.
 pause
 exit /b 0

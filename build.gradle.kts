@@ -1,39 +1,27 @@
-plugins {
-    java
-}
+import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.tasks.compile.JavaCompile
 
-group = "com.roy.roycore"
-version = "1.1.0"
+// RoyMC 모노레포 루트 빌드 스크립트
+// settings.gradle.kts에 include된 모든 하위 모듈(roy-core, roy-rpg, roy-visual)에
+// Java 25 툴체인 · UTF-8 인코딩 · 공통 저장소를 적용합니다.
+// 모듈별 group/version/의존성/패키징 설정은 각 모듈의 build.gradle.kts에 둡니다.
 
-repositories {
-    mavenCentral()
-    maven(url = "https://repo.papermc.io/repository/maven-public/") {
-        name = "papermc"
+subprojects {
+    apply(plugin = "java")
+
+    repositories {
+        mavenCentral()
+        maven(url = "https://repo.papermc.io/repository/maven-public/") {
+            name = "papermc"
+        }
     }
-}
 
-dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.+")
-    compileOnly("org.xerial:sqlite-jdbc:3.55.0.0")
-}
-
-java {
-    toolchain.languageVersion.set(JavaLanguageVersion.of(25))
-}
-
-tasks.withType<JavaCompile>().configureEach {
-    options.encoding = "UTF-8"
-    options.release.set(25)
-}
-
-tasks.processResources {
-    val props = mapOf("version" to project.version.toString())
-    inputs.properties(props)
-    filesMatching("plugin.yml") {
-        expand(props)
+    extensions.configure<JavaPluginExtension> {
+        toolchain.languageVersion.set(JavaLanguageVersion.of(25))
     }
-}
 
-tasks.jar {
-    archiveFileName.set("RoyCore-${project.version}.jar")
+    tasks.withType<JavaCompile>().configureEach {
+        options.encoding = "UTF-8"
+        options.release.set(25)
+    }
 }
