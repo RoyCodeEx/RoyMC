@@ -1,0 +1,435 @@
+# ============================================================
+#  RoyCore 1.1.0 설정 (Paper 26.3 / Java 25)
+#  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
+#  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
+#  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
+#  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
+#  - config-version: 2 (1.0.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+# ============================================================
+config-version: 2
+
+# ------------------------------------------------------------
+# 데이터베이스 (SQLite)
+# Paper 26.3 서버에 SQLite JDBC가 기본 번들되어 있습니다.
+# 파일은 plugins/RoyCore/ 폴더 아래에 생성됩니다.
+# ------------------------------------------------------------
+database:
+  file-name: "roycore.db"
+
+# ------------------------------------------------------------
+# 포탈
+# ------------------------------------------------------------
+portal:
+  # 최근 피격/공격 후 이 시간(초) 동안은 포탈 이용·/portal back·복귀 영역 불가
+  combat-cooldown-seconds: 10
+
+  # 귀환 주문서 채널링 시간(초). 0이면 즉시 이동합니다.
+  channel-seconds: 3
+
+  # 채널링 중 이 블록 거리 이상 움직이면 취소 (기본 0.25블록)
+  channel-move-tolerance: 0.25
+
+  # ----------------------------------------------------------
+  # 1) 귀환 주문서 (Personal 1-Time Return Scroll)
+  #    - 필드에서 우클릭(에어/블록 모두) → 채널링 → 마을(목적지)로 귀환
+  #    - 출발 위치를 월드별 SQLite에 저장 (roycore_portal_returns / last_origin)
+  #    - 사용 시 1장 소모 (크리에이티브 제외). 블록 설치 없음.
+  # ----------------------------------------------------------
+  scroll:
+    material: "PAPER"
+    display-name: "<gradient:#7f5af0:#2cb67d><bold>귀환 주문서</bold></gradient>"
+    lore:
+      - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
+      - "<gray>출발한 위치는 월드별로 기억됩니다.</gray>"
+      - "<dark_gray>사용하면 1장이 소모됩니다. (크리에이티브 모드 제외)</dark_gray>"
+      - "<dark_gray>PDC 서명이 붙은 RoyCore 전용 아이템</dark_gray>"
+    glow: true
+    # 0 이하이면 CustomModelData를 붙이지 않습니다.
+    custom-model-data: -1
+    max-stack-size: 16
+    # true면 사용 완료 시 1장 소모 (크리에이티브 모드 제외)
+    consume-on-use: true
+    recipe:
+      enabled: true
+      # 1~3행, 각 행은 같은 길이(1~3칸). 사용하지 않는 칸은 공백으로 둬도 됩니다.
+      # 재료 기호는 ingredients의 키와 정확히 같아야 합니다(대문자 권장).
+      shape:
+        - "PEP"
+        - "EOE"
+        - "PEP"
+      ingredients:
+        P: "ENDER_PEARL"
+        E: "AMETHYST_SHARD"
+        O: "ENDER_EYE"
+      result-amount: 1
+
+  # ----------------------------------------------------------
+  # 2) 디아블로식 마을 포탈 (Bidirectional Town Portal)
+  #    - 우클릭(에어/블록 모두) → 내 위치(현장)와 마을 슬롯을 잇는 양방향 포탈을 즉시 개방
+  #    - 개인당 1개 소지 한정 (제작/줍기/상점/지급 시 검사)
+  #    - 사용해도 소모되지 않는 재사용 아이템 (consume-on-use: false)
+  #    - 블록은 설치/파괴하지 않고 Display 엔티티 + 파티클로만 연출
+  #    - 1인 1포탈: 새로 열면 기존 포탈은 자동으로 닫힘
+  # ----------------------------------------------------------
+  town-portal:
+    material: "ENDER_EYE"
+    display-name: "<gradient:#5b21b6:#c084fc><bold>마을 포탈</bold></gradient>"
+    lore:
+      - "<gray>우클릭하면 현재 위치와 마을을 잇는 양방향 포탈을 엽니다.</gray>"
+      - "<gray>누구나 양쪽 포탈에 들어가 이동할 수 있습니다.</gray>"
+      - "<dark_gray>개인당 1개만 소지할 수 있으며, 사용해도 사라지지 않습니다.</dark_gray>"
+      - "<dark_gray>PDC 서명이 붙은 RoyCore 전용 아이템</dark_gray>"
+    glow: true
+    custom-model-data: -1
+    max-stack-size: 1
+    # true로 바꾸면 포탈을 열 때 아이템 1개가 소모됩니다. (기본 false = 재사용 가능)
+    consume-on-use: false
+    # 개인당 소지 가능 개수 (기본 1)
+    max-per-player: 1
+    recipe:
+      enabled: true
+      shape:
+        - "GDG"
+        - "DOD"
+        - "GDG"
+      ingredients:
+        G: "GOLD_INGOT"
+        D: "DIAMOND"
+        O: "ENDER_EYE"
+      result-amount: 1
+    # 포탈 유지 시간(초). 기본 180초 = 3분
+    duration-seconds: 180
+    # 텔레포트 직후 같은 플레이어가 다시 포탈을 이용하지 못하는 시간(초)
+    reentry-cooldown-seconds: 2
+    # 포탈 반경 안에 들어오면 이용된 것으로 판정하는 거리(블록)
+    trigger-radius: 1.0
+    # 마을 슬롯 배치: 안쪽 링(반경 3.5, 8개) → 다 차면 바깥쪽 링(반경 6.0, 12개)
+    slots:
+      inner-ring-radius: 3.5
+      inner-slots: 8
+      outer-ring-radius: 6.0
+      outer-slots: 12
+    # 포탈 위에 뜨는 라벨 (TextDisplay)
+    label: "<gradient:#a855f7:#7f5af0><bold>{owner}의 포탈</bold></gradient>"
+    label-timer: "<gray>남은 시간 <yellow>{time}</yellow></gray>"
+    show-timer: true
+
+  # ----------------------------------------------------------
+  # 3) 로비 고정 복귀 포탈 영역
+  #    - /roycore portal setreturn pos1 로 모서리 1, setreturn pos2 로 모서리 2 저장
+  #    - 영역 안으로 걸어 들어오면 마지막 출발 위치로 자동 복귀
+  #    - 영역 안에 파티클을 은은하게 뿌립니다
+  # ----------------------------------------------------------
+  return-region:
+    enabled: true
+    # 영역에 들어간 뒤 다시 판정하기까지의 개인 쿨타임(초)
+    entry-cooldown-seconds: 3
+    # 파티클 주기(틱)와 한 번에 뿌리는 개수
+    particle-interval-ticks: 10
+    particle-count: 4
+    # 영역 중심에서 이 거리(블록) 안에 플레이어가 있을 때만 파티클을 뿌립니다.
+    particle-proximity-radius: 32.0
+    particle-types:
+      - "PORTAL"
+      - "END_ROD"
+
+  # ----------------------------------------------------------
+  # 포탈 연출 (마을 포탈 양쪽 끝에 동일하게 적용)
+  # ----------------------------------------------------------
+  visuals:
+    enabled: true
+    block-material: "END_PORTAL"
+    item-material: "ENDER_EYE"
+    # BlockDisplay: 두께 있는 직사각형 포탈 판 (가로 x 세로 x 두께)
+    block-scale-width: 1.0
+    block-scale-height: 1.8
+    block-scale-depth: 0.35
+    # 포탈 발판(앵커) 기준 y 오프셋 (앵커 = 서 있는 발 위치)
+    block-height-offset: 1.0
+    item-scale: 0.32
+    item-height-offset: 2.15
+    text-height-offset: 2.75
+    # Interaction(우클릭 판정) 크기
+    interaction-width: 1.4
+    interaction-height: 2.2
+    particles:
+      enabled: true
+      # 서버 틱 기준(2틱 단위로 반올림됨)
+      interval-ticks: 4
+      radius: 0.9
+      height: 2.0
+      count: 4
+      types:
+        - "PORTAL"
+        - "END_ROD"
+
+# ------------------------------------------------------------
+# 출석부
+# ------------------------------------------------------------
+attendance:
+  # 하루 첫 접속 시 잔액에 적립되는 기본 코인
+  daily-coins: 5
+
+  # 접속 1초 뒤 화면 중앙에 띄우는 출석 완료 타이틀 + 효과음
+  login-title:
+    enabled: true
+    # 접속 후 표시까지 지연(틱). 20틱 = 1초
+    delay-ticks: 20
+    title: "<gold><bold>출석 완료!</bold></gold>"
+    subtitle: "<yellow>+{totalCoins} 코인 지급</yellow> <gray>· 연속 {streak}일째</gray>"
+    # 마일스톤 달성 시 subtitle 뒤에 붙는 문구
+    milestone-suffix: " <gold>· {day}일 연속 보너스 +{bonusCoins} 코인!</gold>"
+    fade-in-ms: 300
+    stay-ms: 3000
+    fade-out-ms: 700
+    sound: "ENTITY_EXPERIENCE_ORB_PICKUP"
+    milestone-sound: "ENTITY_PLAYER_LEVELUP"
+    volume: 1.0
+    pitch: 1.0
+
+  withdraw:
+    # /attendance withdraw 한 번에 꺼낼 수 있는 최대 코인 수
+    max-per-command: 576
+
+  # /attendance withdraw 로 실물화되는 PDC 태그 코인
+  coin:
+    material: "GOLD_NUGGET"
+    display-name: "<gold><bold>출석 코인</bold></gold>"
+    lore:
+      - "<gray>우클릭하면 잔액에 1개 입금됩니다.</gray>"
+      - "<dark_gray>쉬프트+우클릭: 들고 있는 코인 전부 입금</dark_gray>"
+      - "<dark_gray>PDC 서명이 붙은 RoyCore 전용 아이템</dark_gray>"
+    glow: true
+    custom-model-data: -1
+    max-stack-size: 64
+
+  # 연속 출석 마일스톤. 키는 연속 일수(정수)입니다.
+  # bonus-coins는 잔액에 안전 적립되고, bonus-items는 대기 보관함을 거쳐 지급됩니다.
+  milestones:
+    "7":
+      bonus-coins: 20
+      bonus-items:
+        - material: "ENDER_PEARL"
+          amount: 2
+          display-name: "<aqua>7일 연속 출석 선물</aqua>"
+          lore:
+            - "<gray>꾸준함의 증표</gray>"
+          glow: true
+          custom-model-data: -1
+      message: "<gold><bold>7일 연속 출석 달성!</bold></gold> <gray>보너스 {coins} 코인과 선물을 받았습니다.</gray>"
+    "30":
+      bonus-coins: 100
+      bonus-items:
+        - material: "DIAMOND"
+          amount: 3
+          display-name: "<aqua>30일 연속 출석 선물</aqua>"
+          lore:
+            - "<gray>한 달 개근의 증표</gray>"
+          glow: true
+          custom-model-data: -1
+      message: "<gold><bold>30일 연속 출석 달성!</bold></gold> <gray>보너스 {coins} 코인과 선물을 받았습니다.</gray>"
+
+  # 잔액이 일정 코인 이상이면 로그인 시 자동으로 선물 아이템으로 교환하는 옵션
+  auto-convert:
+    enabled: false
+    coins-per-gift: 100
+    reward:
+      material: "DIAMOND"
+      amount: 1
+      display-name: "<aqua>출석 자동 교환 선물</aqua>"
+      lore:
+        - "<gray>출석 코인 100개가 자동 교환된 선물</gray>"
+      glow: true
+      custom-model-data: -1
+
+  # /attendance shop GUI (config 기반 상점 테이블)
+  # action 종류:
+  #   portal_scroll : 귀환 주문서 지급 (1회용)
+  #   portal_item   : 1.0.0 호환 별칭 — portal_scroll과 동일
+  #   town_portal   : 마을 포탈 지급 (개인 1개 소지 한도 검사 포함)
+  #   vanilla_item  : material/amount/display-name/reward-lore 로 아이템 지급
+  #   command       : command 를 콘솔에서 실행 ({player} 치환)
+  #   그 외 문자열  : RoyRPG/RoyVisual 등이 shop.registerHandler("royrpg:...", ...)로 등록
+  shop:
+    title: "<dark_aqua><bold>출석 상점</bold></dark_aqua>"
+    rows: 3
+    filler-material: "GRAY_STAINED_GLASS_PANE"
+    items:
+      town_portal:
+        enabled: true
+        slot: 11
+        cost: 15
+        action: "town_portal"
+        amount: 1
+        material: "ENDER_EYE"
+        display-name: "<gradient:#5b21b6:#c084fc><bold>마을 포탈</bold></gradient>"
+        lore:
+          - "<gray>우클릭하면 현장과 마을을 잇는 양방향 포탈을 엽니다.</gray>"
+          - "<dark_gray>개인당 1개만 소지할 수 있으며, 사용해도 사라지지 않습니다.</dark_gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        glow: true
+        custom-model-data: -1
+
+      scroll:
+        enabled: true
+        slot: 13
+        cost: 10
+        action: "portal_scroll"
+        amount: 1
+        material: "PAPER"
+        display-name: "<gradient:#7f5af0:#2cb67d><bold>귀환 주문서</bold></gradient>"
+        lore:
+          - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
+          - "<dark_gray>사용하면 1장이 소모됩니다.</dark_gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        glow: true
+        custom-model-data: -1
+
+      golden_apple:
+        enabled: true
+        slot: 15
+        cost: 5
+        action: "vanilla_item"
+        amount: 2
+        material: "GOLDEN_APPLE"
+        display-name: "<gold>황금 사과</gold>"
+        lore:
+          - "<gray>황금 사과 2개를 드립니다.</gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        reward-lore:
+          - "<gray>출석 상점에서 교환한 선물</gray>"
+        glow: false
+        custom-model-data: -1
+
+      # 2차 확장 예시 (RoyRPG가 생기면 enabled: true 로 바꾸고
+      # RoyRPG 쪽에서 core.getAttendanceShop().registerHandler("royrpg:skill_book", ...) 등록)
+      skill_book_example:
+        enabled: false
+        slot: 17
+        cost: 60
+        action: "royrpg:skill_book"
+        amount: 1
+        material: "ENCHANTED_BOOK"
+        display-name: "<aqua>특수 인챈트 북 (확장 예시)</aqua>"
+        lore:
+          - "<gray>RoyRPG 연동 후 사용할 수 있습니다.</gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+        glow: true
+        custom-model-data: -1
+
+# ------------------------------------------------------------
+# 메시지 (MiniMessage)
+# {placeholder}는 코드에서 치환됩니다.
+# ------------------------------------------------------------
+messages:
+  prefix: "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "
+  no-permission: "<red>권한이 없습니다.</red>"
+  no-player: "<red>플레이어만 사용할 수 있습니다.</red>"
+  player-not-found: "<red>{player} 플레이어를 찾을 수 없습니다.</red>"
+
+  portal-no-destination: "<red>포탈 목적지가 아직 설정되지 않았습니다. 관리자가 <yellow>/roycore portal setdest</yellow>를 실행해야 합니다.</red>"
+  portal-destination-missing-world: "<red>목적지 월드({world})를 불러올 수 없습니다.</red>"
+  portal-combat-blocked: "<red>전투 중에는 텔레포트할 수 없습니다. <yellow>{seconds}초</yellow> 후 다시 시도하세요.</red>"
+  portal-no-return: "<red>돌아갈 출발 위치가 없습니다. 먼저 귀환 주문서로 마을에 다녀오세요.</red>"
+  portal-channel-start: "<aqua>귀환 주문서를 펼칩니다. <yellow>{seconds}초</yellow> 동안 움직이지 마세요.</aqua>"
+  portal-channel-progress: "<aqua>귀환 중... <yellow>{seconds}초</yellow></aqua>"
+  portal-channel-move: "<red>움직여서 귀환이 취소되었습니다.</red>"
+  portal-channel-damage: "<red>공격을 받아 귀환이 취소되었습니다.</red>"
+  portal-channel-item: "<red>손에서 주문서가 사라져 귀환이 취소되었습니다.</red>"
+  portal-channel-reload: "<red>플러그인 설정이 갱신되어 귀환이 취소되었습니다.</red>"
+  portal-teleport-failed: "<red>텔레포트에 실패했습니다. 잠시 후 다시 시도하세요.</red>"
+  portal-teleported: "<light_purple>마을로 귀환했습니다.</light_purple>"
+  portal-returned: "<light_purple>{world} 월드의 원래 위치로 복귀했습니다.</light_purple>"
+  portal-back-teleported: "<light_purple>{world} 월드의 마지막 출발 위치로 복귀했습니다.</light_purple>"
+
+  setdest-success: "<green>포탈 목적지를 설정했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  setdest-failed: "<red>포탈 목적지 저장에 실패했습니다.</red>"
+  setspawn-deprecated: "<gray>참고: <yellow>/roycore setspawn</yellow>은 다음 버전에서 정리될 예정입니다. 앞으로는 <yellow>/roycore portal setdest</yellow>를 사용하세요.</gray>"
+  townspot-success: "<green>마을 포탈 슬롯 중심을 설정했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  townspot-failed: "<red>마을 포탈 슬롯 중심 저장에 실패했습니다.</red>"
+
+  return-region-usage: "<yellow>/roycore portal setreturn <pos1|pos2|clear|status></yellow>"
+  return-region-pos1-saved: "<green>복귀 영역 모서리 1을 저장했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  return-region-pos2-saved: "<green>복귀 영역 모서리 2를 저장했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  return-region-other-corner-cleared: "<yellow>다른 월드에 있던 기존 모서리 2를 지웠습니다.</yellow>"
+  return-region-need-pos1: "<red>먼저 <yellow>/roycore portal setreturn pos1</yellow>로 모서리 1을 지정하세요.</red>"
+  return-region-world-mismatch: "<red>모서리 1과 다른 월드입니다. 같은 월드에서 지정하세요. (모서리 1 월드: {world})</red>"
+  return-region-cleared: "<green>복귀 영역을 삭제했습니다.</green>"
+  return-region-empty: "<gray>설정된 복귀 영역이 없습니다.</gray>"
+  return-region-status-pos1: "<gray>모서리 1: <white>{pos1}</white></gray>"
+  return-region-status-pos2: "<gray>모서리 2: <white>{pos2}</white></gray>"
+  return-region-status-incomplete: "<yellow>두 모서리가 모두 지정되어야 복귀가 동작합니다.</yellow>"
+  return-region-status-complete: "<green>복귀 영역 활성화됨</green> <gray>({world} {corners} · {size}블록)</gray>"
+  return-region-no-origin: "<gray>돌아갈 출발 위치가 없습니다. 먼저 귀환 주문서로 마을에 다녀오세요.</gray>"
+  return-region-teleported: "<light_purple>복귀 포탈을 통해 {world} 월드의 마지막 출발 위치로 돌아왔습니다.</light_purple>"
+  return-region-failed: "<red>복귀 텔레포트에 실패했습니다.</red>"
+  return-region-save-failed: "<red>복귀 영역 좌표 저장에 실패했습니다.</red>"
+
+  townportal-no-center: "<red>마을 포탈 중심이 설정되지 않았습니다. 관리자가 <yellow>/roycore portal settownspot</yellow> 또는 <yellow>/roycore portal setdest</yellow>를 실행해야 합니다.</red>"
+  townportal-too-close: "<red>마을 포탈 중심과 너무 가깝습니다. 조금 떨어진 곳에서 사용하세요.</red>"
+  townportal-no-slots: "<red>마을에 빈 포탈 자리가 없습니다. 잠시 후 다시 시도하세요.</red>"
+  townportal-open-failed: "<red>마을 포탈을 열지 못했습니다.</red>"
+  townportal-opened: "<light_purple>마을 포탈을 열었습니다.</light_purple> <gray>({duration}초 유지 · 마을 {x}, {y}, {z})</gray>"
+  townportal-expired: "<gray>{owner}의 마을 포탈이 닫혔습니다.</gray>"
+  townportal-replaced: "<gray>새 마을 포탈을 열어 기존 포탈을 닫았습니다.</gray>"
+  townportal-teleported-town: "<light_purple>{owner}의 포탈을 통해 마을로 이동했습니다.</light_purple>"
+  townportal-teleported-field: "<light_purple>{owner}의 포탈을 통해 현장으로 이동했습니다.</light_purple>"
+  townportal-reentry: "<gray>포탈은 <yellow>{seconds}초</yellow> 후 다시 이용할 수 있습니다.</gray>"
+  townportal-limit: "<red>마을 포탈은 개인당 1개만 소지할 수 있습니다.</red>"
+  townportal-limit-target: "<red>{player}님이 이미 마을 포탈을 소지하고 있습니다.</red> <gray>(--force로 강제 지급)</gray>"
+  townportal-give-success: "<green>{player}에게 마을 포탈을 지급했습니다.</green>"
+  townportal-give-received: "<light_purple>RoyCore 마을 포탈을 받았습니다.</light_purple>"
+  townportal-give-forced: "<yellow>소지 한도를 무시하고 마을 포탈을 강제 지급했습니다.</yellow>"
+  townportal-list-header: "<gradient:#7f5af0:#2cb67d><bold>활성 마을 포탈</bold></gradient> <gray>({count}개)</gray>"
+  townportal-list-entry: "<gray>- <white>{owner}</white> · 현장 {field} · 마을 {town} · 남은 {seconds}초</gray>"
+  townportal-list-empty: "<gray>활성화된 마을 포탈이 없습니다.</gray>"
+  townportal-closeall: "<green>마을 포탈 {count}개를 모두 닫았습니다.</green>"
+
+  portal-give-success: "<green>{player}에게 귀환 주문서 {amount}개를 지급했습니다.</green>"
+  portal-give-received: "<light_purple>RoyCore 귀환 주문서 {amount}개를 받았습니다.</light_purple>"
+  portal-give-invalid: "<red>수량은 1 이상 {max} 이하로 입력하세요.</red>"
+  give-usage: "<yellow>/roycore give <scroll|townportal> <플레이어> [수량|--force]</yellow>"
+
+  reload-success: "<green>설정을 다시 불러왔습니다.</green>"
+  reload-failed: "<red>설정을 다시 불러오지 못했습니다. 콘솔 로그를 확인하세요.</red>"
+  info-header: "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <gray>v{version}</gray>"
+  info-destination: "<gray>포탈 목적지: <white>{destination}</white></gray>"
+  info-townspot: "<gray>마을 포탈 중심: <white>{townspot}</white></gray>"
+  info-portals: "<gray>활성 마을 포탈: <white>{portals}개</white></gray>"
+  info-return-region: "<gray>복귀 영역: <white>{region}</white></gray>"
+  info-database: "<gray>데이터베이스: <white>{database}</white></gray>"
+  roycore-help-1: "<yellow>/roycore portal setdest</yellow> <dark_gray>-</dark_gray> <gray>현재 위치를 포탈 목적지로 지정</gray>"
+  roycore-help-2: "<yellow>/roycore portal settownspot</yellow> <dark_gray>-</dark_gray> <gray>마을 포탈 슬롯 중심 지정</gray>"
+  roycore-help-3: "<yellow>/roycore portal setreturn <pos1|pos2|clear|status></yellow> <dark_gray>-</dark_gray> <gray>로비 복귀 영역 관리</gray>"
+  roycore-help-4: "<yellow>/roycore give <scroll|townportal> <플레이어> [수량]</yellow> <dark_gray>-</dark_gray> <gray>귀환 주문서·마을 포탈 지급</gray>"
+  roycore-help-5: "<yellow>/roycore portal list | closeall</yellow> <dark_gray>-</dark_gray> <gray>활성 마을 포탈 확인 / 모두 닫기</gray>"
+  roycore-help-6: "<yellow>/roycore reload | info</yellow> <dark_gray>-</dark_gray> <gray>설정 다시 불러오기 / 상태 확인</gray>"
+  portal-command-usage: "<yellow>/portal back</yellow> <dark_gray>-</dark_gray> <gray>마지막 출발 위치로 복귀</gray>"
+
+  attendance-login-reward: "<green>오늘의 출석 보상 <yellow>{coins} 코인</yellow>을 적립했습니다.</green> <gray>(연속 {streak}일)</gray>"
+  attendance-already: "<gray>오늘 출석은 이미 완료했습니다.</gray>"
+  attendance-info: "<gray>연속 출석 <yellow>{streak}일</yellow> · 최고 <yellow>{best}일</yellow> · 누적 <yellow>{total}일</yellow> · 잔액 <gold>{balance} 코인</gold></gray>"
+  attendance-auto-converted: "<gold>보유 코인이 {threshold}개 이상이라 선물 {gifts}개로 자동 교환했습니다.</gold>"
+  attendance-pending-claimed: "<green>대기 보관함에서 아이템 {count}건을 수령했습니다.</green>"
+  attendance-pending-none: "<gray>수령할 대기 보관함 아이템이 없습니다.</gray>"
+  attendance-withdraw-success: "<green>출석 코인 {amount}개를 꺼냈습니다.</green>"
+  attendance-withdraw-queued: "<yellow>인벤토리가 부족해 일부를 대기 보관함에 보관했습니다. </yellow><gray>나중에 <white>/attendance claim</white>으로 수령하세요.</gray>"
+  attendance-withdraw-invalid: "<red>수량은 1 이상 {max} 이하로 입력하세요.</red>"
+  attendance-withdraw-insufficient: "<red>잔액이 부족합니다. (보유 {balance} 코인)</red>"
+  attendance-deposited: "<green>출석 코인 {amount}개를 잔액에 넣었습니다.</green>"
+  attendance-deposit-failed: "<red>코인 입금에 실패했습니다. 잠시 후 다시 시도하세요.</red>"
+  attendance-shop-opened: "<aqua>출석 상점을 열었습니다.</aqua>"
+  attendance-shop-empty: "<gray>상점에 등록된 상품이 없습니다.</gray>"
+  attendance-shop-no-coins: "<red>출석 코인이 부족합니다. </red><gray>(필요 {cost}, 보유 {balance})</gray>"
+  attendance-shop-bought: "<green>{item} 구매 완료! </green><gold>-{cost} 코인</gold>"
+  attendance-shop-failed: "<red>구매 처리에 실패했습니다. 잔액은 환불되었습니다.</red>"
+  attendance-shop-queued: "<yellow>인벤토리가 부족해 상품을 대기 보관함에 보관했습니다.</yellow> <gray><white>/attendance claim</white>으로 수령하세요.</gray>"
+  attendance-shop-unavailable: "<red>이 상품은 아직 사용할 수 없습니다.</red>"
+  attendance-give-success: "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"
+  attendance-give-received: "<gold>출석 코인 {amount}개를 받았습니다.</gold>"
+  attendance-give-usage: "<yellow>/attendance give [플레이어] [수량]</yellow>"
+  attendance-command-usage: "<yellow>/attendance [shop|withdraw [수량]|claim|give [플레이어] [수량]]</yellow>"
+  attendance-error: "<red>처리 중 오류가 발생했습니다. 콘솔 로그를 확인하세요.</red>"

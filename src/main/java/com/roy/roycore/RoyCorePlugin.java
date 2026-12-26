@@ -1,0 +1,171 @@
+package com.roy.roycore;
+
+import com.roy.roycore.attendance.AttendanceListener;
+import com.roy.roycore.attendance.AttendanceService;
+import com.roy.roycore.attendance.AttendanceShop;
+import com.roy.roycore.command.AttendanceCommand;
+import com.roy.roycore.command.PortalCommand;
+import com.roy.roycore.command.RoyCoreCommand;
+import com.roy.roycore.config.ConfigManager;
+import com.roy.roycore.database.DatabaseManager;
+import com.roy.roycore.portal.PortalItemFactory;
+import com.roy.roycore.portal.PortalListener;
+import com.roy.roycore.portal.PortalService;
+import com.roy.roycore.util.RoyCoreKeys;
+import java.sql.SQLException;
+import java.util.Objects;
+import java.util.logging.Level;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * RoyCore entry point: shared SQLite/PDC API + attendance + portal.
+ *
+ * <p>Sibling plugins (RoyRPG, RoyVisual) can declare {@code depend: [RoyCore]}
+ * and access the public services through {@link #getInstance()}.</p>
+ */
+public final class RoyCorePlugin extends JavaPlugin {
+    private static volatile RoyCorePlugin instance;
+
+    private ConfigManager configManager;
+    private RoyCoreKeys keys;
+    private DatabaseManager databaseManager;
+    private PortalItemFactory portalItemFactory;
+    private PortalService portalService;
+    private AttendanceService attendanceService;
+    private AttendanceShop attendanceShop;
+
+    public static RoyCorePlugin getInstance() {
+        RoyCorePlugin current = instance;
+        if (current == null) {
+            throw new IllegalStateException("RoyCorePlugin is not enabled");
+        }
+        return current;
+    }
+
+    public static RoyCorePlugin instanceOrNull() {
+        return instance;
+    }
+
+    @Override
+    public void onEnable() {
+        instance = this;
+        configManager = new ConfigManager(this);
+        configManager.load();
+        keys = new RoyCoreKeys(this);
+
+        databaseManager = new DatabaseManager(this);
+        try {
+            databaseManager.connect();
+            databaseManager.initializeSchema();
+        } catch (SQLException | ClassNotFoundException ex) {
+            getLogger().log(Level.SEVERE, "SQLite 데이터베이스 초기화 실패. RoyCore를 비활성화합니다.", ex);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        portalItemFactory = new PortalItemFactory(this);
+        portalItemFactory.reloadSettings();
+
+        attendanceService = new AttendanceService(this, databaseManager);
+        attendanceService.load();
+        attendanceService.reloadSettings();
+
+        attendanceShop = new AttendanceShop(this, attendanceService, portalItemFactory);
+        attendanceShop.reload();
+
+        portalService = new PortalService(this, databaseManager, portalItemFactory);
+        portalService.start();
+
+        registerCommand("roycore", new RoyCoreCommand(this));
+        registerCommand("portal", new PortalCommand(this));
+        registerCommand("attendance", new AttendanceCommand(this));
+
+        getServer().getPluginManager().registerEvents(new PortalListener(this, portalService, portalItemFactory), this);
+        getServer().getPluginManager().registerEvents(new AttendanceListener(this, attendanceService), this);
+        getServer().getPluginManager().registerEvents(attendanceShop, this);
+
+        portalItemFactory.registerRecipes();
+        getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피, 활성 마을 포탈 "
+                + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, DB="
+                + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
+    }
+
+    @Override
+    public void onDisable() {
+        getServer().getScheduler().cancelTasks(this);
+        if (attendanceShop != null) {
+            attendanceShop.closeAll();
+        }
+        if (portalService != null) {
+            portalService.shutdown();
+        }
+        if (portalItemFactory != null) {
+            portalItemFactory.unregisterRecipes();
+        }
+        if (databaseManager != null) {
+            databaseManager.disconnect();
+        }
+        instance = null;
+    }
+
+    /** Reloads config.yml and all config-backed services without touching DB data. */
+    public void reloadAll() {
+        configManager.load();
+        portalItemFactory.reloadSettings();
+        attendanceService.reloadSettings();
+        attendanceShop.reload();
+        portalService.reloadSettings();
+        portalItemFactory.registerRecipes();
+    }
+
+    private void registerCommand(String name, org.bukkit.command.TabExecutor executor) {
+        PluginCommand command = getCommand(name);
+        if (command == null) {
+            getLogger().warning("plugin.yml에 명령어 '" + name + "'이 등록되어 있지 않습니다.");
+            return;
+        }
+        command.setExecutor(executor);
+        command.setTabCompleter(executor);
+    }
+
+    // ------------------------------------------------------------------
+    // Public API for RoyRPG / RoyVisual and other integrations
+    // ------------------------------------------------------------------
+
+    public ConfigManager getConfigManager() {
+        return configManager;
+    }
+
+    public ConfigManager configManager() {
+        return configManager;
+    }
+
+    public RoyCoreKeys getKeys() {
+        return keys;
+    }
+
+    public DatabaseManager getDatabaseManager() {
+        return databaseManager;
+    }
+
+    public PortalItemFactory getPortalItemFactory() {
+        return portalItemFactory;
+    }
+
+    public PortalService getPortalService() {
+        return portalService;
+    }
+
+    public com.roy.roycore.portal.TownPortalService getTownPortalService() {
+        return portalService == null ? null : portalService.getTownPortalService();
+    }
+
+    public AttendanceService getAttendanceService() {
+        return attendanceService;
+    }
+
+    public AttendanceShop getAttendanceShop() {
+        return attendanceShop;
+    }
+}

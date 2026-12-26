@@ -1,0 +1,39 @@
+name: RoyCore
+version: '${version}'
+main: com.roy.roycore.RoyCorePlugin
+description: Paper 26.3 RoyCore - return scroll, Diablo-style town portal, lobby return region, attendance and shared SQLite/PDC API
+author: Roy
+api-version: '26.3'
+
+commands:
+  roycore:
+    description: RoyCore 관리자 명령어
+    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reload|info>
+  portal:
+    description: RoyCore 포탈 보조 명령어
+    usage: /portal back
+  attendance:
+    description: RoyCore 출석부 명령어
+    usage: /attendance [shop|withdraw <amount>|claim|give <player> <amount>]
+
+permissions:
+  roycore.admin:
+    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reload, info)
+    default: op
+    children:
+      roycore.portal.use: true
+      roycore.attendance.use: true
+      roycore.attendance.shop: true
+      roycore.attendance.admin: true
+  roycore.portal.use:
+    description: 귀환 주문서·마을 포탈·복귀 영역 이용 및 /portal back
+    default: true
+  roycore.attendance.use:
+    description: 출석 확인, 코인 출금, 대기 보상 수령
+    default: true
+  roycore.attendance.shop:
+    description: 출석 상점 GUI 사용
+    default: true
+  roycore.attendance.admin:
+    description: 출석 코인 지급 (/attendance give)
+    default: op

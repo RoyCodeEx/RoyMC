@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+if ! command -v java >/dev/null 2>&1; then
+  echo "[오류] Java 25(JDK)가 필요합니다. https://adoptium.net/temurin/releases/?version=25"
+  exit 1
+fi
+
+JVER="$(java -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
+echo "[1/3] Java 버전: ${JVER:-알 수 없음}"
+case "$JVER" in
+  25.*) ;;
+  *)
+    echo "[오류] JDK 25가 필요합니다. JAVA_HOME을 JDK 25 경로로 설정하세요."
+    exit 1
+    ;;
+esac
+
+echo "[2/3] Gradle 빌드 실행..."
+./gradlew clean build --no-daemon
+
+echo
+echo "[3/3] 빌드 완료:"
+ls -lh build/libs/*.jar
+echo
+echo "이 .jar 파일을 Paper 26.3 서버의 plugins 폴더에 넣고 서버를 재시작하세요."
+echo "첫 실행 후 plugins/RoyCore/config.yml 이 생성됩니다."
+echo "마을 포탈 목적지는 서버에서 /roycore portal setdest 로 지정하세요."

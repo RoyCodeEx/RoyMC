@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+run/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+out/
+.DS_Store
+Thumbs.db
+
+# Runtime data & logs
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+logs/
+plugins/
+
+# Build artifacts (keep only the Gradle wrapper JAR)
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+prebuilt/
+
+# Local secrets / environment
+.env
+.env.*
+*.local

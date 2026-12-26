@@ -1,0 +1,70 @@
+@echo off
+setlocal EnableExtensions
+chcp 65001 >nul
+cd /d "%~dp0"
+title RoyCore Build (Paper 26.3 / JDK 25)
+
+echo ============================================================
+echo  RoyCore - Paper 26.3 플러그인 빌드
+echo ============================================================
+echo.
+
+if defined JAVA_HOME (
+    set "PATH=%JAVA_HOME%\bin;%PATH%"
+)
+
+where java >nul 2>nul
+if errorlevel 1 goto no_java
+
+set "JVER="
+for /f "tokens=3" %%v in ('java -version 2^>^&1 ^| findstr /i "version"') do if not defined JVER set "JVER=%%~v"
+if not defined JVER goto no_java
+
+echo [1/3] Java 버전 확인: %JVER%
+echo %JVER% | findstr /b "25." >nul
+if errorlevel 1 goto wrong_java
+
+echo [2/3] Gradle 빌드 실행 (처음 실행 시 Gradle 9.8.1과 Paper API 다운로드)...
+echo.
+call gradlew.bat clean build --no-daemon
+if errorlevel 1 goto build_failed
+
+echo.
+echo [3/3] 빌드 완료!
+echo ============================================================
+for %%f in (build\libs\*.jar) do echo  결과 파일: %%~ff
+echo ============================================================
+echo.
+echo 위 .jar 파일을 Paper 26.3 서버의 plugins 폴더에 복사한 뒤 서버를 재시작하세요.
+echo 첫 실행 후 plugins\RoyCore\config.yml 이 생성됩니다.
+echo 마을 포탈 목적지는 서버에서 /roycore setspawn 으로 지정하세요.
+echo.
+pause
+exit /b 0
+
+:no_java
+echo [오류] Java 25(JDK)를 찾을 수 없습니다.
+echo.
+echo https://adoptium.net/temurin/releases/?version=25 에서 JDK 25를 설치한 뒤
+echo JAVA_HOME 환경 변수를 JDK 25 폴더로 설정하거나 새 터미널에서 다시 실행하세요.
+echo.
+pause
+exit /b 1
+
+:wrong_java
+echo [오류] JDK 25가 필요합니다. 현재 감지된 버전: %JVER%
+echo.
+echo JAVA_HOME을 JDK 25 경로로 설정한 뒤 다시 실행하세요.
+echo 예: set JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-25.0.5.1-hotspot
+echo.
+pause
+exit /b 1
+
+:build_failed
+echo.
+echo [오류] 빌드에 실패했습니다. 위 오류 메시지를 확인하세요.
+echo - 인터넷 연결이 필요한지 확인하세요(첫 빌드 시 Gradle/Paper API 다운로드).
+echo - 오류 내용을 그대로 남겨 주시면 디버깅을 도와드립니다.
+echo.
+pause
+exit /b 1

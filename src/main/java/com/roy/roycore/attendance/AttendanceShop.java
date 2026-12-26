@@ -1,0 +1,380 @@
+package com.roy.roycore.attendance;
+
+import com.roy.roycore.RoyCorePlugin;
+import com.roy.roycore.portal.PortalItemFactory;
+import com.roy.roycore.util.ItemUtil;
+import com.roy.roycore.util.Text;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+
+/** GUI attendance shop. Items and actions are fully config-driven and extensible by other plugins. */
+public final class AttendanceShop implements Listener {
+    private final RoyCorePlugin plugin;
+    private final AttendanceService attendanceService;
+    private final PortalItemFactory portalItemFactory;
+    private final Map<String, ShopPurchaseHandler> handlers = new LinkedHashMap<>();
+    private final Map<String, BiPredicate<Player, ShopItem>> guards = new LinkedHashMap<>();
+    private final Map<Integer, ShopItem> itemsBySlot = new LinkedHashMap<>();
+    private final Map<String, ShopItem> itemsById = new LinkedHashMap<>();
+
+    private String title = "<dark_aqua><bold>출석 상점</bold></dark_aqua>";
+    private int rows = 3;
+    private Material fillerMaterial = Material.GRAY_STAINED_GLASS_PANE;
+    private List<ShopItem> items = List.of();
+
+    public AttendanceShop(
+            RoyCorePlugin plugin,
+            AttendanceService attendanceService,
+            PortalItemFactory portalItemFactory
+    ) {
+        this.plugin = plugin;
+        this.attendanceService = attendanceService;
+        this.portalItemFactory = portalItemFactory;
+        registerBuiltInHandlers();
+    }
+
+    private void registerBuiltInHandlers() {
+        registerHandler("portal_scroll", (player, item) -> {
+            List<ItemStack> scrolls = portalItemFactory.createScrolls(Math.max(1, item.rewardAmount()));
+            return attendanceService.grantItemsSafely(player, scrolls, "shop:" + item.id());
+        });
+        // 1.0.0 상점 설정과의 호환 별칭 (예전 portal_item = 지금의 귀환 주문서)
+        registerHandler("portal_item", (player, item) -> {
+            List<ItemStack> scrolls = portalItemFactory.createScrolls(Math.max(1, item.rewardAmount()));
+            return attendanceService.grantItemsSafely(player, scrolls, "shop:" + item.id());
+        });
+        registerHandler("town_portal", (player, item) -> {
+            ItemStack portal = portalItemFactory.createTownPortal();
+            return attendanceService.grantItemSafely(player, portal, "shop:" + item.id());
+        });
+        // 1인 1마을 포탈: 이미 소지(인벤토리·오프핸드·커서)하거나 대기 보관함에 있으면 구매 차단
+        registerGuard("town_portal", (player, item) -> {
+            boolean owned = portalItemFactory.hasTownPortal(player)
+                    || attendanceService.countPendingItems(player.getUniqueId(), portalItemFactory::isTownPortal) > 0;
+            if (owned) {
+                plugin.configManager().send(player, "townportal-limit", Map.of());
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+                return false;
+            }
+            return true;
+        });
+        registerHandler("vanilla_item", (player, item) -> {
+            Map<String, String> placeholders = placeholders(player, item);
+            ItemStack reward = ItemUtil.create(
+                    item.material(),
+                    Math.max(1, item.rewardAmount()),
+                    item.displayName(),
+                    item.rewardLore(),
+                    item.glow(),
+                    item.customModelData(),
+                    false,
+                    placeholders
+            );
+            return attendanceService.grantItemSafely(player, reward, "shop:" + item.id());
+        });
+        registerHandler("command", (player, item) -> {
+            if (item.command() == null || item.command().isBlank()) {
+                return false;
+            }
+            String command = item.command().replace("{player}", player.getName());
+            return Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+        });
+    }
+
+    /**
+     * Registers or replaces a custom shop action handler. Pass null to remove an action.
+     * Example action key: {@code royrpg:skill_book}.
+     */
+    public void registerHandler(String action, ShopPurchaseHandler handler) {
+        if (action == null || action.isBlank()) {
+            return;
+        }
+        String key = action.trim().toLowerCase(Locale.ROOT);
+        if (handler == null) {
+            handlers.remove(key);
+        } else {
+            handlers.put(key, handler);
+        }
+    }
+
+    /**
+     * Registers a purchase guard that runs BEFORE coins are deducted. Return false to block
+     * the purchase (the guard is responsible for any feedback message).
+     */
+    public void registerGuard(String action, BiPredicate<Player, ShopItem> guard) {
+        if (action == null || action.isBlank()) {
+            return;
+        }
+        String key = action.trim().toLowerCase(Locale.ROOT);
+        if (guard == null) {
+            guards.remove(key);
+        } else {
+            guards.put(key, guard);
+        }
+    }
+
+    public void reload() {
+        var cfg = plugin.configManager();
+        var raw = cfg.raw();
+        title = raw.getString("attendance.shop.title", "<dark_aqua><bold>출석 상점</bold></dark_aqua>");
+        rows = Math.max(1, Math.min(6, raw.getInt("attendance.shop.rows", 3)));
+        Material filler = cfg.getMaterial("attendance.shop.filler-material", Material.GRAY_STAINED_GLASS_PANE);
+        fillerMaterial = filler.isItem() && !filler.isAir() ? filler : Material.GRAY_STAINED_GLASS_PANE;
+
+        Map<Integer, ShopItem> bySlot = new LinkedHashMap<>();
+        Map<String, ShopItem> byId = new LinkedHashMap<>();
+        ConfigurationSection itemsSection = raw.getConfigurationSection("attendance.shop.items");
+        if (itemsSection != null) {
+            for (String id : itemsSection.getKeys(false)) {
+                ConfigurationSection sec = itemsSection.getConfigurationSection(id);
+                if (sec == null || !sec.getBoolean("enabled", true)) {
+                    continue;
+                }
+                int slot = sec.getInt("slot", -1);
+                if (slot < 0 || slot >= 54) {
+                    plugin.getLogger().warning("출석 상점 상품 '" + id + "'의 slot(" + slot + ")이 0~53 범위를 벗어나 건너뜁니다.");
+                    continue;
+                }
+                if (slot >= rows * 9) {
+                    int neededRows = Math.min(6, (slot / 9) + 1);
+                    if (neededRows > rows && neededRows <= 6) {
+                        rows = neededRows;
+                    } else if (slot >= rows * 9) {
+                        plugin.getLogger().warning("출석 상점 상품 '" + id + "'의 slot(" + slot + ")이 상점 크기(" + (rows * 9) + ")를 넘어 건너뜁니다.");
+                        continue;
+                    }
+                }
+                if (bySlot.containsKey(slot)) {
+                    plugin.getLogger().warning("출석 상점 slot " + slot + "이 중복되어 상품 '" + id + "'을 건너뜁니다.");
+                    continue;
+                }
+                long cost = Math.max(0L, sec.getLong("cost", 0L));
+                String action = sec.getString("action", "vanilla_item").trim().toLowerCase(Locale.ROOT);
+                Material material = Material.matchMaterial(sec.getString("material", "STONE"));
+                if (material == null || material.isAir() || !material.isItem()) {
+                    plugin.getLogger().warning("출석 상점 상품 '" + id + "'의 material이 올바르지 않아 STONE을 대신 사용합니다.");
+                    material = Material.STONE;
+                }
+                int amount = Math.max(1, Math.min(64, sec.getInt("amount", 1)));
+                String displayName = sec.getString("display-name", "<white>" + id + "</white>");
+                List<String> guiLore = List.copyOf(sec.getStringList("lore"));
+                List<String> rewardLore = sec.contains("reward-lore")
+                        ? List.copyOf(sec.getStringList("reward-lore"))
+                        : guiLore;
+                boolean glow = sec.getBoolean("glow", false);
+                int customModelData = sec.getInt("custom-model-data", -1);
+                String command = sec.getString("command", "");
+                ShopItem item = new ShopItem(
+                        id,
+                        slot,
+                        cost,
+                        action,
+                        material,
+                        amount,
+                        displayName,
+                        guiLore,
+                        rewardLore,
+                        glow,
+                        customModelData,
+                        command
+                );
+                bySlot.put(slot, item);
+                byId.put(id, item);
+            }
+        }
+        itemsBySlot.clear();
+        itemsBySlot.putAll(bySlot);
+        itemsById.clear();
+        itemsById.putAll(byId);
+        items = List.copyOf(bySlot.values());
+        plugin.getLogger().info("출석 상점 상품 " + items.size() + "개를 불러왔습니다.");
+    }
+
+    public List<ShopItem> getItems() {
+        return items;
+    }
+
+    public ShopItem getItem(String id) {
+        return itemsById.get(id);
+    }
+
+    public void open(Player player) {
+        open(player, true);
+    }
+
+    private void open(Player player, boolean announce) {
+        if (player == null) {
+            return;
+        }
+        if (items.isEmpty()) {
+            plugin.configManager().send(player, "attendance-shop-empty", Map.of());
+            return;
+        }
+        int size = Math.max(9, rows * 9);
+        ShopHolder holder = new ShopHolder();
+        Inventory inventory = Bukkit.createInventory(holder, size, Text.parse(title));
+        holder.setInventory(inventory);
+        ItemStack filler = ItemUtil.create(fillerMaterial, 1, " ", List.of(), false, -1, false, Map.of());
+        for (int i = 0; i < size; i++) {
+            inventory.setItem(i, filler);
+        }
+        for (ShopItem item : items) {
+            if (item.slot() < size) {
+                inventory.setItem(item.slot(), buildDisplayItem(item, player));
+            }
+        }
+        player.openInventory(inventory);
+        if (announce) {
+            plugin.configManager().send(player, "attendance-shop-opened", Map.of());
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.1F);
+        }
+    }
+
+    private ItemStack buildDisplayItem(ShopItem item, Player player) {
+        Map<String, String> placeholders = placeholders(player, item);
+        return ItemUtil.create(
+                item.material(),
+                Math.max(1, item.rewardAmount()),
+                item.displayName(),
+                item.guiLore(),
+                item.glow(),
+                item.customModelData(),
+                false,
+                placeholders
+        );
+    }
+
+    private Map<String, String> placeholders(Player player, ShopItem item) {
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        placeholders.put("cost", String.valueOf(item.cost()));
+        placeholders.put("amount", String.valueOf(item.rewardAmount()));
+        placeholders.put("balance", String.valueOf(attendanceService.getBalance(player.getUniqueId())));
+        placeholders.put("player", player.getName());
+        return placeholders;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof ShopHolder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        int rawSlot = event.getRawSlot();
+        if (rawSlot < 0 || rawSlot >= top.getSize()) {
+            return;
+        }
+        ShopItem item = itemsBySlot.get(rawSlot);
+        if (item == null) {
+            return;
+        }
+        buy(player, item);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof ShopHolder) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void buy(Player player, ShopItem item) {
+        long balance = attendanceService.getBalance(player.getUniqueId());
+        if (balance < item.cost()) {
+            plugin.configManager().send(player, "attendance-shop-no-coins", Map.of(
+                    "cost", String.valueOf(item.cost()),
+                    "balance", String.valueOf(balance)
+            ));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+            return;
+        }
+        String actionKey = item.action().toLowerCase(Locale.ROOT);
+        ShopPurchaseHandler handler = handlers.get(actionKey);
+        if (handler == null) {
+            plugin.getLogger().warning("출석 상점 상품 '" + item.id() + "'의 action '" + item.action() + "'에 등록된 처리기가 없습니다. "
+                    + "RoyRPG/RoyVisual 연동 시 shop.registerHandler(...)로 등록하세요.");
+            plugin.configManager().send(player, "attendance-shop-unavailable", Map.of());
+            return;
+        }
+        BiPredicate<Player, ShopItem> guard = guards.get(actionKey);
+        if (guard != null && !guard.test(player, item)) {
+            return;
+        }
+        if (!attendanceService.trySpendCoins(player.getUniqueId(), item.cost())) {
+            long updatedBalance = attendanceService.getBalance(player.getUniqueId());
+            plugin.configManager().send(player, "attendance-shop-no-coins", Map.of(
+                    "cost", String.valueOf(item.cost()),
+                    "balance", String.valueOf(updatedBalance)
+            ));
+            return;
+        }
+        boolean delivered;
+        try {
+            delivered = handler.deliver(player, item);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "출석 상점 상품 '" + item.id() + "' 지급 중 오류", ex);
+            delivered = false;
+        }
+        if (!delivered) {
+            attendanceService.addCoins(player.getUniqueId(), player.getName(), item.cost(), "shop-refund");
+            plugin.configManager().send(player, "attendance-shop-failed", Map.of());
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+            return;
+        }
+        Map<String, String> placeholders = placeholders(player, item);
+        String itemName = Text.plain(Text.parse(item.displayName(), placeholders));
+        plugin.configManager().send(player, "attendance-shop-bought", Map.of(
+                "item", itemName,
+                "cost", String.valueOf(item.cost())
+        ));
+        if (attendanceService.getPendingCount(player.getUniqueId()) > 0) {
+            plugin.configManager().send(player, "attendance-shop-queued", Map.of());
+        }
+        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0F, 1.2F);
+        // 잔액 표시 갱신을 위해 상점을 조용히 다시 엽니다.
+        open(player, false);
+    }
+
+    public void closeAll() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopHolder) {
+                player.closeInventory();
+            }
+        }
+    }
+
+    private static final class ShopHolder implements InventoryHolder {
+        private Inventory inventory;
+
+        private void setInventory(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return Objects.requireNonNull(inventory, "inventory");
+        }
+    }
+}
