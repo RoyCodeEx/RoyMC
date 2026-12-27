@@ -80,13 +80,16 @@ public final class MinerAbility implements Listener {
                 int cap = plugin.rpgConfig().jobInt("miner", "fortune-synergy-max-extra", 1);
                 if (cap > 0) {
                     JobSupport.dropAt(block, new ItemStack(type, 1));
-                    player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, block.getLocation().add(0.5, 0.5, 0.5),
-                            4, 0.2, 0.2, 0.2, 0);
+                    // 0.3.0 가시성: 액션바 + 가벼운 효과음 + 반짝임 파티클
+                    JobFeedback.proc(plugin, player, "job-feedback-fortune",
+                            Map.of("item", JobFeedback.itemName(type)), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.5f,
+                            block.getLocation().add(0.5, 0.5, 0.5));
                 }
             }
         }
-        // Lv.5 광맥 연쇄 채굴 (Shift + 곡괭이)
-        if (player.isSneaking() && jobs.activeAt(player, JobType.MINER, 5) && !placed) {
+        // Lv.5 광맥 연쇄 채굴 (Shift + 곡괭이) — 0.3.0: jobs.miner.vein-mine.enabled (기본 true)로 개별 ON/OFF
+        if (player.isSneaking() && jobs.activeAt(player, JobType.MINER, 5) && !placed
+                && plugin.rpgConfig().jobBoolean("miner", "vein-mine.enabled", true)) {
             veinMine(player, block, type, tool);
         }
     }

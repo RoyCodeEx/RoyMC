@@ -4,6 +4,7 @@ import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.util.Msg;
 import java.util.Map;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.FishHook;
 import org.bukkit.entity.Item;
 import org.bukkit.event.EventHandler;
@@ -55,14 +56,17 @@ public final class FisherAbility implements Listener {
         if (jobs.activeAt(player, JobType.FISHER, 5)
                 && Math.random() < plugin.rpgConfig().jobDouble("fisher", "double-catch-chance", 0.20)) {
             player.getWorld().dropItemNaturally(player.getLocation(), caught.clone());
-            Msg.actionBarRaw(player, "<aqua>이중 입질!</aqua> <gray>물고기가 한 마리 더 걸렸습니다.</gray>", Map.of());
+            // 0.3.0 가시성: 액션바(기존) + 효과음 + 반짝임 파티클
+            JobFeedback.procRaw(plugin, player, "<aqua>이중 입질!</aqua> <gray>물고기가 한 마리 더 걸렸습니다.</gray>", Map.of(),
+                    Sound.ENTITY_FISHING_BOBBER_SPLASH, 1.4f, player.getLocation().add(0, 1.0, 0));
         }
         // Lv.8 보물 확률↑
         if (jobs.activeAt(player, JobType.FISHER, 8)
                 && Math.random() < plugin.rpgConfig().jobDouble("fisher", "treasure-bonus-chance", 0.10)) {
             Material treasure = TREASURE[(int) (Math.random() * TREASURE.length)];
             player.getWorld().dropItemNaturally(player.getLocation(), new ItemStack(treasure));
-            Msg.actionBarRaw(player, "<aqua>보물 발견!</aqua> <gray>" + treasure.name() + "</gray>", Map.of());
+            JobFeedback.procRaw(plugin, player, "<aqua>보물 발견!</aqua> <gray>" + JobFeedback.itemName(treasure) + "</gray>", Map.of(),
+                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.3f, player.getLocation().add(0, 1.0, 0));
         }
         // Lv.10 희귀 어획 (비경제 우선 + 코인 드롭 시 일일 캡)
         if (jobs.activeAt(player, JobType.FISHER, 10)
@@ -96,6 +100,8 @@ public final class FisherAbility implements Listener {
             int granted = jobsCoins(player);
             if (granted > 0) {
                 Msg.send(player, plugin, "job-rare-found", Map.of("item", "출석 코인 주머니 +1"));
+                JobFeedback.proc(plugin, player, "job-rare-found", Map.of("item", "출석 코인 주머니 +1"),
+                        Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, player.getLocation().add(0, 1.0, 0));
                 return;
             }
         }
@@ -112,11 +118,15 @@ public final class FisherAbility implements Listener {
             }
             player.getWorld().dropItemNaturally(player.getLocation(), token);
             Msg.send(player, plugin, "job-rare-found", Map.of("item", "어부 칭호 토큰"));
+            JobFeedback.proc(plugin, player, "job-rare-found", Map.of("item", "어부 칭호 토큰"),
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, player.getLocation().add(0, 1.0, 0));
             return;
         }
         Material rare = Math.random() < 0.25 ? Material.HEART_OF_THE_SEA : Material.NAUTILUS_SHELL;
         player.getWorld().dropItemNaturally(player.getLocation(), new ItemStack(rare));
         Msg.send(player, plugin, "job-rare-found", Map.of("item", rare.name()));
+        JobFeedback.proc(plugin, player, "job-rare-found", Map.of("item", rare.name()),
+                Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, player.getLocation().add(0, 1.0, 0));
     }
 
     private int jobsCoins(org.bukkit.entity.Player player) {

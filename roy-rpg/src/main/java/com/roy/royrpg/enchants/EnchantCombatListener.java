@@ -7,6 +7,7 @@ import com.roy.royrpg.combat.CombatState.SkillSource;
 import com.roy.royrpg.combat.FlightTargets;
 import com.roy.royrpg.combat.ProjectileTagger;
 import com.roy.royrpg.combat.PullVector;
+import com.roy.royrpg.combat.SkillDamage;
 import com.roy.royrpg.protection.ProtectionGuard;
 import com.roy.royrpg.skill.SkillEffects;
 import com.roy.royrpg.weapon.WeaponCategory;
@@ -14,6 +15,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
@@ -48,7 +50,10 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
-/** 무기 인챈트 6종(흡혈·번개 일격·승천·표식·냉기 화살·견인), 속박 적중, 무기 숙련 XP 훅. */
+/**
+ * 무기 인챈트 11종 — 1차(흡혈·번개 일격·승천·표식·냉기 화살·견인) + 2차(빙결·검기 증폭(스킬 쪽)·파쇄·화염폭·급소),
+ * 속박 적중, 무기 숙련 XP 훅.
+ */
 @SuppressWarnings({"removal", "deprecation"})
 public final class EnchantCombatListener implements Listener {
     private record Credit(Player player, long until) {
@@ -84,7 +89,46 @@ public final class EnchantCombatListener implements Listener {
         }
         if (event instanceof EntityDamageByEntityEvent by && by.getDamager() instanceof Player attacker) {
             plugin.jobService().markCombat(attacker);
+            if (victim instanceof LivingEntity livingVictim && !(victim instanceof ArmorStand) && event.getDamage() > 0) {
+                applySecondWaveDamage(attacker, livingVictim, event);
+            }
         }
+    }
+
+    /**
+     * 0.3.0 2차 무기 인챈트의 피해 보정(HIGH 단계 — 방어도 적용 전 기본 피해).
+     * <ul>
+     *   <li>급소: 창으로 3.5블록 이상 떨어진 적을 찌르면 피해 배율 증가(견인과 상호 배타 — 둘 다 있으면 견인 우선)</li>
+     *   <li>파쇄: 도끼 타격에 추가 피해(PvE), PvP 허용 시에는 MONITOR에서 방패 쿨다운을 연장</li>
+     * </ul>
+     */
+    private void applySecondWaveDamage(Player attacker, LivingEntity victim, EntityDamageEvent event) {
+        ItemStack weapon = attacker.getInventory().getItemInMainHand();
+        EnumSet<SpecialEnchant> enchants = plugin.enchantBooks().enchantsOn(weapon);
+        if (enchants.isEmpty()) {
+            return;
+        }
+        Material type = weapon.getType();
+        if (enchants.contains(SpecialEnchant.VITAL_POINT) && !enchants.contains(SpecialEnchant.PULL)
+                && WeaponCategory.isSpear(type) && allowsOnTarget(victim, "vital-point")) {
+            double distance = attacker.getEyeLocation().distance(victim.getLocation().add(0, victim.getHeight() * 0.5, 0));
+            double threshold = plugin.rpgConfig().enchantDouble("vital-point", "distance-threshold", 3.5);
+            if (distance >= threshold) {
+                double multiplier = plugin.rpgConfig().enchantDouble("vital-point", "damage-multiplier", 1.35);
+                event.setDamage(event.getDamage() * multiplier);
+            }
+        }
+        if (enchants.contains(SpecialEnchant.SHATTER) && WeaponCategory.isAxe(type) && allowsOnTarget(victim, "shatter")) {
+            double bonus = plugin.rpgConfig().enchantDouble("shatter", "bonus-damage", 2.0);
+            if (bonus > 0) {
+                event.setDamage(event.getDamage() + bonus);
+            }
+        }
+    }
+
+    /** PvE 전용 기본(allow-pvp: false) 정책 판정. 플레이어 대상에만 옵션을 확인합니다. */
+    private boolean allowsOnTarget(LivingEntity victim, String enchantKey) {
+        return !(victim instanceof Player) || plugin.rpgConfig().enchantAllowPvp(enchantKey);
     }
 
     // ------------------------------------------------------------------
@@ -197,6 +241,106 @@ public final class EnchantCombatListener implements Listener {
         if (WeaponCategory.isSpear(weapon.getType()) || WeaponCategory.isTrident(weapon.getType())) {
             plugin.skills().applyBindOnHit(attacker, victim);
         }
+
+        applySecondWaveEffects(attacker, victim, weapon, enchants);
+    }
+
+    /** 0.3.0 2차 무기 인챈트 효과(빙결·파쇄·급소). */
+    private void applySecondWaveEffects(Player attacker, LivingEntity victim, ItemStack weapon, EnumSet<SpecialEnchant> enchants) {
+        Material type = weapon.getType();
+        // 빙결 (검·도끼): 둔화 + 냉기 파편, 대상별 재적용 쿨타임
+        if (enchants.contains(SpecialEnchant.FROST) && (WeaponCategory.isSword(type) || WeaponCategory.isAxe(type))
+                && allowsOnTarget(victim, "frost")) {
+            long cooldown = plugin.rpgConfig().enchantLong("frost", "internal-cooldown-ms", 5000L);
+            if (plugin.combatState().tryGate("frost:" + victim.getUniqueId(), cooldown)) {
+                boolean pvpTarget = victim instanceof Player;
+                double seconds = plugin.rpgConfig().enchantDouble("frost",
+                        pvpTarget ? "pvp-slow-seconds" : "slow-seconds", 1.0);
+                int amplifier = plugin.rpgConfig().enchantInt("frost", "slow-amplifier", 0);
+                victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS,
+                        Math.max(1, (int) Math.round(seconds * 20.0)), Math.max(0, amplifier), true, true, true));
+                playFrostEffect(victim);
+            }
+        }
+        // 파쇄 (도끼): 파편 이펙트, PvP 허용 시 방패 쿨다운 연장
+        if (enchants.contains(SpecialEnchant.SHATTER) && WeaponCategory.isAxe(type)) {
+            if (victim instanceof Player playerVictim) {
+                if (plugin.rpgConfig().enchantAllowPvp("shatter")) {
+                    extendShieldCooldown(playerVictim);
+                }
+            } else {
+                playShatterEffect(victim);
+            }
+        }
+        // 급소 (창): 3.5블록 이상 적중 시 CRIT 파티클
+        if (enchants.contains(SpecialEnchant.VITAL_POINT) && !enchants.contains(SpecialEnchant.PULL)
+                && WeaponCategory.isSpear(type) && allowsOnTarget(victim, "vital-point")) {
+            double distance = attacker.getEyeLocation().distance(victim.getLocation().add(0, victim.getHeight() * 0.5, 0));
+            double threshold = plugin.rpgConfig().enchantDouble("vital-point", "distance-threshold", 3.5);
+            if (distance >= threshold) {
+                playVitalPointEffect(victim);
+            }
+        }
+    }
+
+    /** 빙결 이펙트: SNOWFLAKE + 청백 DUST + 서리 소리. 테스트에서 직접 호출 가능. */
+    public static void playFrostEffect(LivingEntity victim) {
+        if (victim == null || !victim.isValid()) {
+            return;
+        }
+        Location at = victim.getLocation().add(0, victim.getHeight() * 0.55, 0);
+        SkillEffects.safe(victim.getWorld(), Particle.SNOWFLAKE, at, 18, 0.35, 0.45, 0.35, 0.03);
+        SkillEffects.safe(victim.getWorld(), Particle.WHITE_ASH, at, 8, 0.3, 0.35, 0.3, 0.02);
+        SkillEffects.dustBurst(victim.getWorld(), at, Color.fromRGB(150, 220, 255), 1.0f, 14, 0.35);
+        victim.getWorld().playSound(victim.getLocation(), Sound.BLOCK_POWDER_SNOW_PLACE, 0.9f, 1.35f);
+        victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT_FREEZE, 0.6f, 1.4f);
+    }
+
+    /** 파쇄 이펙트: 방어구 파편(BLOCK/CRIT) + 묵직한 타격음. 테스트에서 직접 호출 가능. */
+    public static void playShatterEffect(LivingEntity victim) {
+        if (victim == null || !victim.isValid()) {
+            return;
+        }
+        Location at = victim.getLocation().add(0, victim.getHeight() * 0.55, 0);
+        Location ground = victim.getLocation();
+        SkillEffects.debris(victim.getWorld(), ground, 1.2, 12, 2);
+        SkillEffects.safe(victim.getWorld(), Particle.CRIT, at, 14, 0.35, 0.4, 0.35, 0.15);
+        SkillEffects.safe(victim.getWorld(), Particle.ENCHANTED_HIT, at, 10, 0.3, 0.35, 0.3, 0.12);
+        SkillEffects.safe(victim.getWorld(), Particle.SWEEP_ATTACK, at, 2, 0.2, 0.2, 0.2, 0);
+        victim.getWorld().playSound(ground, Sound.ITEM_SHIELD_BREAK, 0.9f, 1.1f);
+        victim.getWorld().playSound(ground, Sound.BLOCK_ANVIL_LAND, 0.7f, 1.25f);
+        victim.getWorld().playSound(ground, Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.0f, 0.8f);
+    }
+
+    /** 급소 이펙트: CRIT + 붉은 DUST + 묵직한 찌르기 소리. 테스트에서 직접 호출 가능. */
+    public static void playVitalPointEffect(LivingEntity victim) {
+        if (victim == null || !victim.isValid()) {
+            return;
+        }
+        Location at = victim.getLocation().add(0, victim.getHeight() * 0.6, 0);
+        SkillEffects.safe(victim.getWorld(), Particle.CRIT, at, 16, 0.3, 0.35, 0.3, 0.25);
+        SkillEffects.dustBurst(victim.getWorld(), at, Color.fromRGB(255, 80, 80), 0.9f, 12, 0.3);
+        SkillEffects.safe(victim.getWorld(), Particle.SWEEP_ATTACK, at, 1, 0.1, 0.1, 0.1, 0);
+        victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 1.3f);
+    }
+
+    /**
+     * PvP 허용 시 파쇄의 방패 쿨다운 연장: 막지 않아도 쿨다운을 주고, 막아 바닐라가 100틱을 준 경우에도
+     * 그 위에 추가로 {@code shield-extend-ticks}만큼 더합니다(바닐라가 덮어쓰지 않도록 1틱 뒤 적용).
+     */
+    private void extendShieldCooldown(Player victim) {
+        int extend = plugin.rpgConfig().enchantInt("shatter", "shield-extend-ticks", 60);
+        if (extend <= 0) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!victim.isOnline() || victim.isDead()) {
+                return;
+            }
+            int current = victim.getCooldown(Material.SHIELD);
+            victim.setCooldown(Material.SHIELD, Math.max(0, current) + extend);
+            playShatterEffect(victim);
+        }, 1L);
     }
 
     private boolean isAscendExcluded(LivingEntity victim) {
@@ -379,6 +523,68 @@ public final class EnchantCombatListener implements Listener {
         if (enchants.contains(SpecialEnchant.FROST_ARROW) && !ProtectionGuard.isProtected(plugin, impact)) {
             spawnFrostCloud(impact, arrow);
         }
+        if (enchants.contains(SpecialEnchant.FLAME_BLAST)) {
+            tryFlameBlast(arrow, impact, event);
+        }
+    }
+
+    /**
+     * 0.3.0 화염폭(석궁): 착탄 지점 반경 폭발 피해. world.createExplosion은 절대 사용하지 않습니다(지형 파괴·불 없음).
+     * 다중 사격은 시선과 가장 가까운 가운데 1발만 폭발(center-arrow-only), 보호 구역·아군(플레이어)·길들인 동물·주민 제외.
+     */
+    public void tryFlameBlast(AbstractArrow arrow, Location impact, ProjectileHitEvent event) {
+        if (arrow == null || impact == null || !(arrow.getShooter() instanceof Player shooter)) {
+            return;
+        }
+        boolean centerOnly = plugin.rpgConfig().enchantBoolean("flame-blast", "center-arrow-only", true);
+        if (centerOnly && !plugin.projectileTagger().isCenter(arrow)) {
+            return;
+        }
+        boolean allowPvp = plugin.rpgConfig().enchantAllowPvp("flame-blast");
+        if (event != null && event.getHitEntity() instanceof Player && !allowPvp) {
+            return;
+        }
+        if (ProtectionGuard.isProtected(plugin, impact)) {
+            return;
+        }
+        double radius = Math.max(0.5, plugin.rpgConfig().enchantDouble("flame-blast", "radius", 2.8));
+        double damage = plugin.rpgConfig().enchantDouble("flame-blast", "damage", 6.0);
+        double radiusSq = radius * radius;
+        for (Entity entity : impact.getWorld().getNearbyEntities(impact, radius, radius, radius)) {
+            if (!(entity instanceof LivingEntity target) || EnchantTargets.isExcluded(target, shooter, allowPvp)) {
+                continue;
+            }
+            Location center = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+            if (center.distanceSquared(impact) > radiusSq) {
+                continue;
+            }
+            CombatState.enterSkill(SkillSource.FLAME_BLAST, false);
+            try {
+                SkillDamage.deal(target, damage, shooter);
+            } catch (RuntimeException ex) {
+                plugin.getLogger().warning("화염폭 피해 처리 실패: " + ex.getMessage());
+            } finally {
+                CombatState.exitSkill();
+            }
+        }
+        playFlameBlastEffect(impact, radius);
+    }
+
+    /** 화염폭 폭발 이펙트(지형 파괴 없음). 테스트에서 직접 호출 가능. */
+    public static void playFlameBlastEffect(Location impact, double radius) {
+        if (impact == null || impact.getWorld() == null) {
+            return;
+        }
+        Location burst = impact.clone().add(0, 0.3, 0);
+        double r = Math.max(0.5, radius);
+        SkillEffects.safe(impact.getWorld(), Particle.EXPLOSION_EMITTER, burst, 1, 0.0, 0.0, 0.0, 0.0);
+        SkillEffects.safe(impact.getWorld(), Particle.FLAME, burst, 36, r * 0.35, r * 0.25, r * 0.35, 0.08);
+        SkillEffects.safe(impact.getWorld(), Particle.LARGE_SMOKE, burst, 14, r * 0.3, r * 0.2, r * 0.3, 0.03);
+        SkillEffects.safe(impact.getWorld(), Particle.GUST, burst, 3, 0.4, 0.2, 0.4, 0.05);
+        SkillEffects.dustBurst(impact.getWorld(), burst, Color.fromRGB(255, 120, 30), 1.2f, 20, r * 0.35);
+        SkillEffects.ring(impact.getWorld(), impact, r * 0.7, 16, 0.25, Particle.FLAME, 1);
+        impact.getWorld().playSound(impact, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.15f);
+        impact.getWorld().playSound(impact, Sound.ENTITY_BLAZE_SHOOT, 0.7f, 1.3f);
     }
 
     private void spawnFrostCloud(Location location, Projectile arrow) {

@@ -20,11 +20,13 @@ public final class ProjectileTagger {
     private final NamespacedKey kindKey;
     private final NamespacedKey enchantsKey;
     private final NamespacedKey pierceKey;
+    private final NamespacedKey centerKey;
 
     public ProjectileTagger(RoyRPGPlugin plugin) {
         this.kindKey = plugin.key("shot_kind");
         this.enchantsKey = plugin.key("shot_enchants");
         this.pierceKey = plugin.key("shot_pierce");
+        this.centerKey = plugin.key("shot_center");
     }
 
     public void tag(Projectile projectile, String kind, Collection<SpecialEnchant> enchants, boolean pierce) {
@@ -46,6 +48,9 @@ public final class ProjectileTagger {
         if (pierce) {
             pdc.set(pierceKey, PersistentDataType.BYTE, (byte) 1);
         }
+        // 0.3.0: tag()를 호출하는 화살은 모두 시선 정면(가운데) 화살입니다.
+        // 다중 사격(3발)의 양옆 추가 화살은 이 태그를 받지 못하므로 화염폭(center-arrow-only)에서 제외됩니다.
+        pdc.set(centerKey, PersistentDataType.BYTE, (byte) 1);
     }
 
     public String kind(Projectile projectile) {
@@ -71,6 +76,15 @@ public final class ProjectileTagger {
             }
         }
         return set;
+    }
+
+    /** 0.3.0: 시선 벡터와 가장 가까운 가운데 화살인지 (다중 사격 양옆 화살 제외용). */
+    public boolean isCenter(Projectile projectile) {
+        if (projectile == null) {
+            return false;
+        }
+        Byte value = projectile.getPersistentDataContainer().get(centerKey, PersistentDataType.BYTE);
+        return value != null && value != 0;
     }
 
     public boolean isPierce(Projectile projectile) {

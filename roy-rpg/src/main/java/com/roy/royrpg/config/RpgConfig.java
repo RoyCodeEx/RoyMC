@@ -304,6 +304,27 @@ public final class RpgConfig {
         return Math.max(5, getInt("enchants.task-interval-ticks", 20));
     }
 
+    public boolean enchantBoolean(String enchantId, String key, boolean def) {
+        return getBoolean("enchants." + enchantId + "." + key, def);
+    }
+
+    /**
+     * 0.3.0 2차 인챈트 PvE 전용 정책: {@code enchants.<id>.allow-pvp} 기본값 false.
+     * false면 플레이어(PvP) 대상에게는 그 인챈트 효과가 적용되지 않습니다.
+     */
+    public boolean enchantAllowPvp(String enchantId) {
+        return getBoolean("enchants." + enchantId + ".allow-pvp", false);
+    }
+
+    /**
+     * 0.3.0: 신속 ↔ 2단 점프·착지 충격파 상호 배타 옵션.
+     * false(기본)면 모루 합성에서 함께 붙일 수 없고, true면 한 장비에 모두 붙일 수 있습니다.
+     * (이미 합성된 장비는 소급 삭제하지 않고, 발동 시에도 이 값을 다시 확인합니다.)
+     */
+    public boolean allowSpeedWithDoubleJump() {
+        return getBoolean("enchants.allow-speed-with-double-jump", false);
+    }
+
     // --- jobs ---
     public int jobMaxLevel() {
         return Math.max(1, getInt("jobs.max-level", 10));

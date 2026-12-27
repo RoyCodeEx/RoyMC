@@ -1,7 +1,7 @@
 name: RoyRPG
 version: '${version}'
 main: com.roy.royrpg.RoyRPGPlugin
-description: Paper 26.3 RoyRPG 0.2.1 - weapon skills, special enchant books, gathering jobs, F-chain skill input (default), skill HUD
+description: Paper 26.3 RoyRPG 0.3.0 - weapon skills, 20 special enchants, gathering jobs, F-chain skill input (default), skill HUD, fast leaf decay
 author: Roy
 api-version: '26.3'
 depend: [RoyCore]

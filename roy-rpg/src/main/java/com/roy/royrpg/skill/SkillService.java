@@ -1,7 +1,9 @@
 package com.roy.royrpg.skill;
 
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.combat.CombatImpulse;
 import com.roy.royrpg.combat.CombatState;
+import com.roy.royrpg.combat.SkillDamage;
 import com.roy.royrpg.combat.CombatState.SkillSource;
 import com.roy.royrpg.combat.FlightTargets;
 import com.roy.royrpg.combat.RootService;
@@ -252,8 +254,7 @@ public final class SkillService {
         }
         CombatState.enterSkill(source, armorIgnore);
         try {
-            target.setNoDamageTicks(0);
-            target.damage(amount, player);
+            SkillDamage.deal(target, amount, player);
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("스킬 피해 처리 실패: " + ex.getMessage());
         } finally {
@@ -266,18 +267,34 @@ public final class SkillService {
     // ------------------------------------------------------------------
 
     private boolean swordSlash(Player player) {
-        double range = plugin.rpgConfig().skillDouble("sword-slash", "range", 4.0);
-        double ratio = plugin.rpgConfig().skillDouble("sword-slash", "damage-ratio", 0.8);
-        double arcDeg = plugin.rpgConfig().skillDouble("sword-slash", "arc-degrees", 110.0);
-        double arc = Math.toRadians(arcDeg);
+        double baseRange = plugin.rpgConfig().skillDouble("sword-slash", "range", 4.0);
+        double baseRatio = plugin.rpgConfig().skillDouble("sword-slash", "damage-ratio", 0.8);
+        double baseArcDeg = plugin.rpgConfig().skillDouble("sword-slash", "arc-degrees", 110.0);
+        // 0.3.0 검기 증폭(slash_amp): 검기 사거리·피해·폭 증폭 + 참격 파티클 강화 (PvE 전용 기본)
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        boolean amplified = plugin.enchantBooks().hasEnchant(hand, SpecialEnchant.SLASH_AMP);
+        double maxRange = baseRange;
+        double maxRatio = baseRatio;
+        double maxArcDeg = baseArcDeg;
+        if (amplified) {
+            maxRange = baseRange * Math.max(1.0, plugin.rpgConfig().enchantDouble("slash-amp", "range-multiplier", 1.35));
+            maxRatio = baseRatio * Math.max(1.0, plugin.rpgConfig().enchantDouble("slash-amp", "damage-multiplier", 1.25));
+            maxArcDeg = baseArcDeg * Math.max(1.0, plugin.rpgConfig().enchantDouble("slash-amp", "arc-multiplier", 1.25));
+        }
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
-        double damage = attackDamage(player) * ratio;
+        double baseAttack = attackDamage(player);
+        double search = maxRange + 0.5;
         int hits = 0;
-        for (Entity entity : player.getWorld().getNearbyEntities(eye, range + 0.5, range + 0.5, range + 0.5)) {
+        for (Entity entity : player.getWorld().getNearbyEntities(eye, search, search, search)) {
             if (!(entity instanceof LivingEntity target) || !isValidTarget(player, target)) {
                 continue;
             }
+            // 증폭은 PvE 전용 기본: 플레이어 대상에는 증폭 전(기본) 수치를 씁니다.
+            boolean useAmp = amplified && (!(target instanceof Player) || plugin.rpgConfig().enchantAllowPvp("slash-amp"));
+            double range = useAmp ? maxRange : baseRange;
+            double arc = Math.toRadians(useAmp ? maxArcDeg : baseArcDeg);
+            double damage = baseAttack * (useAmp ? maxRatio : baseRatio);
             Vector center = centerVector(target);
             Vector to = center.clone().subtract(eye.toVector());
             double distance = to.length();
@@ -295,11 +312,29 @@ public final class SkillService {
             player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, hitAt, 2, 0.25, 0.25, 0.25, 0);
             SkillEffects.safe(player.getWorld(), Particle.CRIT, hitAt, 8, 0.25, 0.3, 0.25, 0.05);
             SkillEffects.safe(player.getWorld(), Particle.ELECTRIC_SPARK, hitAt, 6, 0.2, 0.3, 0.2, 0.05);
+            if (useAmp) {
+                SkillEffects.safe(player.getWorld(), Particle.ENCHANTED_HIT, hitAt, 10, 0.3, 0.35, 0.3, 0.08);
+                SkillEffects.dustBurst(player.getWorld(), hitAt, Color.fromRGB(120, 220, 255), 0.9f, 12, 0.3);
+            }
             hits++;
         }
-        // 0.2.0 이펙트: 부채꼴 호 궤적(SWEEP_ATTACK + CRIT + ELECTRIC_SPARK)
-        SkillEffects.arcSweep(player.getWorld(), eye, dir, range * 0.9, arcDeg, -0.45, 13);
+        if (amplified) {
+            // 증폭 이펙트: 더 길고 넓은 이중 호 + 청백 DUST 링 + 돌풍
+            SkillEffects.arcSweep(player.getWorld(), eye, dir, maxRange * 0.95, maxArcDeg, -0.45, 19);
+            SkillEffects.arcSweep(player.getWorld(), eye, dir, maxRange * 0.65, maxArcDeg, -0.30, 15);
+            SkillEffects.dustRing(player.getWorld(), player.getLocation(), Math.min(2.4, maxRange * 0.5), 18, 0.9,
+                    Color.fromRGB(120, 220, 255), 0.9f);
+            SkillEffects.safe(player.getWorld(), Particle.GUST, eye.clone().add(dir.clone().multiply(maxRange * 0.5)),
+                    2, 0.3, 0.2, 0.3, 0.05);
+        } else {
+            // 0.2.0 이펙트: 부채꼴 호 궤적(SWEEP_ATTACK + CRIT + ELECTRIC_SPARK)
+            SkillEffects.arcSweep(player.getWorld(), eye, dir, baseRange * 0.9, baseArcDeg, -0.45, 13);
+        }
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 1.15f);
+        if (amplified) {
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.7f, 1.5f);
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, 0.9f);
+        }
         if (hits > 0) {
             player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.6f, 1.35f);
         }
@@ -695,7 +730,9 @@ public final class SkillService {
 
     private boolean spearWhirl(Player player) {
         double radius = plugin.rpgConfig().skillDouble("spear-whirl", "radius", 4.0);
-        double knockback = plugin.rpgConfig().skillDouble("spear-whirl", "knockback", 0.9);
+        double knockback = plugin.rpgConfig().skillDouble("spear-whirl", "knockback", 1.3);
+        double damageRatio = plugin.rpgConfig().skillDouble("spear-whirl", "damage-ratio", 0.4);
+        double damage = attackDamage(player) * damageRatio;
         Location center = player.getLocation();
         boolean pvp = plugin.getConfig().getBoolean("skills.pvp-allow-aoe", false);
         for (Entity entity : player.getWorld().getNearbyEntities(center, radius, radius, radius)) {
@@ -711,12 +748,17 @@ public final class SkillService {
             if (plugin.rootService().isRooted(target)) {
                 plugin.rootService().release(target);
             }
+            // 0.3.0: 소량 피해(공격력 × damage-ratio 0.4) + 넉백 1.3.
+            // 바닐라 공격/피해 넉백에 덮어쓰이지 않도록 속도는 1틱 뒤에 적용합니다.
+            if (damage > 0) {
+                dealSkillDamage(player, target, damage, SkillSource.SPEAR_WHIRL, false);
+            }
             Vector away = target.getLocation().toVector().subtract(center.toVector()).setY(0);
             if (away.lengthSquared() < 1E-4) {
                 away = new Vector(1, 0, 0);
             }
             away.normalize().multiply(knockback).setY(0.35);
-            target.setVelocity(away);
+            CombatImpulse.scheduleOneTickLater(plugin, target, away, null);
             player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, target.getHeight() * 0.5, 0),
                     1, 0, 0, 0, 0);
             SkillEffects.safe(player.getWorld(), Particle.CLOUD, target.getLocation().add(0, 0.4, 0), 4, 0.2, 0.1, 0.2, 0.02);

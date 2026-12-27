@@ -184,9 +184,10 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
-                        + "<newline><gray>0.2.1: F 커맨드 체인 입력(기본 · Shift+F×2 모드 토글 · F→F/좌/우) / direct(B안) 선택 가능 · 견인 target-distance 2.6(A안)</gray>"
-                        + "<newline><gray>스킬 8종 · 무기 인챈트 6종 · 방어구 인챈트 4종 · 보조직업 4종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
-                        + "<newline><gray>10초 되돌리기(undo): 미구현(확정 제외) · 2차 보류 10종/자동 제련/자석/추가 직업: 미구현</gray>"
+                        + "<newline><gray>0.3.0: 2차 인챈트 10종(빙결·검기 증폭·파쇄·화염폭·급소·2단 점프·착지 충격파·보호막·허기 절약·경보) — PvE 전용 기본, 신속↔2단 점프/착지 배타(allow-speed-with-double-jump)</gray>"
+                        + "<newline><gray>0.3.0 대기 5건: 회오리 피해·넉백 1.3(1틱 지연) + f_chain 몹 좌클릭 2번 스킬 / 연쇄 파괴 토글 / 자동 묘목 개선 / 빠른 나뭇잎 제거 / 확률 발동 피드백</gray>"
+                        + "<newline><gray>스킬 8종 · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 4종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
+                        + "<newline><gray>10초 되돌리기(undo): 미구현(확정 제외) · 자동 제련/자석/추가 직업: 미구현</gray>"
                         + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
                 Map.of());

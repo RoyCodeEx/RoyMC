@@ -15,7 +15,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * 특수 인챈트 북(0.2.0: ENCHANTED_BOOK 아이콘 + 인챈트 글로우 + PDC)과 장비의 특수 인챈트 PDC 관리.
+ * 특수 인챈트 북(0.2.0: ENCHANTED_BOOK 아이콘 + 인챈트 글로우 + PDC)과 장비의 특수 인챈트 PDC 관리. (0.3.0: 특수 인챈트 20종)
  * 0.1.0에 발급된 일반 BOOK + PDC 태그 북도 parseBook에서 그대로 인식합니다(하위 호환).
  * 007 §2-1: 획득은 출석 코인 상점 전용, 모루 합성 1회용 소멸.
  */
@@ -157,8 +157,35 @@ public final class EnchantBookService {
         return count;
     }
 
-    /** 상호 배타 쌍(1차 범위에서는 견인↔급소 중 급소 미구현이라 실제 충돌 없음). 2차 확장 대비. */
+    /**
+     * 0.3.0 상호 배타 쌍.
+     * <ul>
+     *   <li>{@code 급소(vital_point)} ↔ {@code 견인(pull)} — 항상 배타</li>
+     *   <li>{@code 신속(speed)} ↔ {@code 2단 점프(double_jump)} / {@code 착지 충격파(landing_shockwave)} —
+     *       {@code enchants.allow-speed-with-double-jump: false}(기본)일 때만 배타.
+     *       true로 바꾸면 모루 합성에서 함께 붙일 수 있습니다(이미 붙은 장비는 그대로 유지).</li>
+     * </ul>
+     */
     public boolean conflicts(SpecialEnchant candidate, EnumSet<SpecialEnchant> existing) {
+        if (candidate == null || existing == null || existing.isEmpty()) {
+            return false;
+        }
+        if (candidate == SpecialEnchant.VITAL_POINT && existing.contains(SpecialEnchant.PULL)) {
+            return true;
+        }
+        if (candidate == SpecialEnchant.PULL && existing.contains(SpecialEnchant.VITAL_POINT)) {
+            return true;
+        }
+        if (!plugin.rpgConfig().allowSpeedWithDoubleJump()) {
+            if (candidate == SpecialEnchant.SPEED
+                    && (existing.contains(SpecialEnchant.DOUBLE_JUMP) || existing.contains(SpecialEnchant.LANDING_SHOCKWAVE))) {
+                return true;
+            }
+            if ((candidate == SpecialEnchant.DOUBLE_JUMP || candidate == SpecialEnchant.LANDING_SHOCKWAVE)
+                    && existing.contains(SpecialEnchant.SPEED)) {
+                return true;
+            }
+        }
         return false;
     }
 }

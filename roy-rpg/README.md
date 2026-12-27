@@ -1,14 +1,53 @@
-# roy-rpg — RoyRPG 0.2.1 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.3.0 (Paper 26.3 / Java 25)
 
-`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.1의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 그리고 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)** 입니다.
+`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.2의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`) 위에 붙습니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건(회오리 개선·f_chain 몹 클릭, 연쇄 파괴 토글, 자동 묘목 개선, 빠른 나뭇잎 제거, 확률 발동 피드백)** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
 
-## 0. 0.2.1 변경 요약 (0.2.0 → 0.2.1)
+## 0. 0.3.0 변경 요약 (0.2.1 → 0.3.0)
+
+### 0-1. 2차 특수 인챈트 10종 추가 (1차 10종 + 2차 10종 = 총 20종)
+
+| 인챈트 (id) | 부여 | 효과 | 기본 정책 |
+|---|---|---|---|
+| **빙결** `frost` | 검·도끼 | 타격 시 둔화 1초(`SLOWNESS` 0) + 냉기 파편(`SNOWFLAKE`·청백 `DUST`) | **PvE 전용**(`allow-pvp: false`), 같은 대상 재적용 5초(`internal-cooldown-ms: 5000`) |
+| **검기 증폭** `slash_amp` | 검 | 검기(`sword_slash`) 사거리 ×1.35 · 피해 ×1.25 · 폭 ×1.25 + 이중 호·색 DUST·돌풍 파티클 | PvE 전용 기본(플레이어 대상은 증폭 전 기본 수치) |
+| **파쇄** `shatter` | 도끼 | PvE 추가 피해 +2.0 + 방어구 파편·묵직한 타격음 / PvP 허용 시 **방패 쿨다운 연장**(막지 않아도 +60틱, 막은 바닐라 100틱 위에 추가 → 160틱, 1틱 지연 적용) | PvE 전용 기본 |
+| **화염폭** `flame_blast` | 석궁 | 착탄 반경 2.8블록 피해 6.0(`entity.damage(amount, shooter)`, **`world.createExplosion` 금지 — 지형 파괴 없음**) + `EXPLOSION_EMITTER`·`FLAME`·`LARGE_SMOKE`·폭발음 | PvE 전용 기본 · 보호 구역 비활성 · 아군(플레이어)·길들인 동물·주민 제외 · **다중 사격은 가운데 1발만**(`center-arrow-only: true`, 화살 PDC `royrpg:shot_center`) |
+| **급소** `vital_point` | 창 | 시야~대상 히트박스 중심 거리 ≥ 3.5블록 적중 시 피해 ×1.35 + `CRIT`·붉은 DUST | PvE 전용 기본 · **견인과 상호 배타**(모루 합성 + 발동 시 이중 검사, 둘 다 있으면 견인 우선) |
+| **2단 점프** `double_jump` | 신발 | 공중에서 점프 재입력(`PlayerInputEvent` 상승 에지) 시 Y 0.55 재도약, 착지 전 1회, 쿨 1.5초 + `CLOUD`·`GUST`·바람 소리 | **신속과 상호 배타**(`allow-speed-with-double-jump: false`) · 활공·탈것·물속 차단 |
+| **착지 충격파** `landing_shockwave` | 신발 | 2단 점프 후 또는 3블록 이상 낙하 착지 시 반경 3.0 몹에게 피해 5.0 + 넉백 0.7(1틱 지연) + `CLOUD` 링·바닥 파편 | PvE 전용 기본 · 보호 구역 비활성 · 내부 쿨 1초 · 신속과 상호 배타 |
+| **보호막** `barrier` | 흉갑 | 30초 쿨마다 흡수 하트 2개(+4 HP): `Attribute.MAX_ABSORPTION` transient +4 + `setAbsorptionAmount(4)` | 흉갑을 벗으면 모디파이어 제거·남은 흡수 클램프 |
+| **허기 절약** `hunger_saver` | 바지 | `EntityExhaustionEvent`의 달리기·점프·점프달리기·걷기 소모 × 0.65 (취소하지 않고 배율만) | 상시 |
+| **경보** `alert` | 투구 | 0.5초 주기로 반경 12블록의 적대 몹(`Enemy`) 감지 → **새로 들어온 몹만** `player.spawnParticle`+`player.playSound` 개인 전용 펄스 | **15초 침묵**(플레이어+몹 쌍) · `setGlowing` 미사용 |
+
+- **PvE 전용 기본**: 2차 인챈트의 `enchants.<id>.allow-pvp`(기본 `false`)를 `true`로 바꾸면 플레이어(PvP) 대상에도 적용됩니다(빙결·검기 증폭·파쇄·화염폭·급소·착지 충격파 6종).
+- **상호 배타**: `급소 ↔ 견인`은 항상 배타. `신속 ↔ 2단 점프/착지 충격파`는 `enchants.allow-speed-with-double-jump: false`(기본)일 때 배타, **`true`로 한 줄만 바꾸면 모루 합성에서 둘 다 허용**됩니다(이미 합성된 장비는 소급 삭제하지 않고, 발동 시에도 설정을 다시 확인). 신속과 2단 점프/착지가 함께 붙은 장비는 기본 설정에서 `신속`이 우선 동작합니다.
+- **출석 상점·`/royrpg givebook`**: 특수 인챈트 북 핸들러와 명령어가 20종 전체를 지원(`skill-book-shop.pool` 20종, `/royrpg info` 문구 갱신).
+
+### 0-2. 대기 목록 5건
+
+1. **창 `회오리` 개선 + `f_chain` 몹 직접 좌클릭 보완**
+   - `spear-whirl`: 소량 피해(공격력 × `damage-ratio: 0.4`) + 넉백 **1.3** + **1틱 지연**(`CombatImpulse`)으로 바닐라 넉백 덮어쓰기 방지.
+   - `f_chain` 대기 중 **몹을 직접 좌클릭(`EntityDamageByEntityEvent`)해도 2번 스킬(SECOND)이 발동**합니다. 대기를 먼저 소비(disarm)하므로 같은 클릭의 `PlayerInteractEvent`와 중복 발동하지 않습니다.
+2. **보조직업 연쇄 파괴 개별 ON/OFF** — `jobs.lumberjack.chop-tree.enabled: true`, `jobs.miner.vein-mine.enabled: true`. `false`면 속도·드롭·묘목·행운·탐지 펄스 등 다른 기능은 그대로 두고 연쇄 파괴만 꺼집니다.
+3. **자동 묘목 심기 개선(묘목 1개 소모 유지)** — `jobs.lumberjack.auto-sapling.enabled: true`, `consume-item: true`. 묘목이 없으면 액션바 `묘목이 부족해 자동 심기를 건너뛰었습니다.`, 심으면 `Sound.BLOCK_GRASS_PLACE` + 반짝임 파티클.
+4. **빠른 나뭇잎 제거(FastLeafDecay)** — `jobs.lumberjack.fast-leaf-decay.enabled: true`(`interval-ticks: 2`, `blocks-per-tick: 3`, `leaf-search-radius: 3`). Chop Tree가 끝난 나무에 인접했던 **자연 나뭇잎(`persistent == false`)만** 2틱마다 3개씩 `breakNaturally`(드롭 정상 지급 → 묘목 보충 시너지). 장식용 잎(`persistent == true`)과 다른 살아 있는 원목에 3×3×3으로 닿은 잎은 보호, 보호 구역 비활성.
+5. **확률/패시브 발동 가시성 강화** — 벌목꾼(추가 드롭, 사과·막대기), 광부(행운 시너지), 발굴가(보물·희귀), 낚시꾼(이중 입질·보물·희귀) 발동 시 짧은 액션바 + 가벼운 효과음 + 반짝임 파티클(`HAPPY_VILLAGER`·`END_ROD`). `jobs.feedback.enabled: true`로 한 번에 끌 수 있습니다(낚시꾼 기존 액션바는 유지, 소리·파티클만 토글).
+
+### 0-3. 기타
+
+- `config-version: 4` — 0.2.1 설정(`config-version: 3`)은 `config-v0.2.1.bak.yml`로 자동 백업 후 교체(DB 유지).
+- 새 클래스: `ArmorEnchantListener`(2단 점프·착지 충격파·허기 절약), `AlertService`(경보), `EnchantTargets`(AoE 제외 대상 판정), `JobFeedback`(발동 알림), `SkillDamage`(피해 적용 공통 헬퍼).
+- `ArmorEnchantTask`에 보호막 추가, `SkillDamage` 경유로 스킬·2차 인챈트 피해 통일.
+
+---
+
+## 0-A. 0.2.1 변경 요약 (0.2.0 → 0.2.1)
 
 ### 0-1. 스킬 발동 방식 기본값 = EliteMobs식 F 커맨드 체인 (`skills.input-mode: "f_chain"`)
 
@@ -47,7 +86,7 @@
 
 ---
 
-## 0-A. 0.2.0 변경 요약 (1차 실전 테스트 피드백 반영)
+## 0-B. 0.2.0 변경 요약 (1차 실전 테스트 피드백 반영)
 
 ### 0-1. 입력 B안 — 스킬 선택 + 우클릭/좌클릭 발동
 
@@ -117,7 +156,7 @@
 
 ---
 
-## 1. 구현 범위 (0.1.0 + 0.2.0 + 0.2.1)
+## 1. 구현 범위 (0.1.0 + 0.2.0 + 0.2.1 + 0.3.0)
 
 ### 1-1. 기본 스킬 8종 — 4계열 × 2
 
@@ -186,11 +225,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.2.1.jar, roy-rpg/build/libs/RoyRPG-0.2.1.jar
+# 결과: roy-core/build/libs/RoyCore-1.2.2.jar, roy-rpg/build/libs/RoyRPG-0.3.0.jar
 ```
 
-- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.2.1` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
-- 서버 `plugins/`에 `RoyCore-1.2.1.jar` + `RoyRPG-0.2.1.jar`를 함께 넣고 재시작합니다.
+- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.2.2` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
+- 서버 `plugins/`에 `RoyCore-1.2.2.jar` + `RoyRPG-0.3.0.jar`를 함께 넣고 재시작합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 60`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -218,7 +257,7 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 3`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 4`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -247,6 +286,16 @@
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.2.1 → 0.3.0 config 변경 키
+
+- **값 변경**: `config-version` 3→4, `skills.spear-whirl.knockback` 0.9→**1.3**, `skills.spear-whirl.damage-ratio` 신규 **0.4**
+- **신규**: `enchants.allow-speed-with-double-jump: false` (신속↔2단 점프/착지 충격파 배타 옵션)
+- **신규 2차 인챈트**: `enchants.frost.*`(allow-pvp, slow-seconds, pvp-slow-seconds, slow-amplifier, internal-cooldown-ms) · `enchants.slash-amp.*`(allow-pvp, range/damage/arc-multiplier) · `enchants.shatter.*`(allow-pvp, bonus-damage, shield-extend-ticks) · `enchants.flame-blast.*`(allow-pvp, radius, damage, center-arrow-only) · `enchants.vital-point.*`(allow-pvp, distance-threshold, damage-multiplier) · `enchants.double-jump.*`(velocity, cooldown-ms, forward-boost) · `enchants.landing-shockwave.*`(allow-pvp, radius, damage, knockback, min-fall-blocks, internal-cooldown-ms) · `enchants.barrier.*`(absorption, cooldown-seconds) · `enchants.hunger-saver.*`(multiplier) · `enchants.alert.*`(radius, poll-ticks, silence-seconds, particles, sound, volume, pitch)
+- **신규 보조직업**: `jobs.feedback.enabled: true` · `jobs.lumberjack.chop-tree.enabled: true` · `jobs.lumberjack.auto-sapling.enabled: true` / `consume-item: true` · `jobs.lumberjack.fast-leaf-decay.enabled: true` / `interval-ticks: 2` / `blocks-per-tick: 3` / `leaf-search-radius: 3` · `jobs.miner.vein-mine.enabled: true`
+- **신규 메시지**: `job-sapling-missing`, `job-feedback-log-bonus`, `job-feedback-apple-bonus`, `job-feedback-fortune`, `job-feedback-treasure`
+- **`skill-book-shop.pool`**: 1차 10종 → **20종 전체**
+- 마이그레이션: 0.2.1(`config-version: 3`) → `config-v0.2.1.bak.yml` 자동 백업 후 교체(DB 유지), 0.2.0 → `config-v0.2.0.bak.yml`, 0.1.0 → `config-v0.1.0.bak.yml`
 
 ### 0.2.0 → 0.2.1 config 변경 키
 
@@ -324,3 +373,24 @@
 14. **출석 상점**: `/attendance shop`에서 `특수 인챈트 북` 60코인 구매 → ENCHANTED_BOOK 아이콘으로 지급 → 모루 합성.
 15. **보조직업·기존 기능**: 0.1.0 체크리스트(직업 4종·전환·슬롯·재접속 유지) 그대로 정상 동작 확인.
 16. **업데이트 후 확인 (0.2.0 → 0.2.1)**: 첫 기동 로그에 `구버전(config-version=2) config.yml을 config-v0.2.0.bak.yml(으)로 백업...`과 `RoyRPG 활성화 완료 — 0.2.1 (... 입력=f_chain, 견인 target-distance=2.6), config-version=3`이 찍히고, `plugins/RoyRPG/config.yml`이 `config-version: 3`·`skills.input-mode: "f_chain"`·`skills.f-chain.*`·`enchants.pull.target-distance: 2.6`으로 새로 생성되었는지 확인. 이전에 직접 바꾼 설정이 있으면 백업에서 옮기고 `/royrpg reload`.
+
+### 0.3.0 2차 인챈트 · 대기 5건
+
+1. **`/royrpg givebook <닉> frost` → 검에 모루 합성** → 몹 타격 시 둔화 + 냉기 파편, 같은 몹 5초 내 재적용 없음, 플레이어(PvP)에게는 기본 적용 안 됨(`enchants.frost.allow-pvp: true`면 적용)
+2. **`slash_amp` 검으로 검기(Shift+F → F)** → 사거리·폭·피해가 커지고 이중 호 궤적, 플레이어 대상은 기본 수치
+3. **`shatter` 도끼** → 몹에게 추가 피해 + 파편/묵직한 소리. `allow-pvp: true`면 플레이어 방패 쿨다운이 바닐라(5초) 위에 3초 더 연장(방패 안 들어도 3초)
+4. **`flame_blast` 석궁** → 착탄 반경 폭발(지형 파괴·불 없음), 다중 사격(3발)은 가운데 1발만, 보호 구역·아군·길들인 동물·주민 제외
+5. **`vital_point` 창** → 3.5블록 이상 거리에서 찌르면 피해 증가·CRIT 파티클. `pull`과는 모루에서 함께 붙지 않고, 이미 함께 붙은 장비면 견인 우선
+6. **`double_jump` 신발** → 공중에서 점프 재입력 1회 재도약(착지 전 1회, 1.5초 쿨), 활공·물속·탈것 차단. `speed`와는 모루에서 배타, `enchants.allow-speed-with-double-jump: true`면 함께 붙이고 둘 다 동작
+7. **`landing_shockwave` 신발** → 2단 점프 후 또는 3블록 이상 낙하 착지 시 주변 몹 피해 5 + 넉백, 보호 구역 비활성
+8. **`barrier` 흉갑** → 착용 즉시 흡수 하트 2개(+4), 깨지면 30초 뒤 재충전, 벗으면 남은 흡수 제거
+9. **`hunger_saver` 바지** → 달리기·점프·걷기 허기 소모 35% 감소(블록 채굴·공격·재생은 그대로)
+10. **`alert` 투구** → 적대 몹이 12블록 안에 새로 들어오면 나에게만 보이는 스파크·소리, 같은 몹 15초 침묵(발광 없음)
+11. **`/attendance shop` 특수 인챈트 북** → 20종 중 1종 지급, `/royrpg givebook` 탭 완성 20종
+12. **회오리** → 창 `Shift+F → 좌클릭(2번)`: 주변 몹에 소량 피해(공격력×0.4) + 1틱 뒤 강한 넉백(1.3)
+13. **f_chain 몹 직접 클릭** → 스킬 모드 ON, `F` 대기 중 **몹을 좌클릭**해도 2번 스킬 발동(같은 클릭에 두 번 발동하지 않음)
+14. **연쇄 파괴 토글** → `jobs.lumberjack.chop-tree.enabled: false`면 Shift+도끼 Chop Tree 미발동(다른 기능 유지), `jobs.miner.vein-mine.enabled: false`면 Shift+곡괭이 광맥 연쇄 미발동
+15. **자동 묘목** → Lv.8 벌목꾼이 묘목 없이 Chop Tree 시 `묘목이 부족해 자동 심기를 건너뛰었습니다.` 안내, 있으면 1개 소모하고 풀 심기 소리 + 반짝임
+16. **빠른 나뭇잎 제거** → Chop Tree 후 그 나무의 자연 잎이 2틱마다 3개씩 빠르게 사라짐(드롭 정상), 장식용 잎·옆 나무 잎은 유지
+17. **발동 피드백** → 벌목 추가 드롭·사과/막대기, 광부 행운 시너지, 발굴가 보물·희귀, 낚시꾼 이중 입질·보물·희귀 시 액션바 + 소리 + 반짝임 (`jobs.feedback.enabled: false`면 꺼짐)
+18. **업데이트 후 확인 (0.2.1 → 0.3.0)**: 첫 기동 로그에 `구버전(config-version=3) config.yml을 config-v0.2.1.bak.yml(으)로 백업...` + `RoyRPG 활성화 완료 — 0.3.0 (... 인챈트 20종 ...)` 확인

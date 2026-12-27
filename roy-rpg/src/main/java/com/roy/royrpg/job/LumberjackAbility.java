@@ -9,8 +9,11 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -22,8 +25,12 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
-/** 벌목꾼(도끼): Lv.3 드롭 보너스 / Lv.5 Chop Tree / Lv.8 자동 묘목 / Lv.10 2×2 거대 나무. */
+/**
+ * 벌목꾼(도끼): Lv.3 드롭 보너스 / Lv.5 Chop Tree / Lv.8 자동 묘목 / Lv.10 2×2 거대 나무.
+ * 0.3.0: Chop Tree ON/OFF 토글, 자동 묘목 개선(소모/부족 안내/효과음), 빠른 나뭇잎 제거(FastLeafDecay), 확률 발동 피드백.
+ */
 public final class LumberjackAbility implements Listener {
     private static final ThreadLocal<Boolean> CHOPPING = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
@@ -34,9 +41,20 @@ public final class LumberjackAbility implements Listener {
     );
 
     private final RoyRPGPlugin plugin;
+    private final List<BukkitTask> leafTasks = new ArrayList<>();
 
     public LumberjackAbility(RoyRPGPlugin plugin) {
         this.plugin = plugin;
+    }
+
+    /** 플러그인 종료 시 진행 중인 빠른 나뭇잎 제거 작업을 모두 취소합니다. */
+    public void stop() {
+        for (BukkitTask task : leafTasks) {
+            if (task != null) {
+                task.cancel();
+            }
+        }
+        leafTasks.clear();
     }
 
     /** 자연 원목(가공목·벗긴 원목 제외). */
@@ -144,11 +162,14 @@ public final class LumberjackAbility implements Listener {
             double bonusChance = plugin.rpgConfig().jobDouble("lumberjack", "drop-bonus-chance", 0.15);
             if (jobs.activeAt(player, JobType.LUMBERJACK, 3) && Math.random() < bonusChance) {
                 JobSupport.dropAt(block, new ItemStack(type));
-                player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, block.getLocation().add(0.5, 0.5, 0.5),
-                        4, 0.2, 0.2, 0.2, 0);
+                // 0.3.0 가시성: 액션바 + 가벼운 효과음 + 반짝임 파티클
+                JobFeedback.proc(plugin, player, "job-feedback-log-bonus", java.util.Map.of(),
+                        Sound.ENTITY_ITEM_PICKUP, 1.4f, block.getLocation().add(0.5, 0.5, 0.5));
             }
         }
-        if (player.isSneaking() && jobs.activeAt(player, JobType.LUMBERJACK, 5)) {
+        // 0.3.0: jobs.lumberjack.chop-tree.enabled (기본 true) — false면 연쇄 벌목만 끄고 다른 기능은 유지
+        if (player.isSneaking() && jobs.activeAt(player, JobType.LUMBERJACK, 5)
+                && plugin.rpgConfig().jobBoolean("lumberjack", "chop-tree.enabled", true)) {
             handleChopTree(event, player, block, tool);
         }
     }
@@ -247,6 +268,10 @@ public final class LumberjackAbility implements Listener {
             if (Math.random() < bonus) {
                 boolean oak = name.startsWith("OAK_") || name.startsWith("DARK_OAK_");
                 JobSupport.dropAt(base, new ItemStack(oak ? Material.APPLE : Material.STICK));
+                // 0.3.0 가시성: 액션바 + 가벼운 효과음 + 반짝임 파티클
+                JobFeedback.proc(plugin, player, "job-feedback-apple-bonus",
+                        java.util.Map.of("item", oak ? "사과" : "막대기"),
+                        Sound.ENTITY_ITEM_PICKUP, 1.2f, base.getLocation().add(0.5, 0.5, 0.5));
             }
         }
         // 6) Lv.8 자동 묘목 심기 (편의 패시브)
@@ -256,28 +281,149 @@ public final class LumberjackAbility implements Listener {
                 scheduleSapling(player, base, sapling);
             }
         }
+        // 7) 0.3.0 빠른 나뭇잎 제거(FastLeafDecay) — 이 나무에 인접했던 자연 나뭇잎만
+        scheduleFastLeafDecay(player, logs, base, tool);
         if (!toolAlive) {
             player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ITEM_BREAK, 0.8f, 1.0f);
         }
     }
 
+    /**
+     * 0.3.0 빠른 나뭇잎 제거(FastLeafDecay): Chop Tree로 베어낸 나무에 인접했던 자연 나뭇잎(persistent == false)만
+     * {@code interval-ticks}마다 {@code blocks-per-tick}개씩 breakNaturally로 제거합니다(드롭 정상 지급 → 묘목 보충 시너지).
+     * 장식용 잎(persistent == true)과 다른 살아 있는 나무의 원목에 닿은 잎은 건드리지 않습니다.
+     */
+    private void scheduleFastLeafDecay(Player player, List<Block> logs, Block base, ItemStack tool) {
+        if (!plugin.rpgConfig().jobBoolean("lumberjack", "fast-leaf-decay.enabled", true)) {
+            return;
+        }
+        if (logs == null || logs.isEmpty() || base == null || base.getWorld() == null) {
+            return;
+        }
+        int interval = Math.max(1, plugin.rpgConfig().jobInt("lumberjack", "fast-leaf-decay.interval-ticks", 2));
+        int perTick = Math.max(1, plugin.rpgConfig().jobInt("lumberjack", "fast-leaf-decay.blocks-per-tick", 3));
+        int pad = Math.max(1, plugin.rpgConfig().jobInt("lumberjack", "fast-leaf-decay.leaf-search-radius", 3));
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (Block log : logs) {
+            minX = Math.min(minX, log.getX());
+            minY = Math.min(minY, log.getY());
+            minZ = Math.min(minZ, log.getZ());
+            maxX = Math.max(maxX, log.getX());
+            maxY = Math.max(maxY, log.getY());
+            maxZ = Math.max(maxZ, log.getZ());
+        }
+        final int fMinX = minX;
+        final int fMinY = minY;
+        final int fMinZ = minZ;
+        final int fMaxX = maxX;
+        final int fMaxY = maxY;
+        final int fMaxZ = maxZ;
+        final org.bukkit.World world = base.getWorld();
+        final ItemStack toolCopy = tool == null ? null : tool.clone();
+        // 기준 블록(바닐라 파괴)과 추가 파괴가 끝난 다음 틱에 잎 후보를 수집합니다.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            List<int[]> leaves = new ArrayList<>();
+            int lowY = Math.max(world.getMinHeight(), fMinY - pad - 2);
+            int highY = Math.min(world.getMaxHeight() - 1, fMaxY + pad + 2);
+            for (int x = fMinX - pad; x <= fMaxX + pad; x++) {
+                for (int z = fMinZ - pad; z <= fMaxZ + pad; z++) {
+                    for (int y = lowY; y <= highY; y++) {
+                        Block block = world.getBlockAt(x, y, z);
+                        if (isNaturalLeaf(block) && !touchesLivingLog(block)) {
+                            leaves.add(new int[]{x, y, z});
+                        }
+                    }
+                }
+            }
+            if (leaves.isEmpty()) {
+                return;
+            }
+            BukkitTask task = new BukkitRunnable() {
+                int index = 0;
+
+                @Override
+                public void run() {
+                    if (index >= leaves.size()) {
+                        cancel();
+                        return;
+                    }
+                    int broken = 0;
+                    while (index < leaves.size() && broken < perTick) {
+                        int[] pos = leaves.get(index++);
+                        Block block = world.getBlockAt(pos[0], pos[1], pos[2]);
+                        if (!isNaturalLeaf(block) || touchesLivingLog(block)) {
+                            continue; // 장식용 잎으로 바뀌었거나 다른 나무 원목과 닿으면 보호
+                        }
+                        if (com.roy.royrpg.protection.ProtectionGuard.isProtected(plugin, block)) {
+                            continue;
+                        }
+                        if (toolCopy == null) {
+                            block.breakNaturally();
+                        } else {
+                            block.breakNaturally(toolCopy);
+                        }
+                        broken++;
+                    }
+                }
+            }.runTaskTimer(plugin, interval, interval);
+            leafTasks.add(task);
+            leafTasks.removeIf(BukkitTask::isCancelled);
+        });
+    }
+
+    /** 살아 있는(남아 있는) 자연 원목에 3×3×3 이웃으로 닿아 있는지 — 다른 나무 보호. */
+    private static boolean touchesLivingLog(Block leaf) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dy == 0 && dz == 0) {
+                        continue;
+                    }
+                    if (isNaturalLog(leaf.getRelative(dx, dy, dz).getType())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 0.3.0 자동 묘목 심기 개선 (묘목 1개 소모 유지 — 확정).
+     * <ul>
+     *   <li>{@code jobs.lumberjack.auto-sapling.enabled}(기본 true) / {@code consume-item}(기본 true)</li>
+     *   <li>묘목이 없어 못 심으면 짧은 안내 액션바, 심으면 효과음(BLOCK_GRASS_PLACE) + 반짝임 파티클</li>
+     * </ul>
+     */
     private void scheduleSapling(Player player, Block base, Material sapling) {
+        if (!plugin.rpgConfig().jobBoolean("lumberjack", "auto-sapling.enabled", true)) {
+            return;
+        }
         new BukkitRunnable() {
             @Override
             public void run() {
-                if (!base.getType().isAir()) {
+                if (!player.isOnline() || !base.getType().isAir()) {
                     return;
                 }
                 Block below = base.getRelative(BlockFace.DOWN);
                 if (!SOIL.contains(below.getType())) {
                     return;
                 }
-                if (!JobSupport.consumeItemFromInventory(player, sapling, 1)) {
+                boolean consume = plugin.rpgConfig().jobBoolean("lumberjack", "auto-sapling.consume-item", true);
+                if (consume && !JobSupport.consumeItemFromInventory(player, sapling, 1)) {
+                    Msg.actionBar(player, plugin, "job-sapling-missing", java.util.Map.of());
                     return;
                 }
                 base.setType(sapling);
-                base.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, base.getLocation().add(0.5, 0.5, 0.5),
-                        6, 0.2, 0.2, 0.2, 0);
+                Location at = base.getLocation().add(0.5, 0.5, 0.5);
+                base.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, at, 8, 0.25, 0.25, 0.25, 0);
+                base.getWorld().spawnParticle(Particle.END_ROD, at, 6, 0.2, 0.3, 0.2, 0.01);
+                player.playSound(player.getLocation(), Sound.BLOCK_GRASS_PLACE, 0.8f, 1.2f);
             }
         }.runTask(plugin);
     }

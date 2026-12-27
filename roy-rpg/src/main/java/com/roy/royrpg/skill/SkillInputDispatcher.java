@@ -27,6 +27,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInputEvent;
@@ -256,6 +257,39 @@ public final class SkillInputDispatcher implements Listener {
                         "seconds", String.format("%.1f", plugin.rpgConfig().fChainWindowMillis() / 1000.0)));
             }
         }
+    }
+
+    /**
+     * 0.3.0: F 커맨드 체인 대기 중 <b>몹을 직접 좌클릭</b>했을 때도 2번 스킬(SECOND)이 발동되도록 보완합니다.
+     * PlayerInteractEvent는 몹 클릭에는 발화하지 않기 때문입니다.
+     * 대기를 먼저 소비(disarm)한 뒤 발동하므로, 같은 클릭으로 뒤따르는 PlayerInteractEvent가 와도 중복 발동하지 않습니다.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityDamageByPlayer(EntityDamageByEntityEvent event) {
+        if (isDirectMode()) {
+            return;
+        }
+        if (!(event.getDamager() instanceof Player player)) {
+            return;
+        }
+        if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        WeaponCategory category = plugin.skills().mainWeaponCategory(player);
+        if (category == null) {
+            return;
+        }
+        SkillChainService chain = plugin.skillChain();
+        if (!chain.isEnabled(player)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!chain.isArmed(player.getUniqueId(), now)) {
+            return;
+        }
+        // 1회 소비: 대기를 닫고 2번 스킬을 발동합니다.
+        chain.disarm(player);
+        castChainSlot(player, category, ChainSlot.SECOND);
     }
 
     // ------------------------------------------------------------------

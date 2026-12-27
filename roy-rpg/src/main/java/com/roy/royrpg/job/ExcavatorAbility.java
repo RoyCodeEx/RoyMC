@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -69,8 +70,10 @@ public final class ExcavatorAbility implements Listener {
                     && Math.random() < plugin.rpgConfig().jobDouble("excavator", "treasure-chance", 0.15)) {
                 Material treasure = TREASURE[(int) (Math.random() * TREASURE.length)];
                 JobSupport.dropAt(block, new ItemStack(treasure));
-                player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, block.getLocation().add(0.5, 0.5, 0.5),
-                        4, 0.2, 0.2, 0.2, 0);
+                // 0.3.0 가시성: 액션바 + 가볍게 반짝임 + 효과음
+                JobFeedback.proc(plugin, player, "job-feedback-treasure",
+                        Map.of("item", JobFeedback.itemName(treasure)), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.3f,
+                        block.getLocation().add(0.5, 0.5, 0.5));
             }
             // Lv.10 희귀 고고학·장식 테이블
             if (jobs.activeAt(player, JobType.EXCAVATOR, 10)
@@ -130,6 +133,8 @@ public final class ExcavatorAbility implements Listener {
             int granted = plugin.jobService().grantJobCoins(player, 1);
             if (granted > 0) {
                 Msg.send(player, plugin, "job-rare-found", Map.of("item", "출석 코인 주머니 +1"));
+                JobFeedback.proc(plugin, player, "job-rare-found", Map.of("item", "출석 코인 주머니 +1"),
+                        Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, block.getLocation().add(0.5, 0.5, 0.5));
                 return;
             }
         }
@@ -146,6 +151,8 @@ public final class ExcavatorAbility implements Listener {
             }
             JobSupport.dropAt(block, token);
             Msg.send(player, plugin, "job-rare-found", Map.of("item", "고고학 칭호 토큰"));
+            JobFeedback.proc(plugin, player, "job-rare-found", Map.of("item", "고고학 칭호 토큰"),
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, block.getLocation().add(0.5, 0.5, 0.5));
             return;
         }
         List<Material> sherds = new ArrayList<>();
@@ -159,6 +166,8 @@ public final class ExcavatorAbility implements Listener {
             Material sherd = sherds.get((int) (Math.random() * sherds.size()));
             JobSupport.dropAt(block, new ItemStack(sherd));
             Msg.send(player, plugin, "job-rare-found", Map.of("item", "희귀 도자기 파편"));
+            JobFeedback.proc(plugin, player, "job-rare-found", Map.of("item", "희귀 도자기 파편"),
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, block.getLocation().add(0.5, 0.5, 0.5));
         }
     }
 }
