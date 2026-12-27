@@ -4,6 +4,7 @@ import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.JobType;
+import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.ArrayList;
@@ -37,13 +38,23 @@ public final class RoyRpgCommand implements TabExecutor {
             return true;
         }
         switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
-            case "status", "skill" -> {
+            case "status" -> {
                 if (sender instanceof Player player) {
                     sendStatus(player);
                 } else {
                     Msg.send(sender, plugin, "player-only", Map.of());
                 }
             }
+            case "skill" -> {
+                if (args.length >= 2 && args[1].equalsIgnoreCase("swap")) {
+                    handleSwap(sender);
+                } else if (sender instanceof Player player) {
+                    sendStatus(player);
+                } else {
+                    Msg.send(sender, plugin, "player-only", Map.of());
+                }
+            }
+            case "swap" -> handleSwap(sender);
             case "info" -> sendInfo(sender);
             case "reload" -> {
                 if (!requireAdmin(sender)) {
@@ -73,6 +84,18 @@ public final class RoyRpgCommand implements TabExecutor {
             default -> Msg.send(sender, plugin, "unknown-command", Map.of());
         }
         return true;
+    }
+
+    /** 0.2.0: /royrpg swap, /royrpg skill swap — 손에 든 무기의 현재 스킬 슬롯 1↔2 전환. */
+    private void handleSwap(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            Msg.send(sender, plugin, "player-only", Map.of());
+            return;
+        }
+        SkillSelectionService.SwitchResult result = plugin.skillSelection().toggle(player);
+        if (result == SkillSelectionService.SwitchResult.NO_WEAPON) {
+            Msg.actionBar(player, plugin, "skill-no-weapon", Map.of());
+        }
     }
 
     private boolean requireAdmin(CommandSender sender) {
@@ -137,7 +160,7 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
-                        + "<newline><gray>1차 구현: 기본 스킬 8종 · 무기 인챈트 6종 · 방어구 인챈트 4종 · 보조직업 4종(Lv.1~10)</gray>"
+                        + "<newline><gray>0.2.0: 스킬 8종 · 무기 인챈트 6종 · 방어구 인챈트 4종 · 보조직업 4종(Lv.1~10) · B안 입력/HUD · ENCHANTED_BOOK 특수 북</gray>"
                         + "<newline><gray>10초 되돌리기(undo): 미구현(확정 제외) · 2차 보류 10종/자동 제련/자석/추가 직업: 미구현</gray>"
                         + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
@@ -177,9 +200,10 @@ public final class RoyRpgCommand implements TabExecutor {
             }
         }
         final SpecialEnchant chosen = enchant;
-        ItemStack book = plugin.enchantBooks().createBook(chosen, amount);
+        // 0.2.0: ENCHANTED_BOOK은 최대 스택 1 → 수량만큼 단품 목록으로 지급합니다.
+        List<ItemStack> books = plugin.enchantBooks().createBooks(chosen, amount);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            boolean given = plugin.core().getAttendanceService().grantItemSafely(target, book, "royrpg:givebook");
+            boolean given = plugin.core().getAttendanceService().grantItemsSafely(target, books, "royrpg:givebook");
             if (given) {
                 Msg.send(sender, plugin, "enchant-book-given", Map.of("player", target.getName(), "enchant", chosen.displayName()));
                 Msg.send(target, plugin, "enchant-book-received", Map.of("enchant", chosen.displayName()));
@@ -271,10 +295,16 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "info", "reload", "givebook", "xp", "setlevel"}) {
+            for (String opt : new String[]{"status", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }
+            }
+            return result;
+        }
+        if (args[0].equalsIgnoreCase("skill") && args.length == 2) {
+            if ("swap".startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) {
+                result.add("swap");
             }
             return result;
         }

@@ -1,0 +1,184 @@
+package com.roy.royrpg.skill;
+
+import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.config.RpgConfig;
+import com.roy.royrpg.skill.SkillService.SkillSlot;
+import com.roy.royrpg.util.Msg;
+import com.roy.royrpg.weapon.WeaponCategory;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
+
+/**
+ * 0.2.0 스킬 HUD: 무기를 들고 있을 때만 액션바(핫바 위)에 현재 선택 스킬명과 준비/쿨타임 상태를 표시합니다.
+ * - refresh-ticks마다 갱신, 무기가 아닌 아이템으로 바꾸면 1회 비웁니다.
+ * - 다른 actionbar 메시지(Msg.actionBar*)를 보낸 직후에는 message-hold-ticks 동안 HUD가 덮어쓰지 않습니다.
+ * - actionbar-enabled: false면 HUD를 표시하지 않고 무기 해제 시 기존 표시만 정리합니다.
+ */
+public final class SkillHudService {
+    private final RoyRPGPlugin plugin;
+    private final Map<UUID, Long> holdUntil = new HashMap<>();
+    private final Set<UUID> shown = new HashSet<>();
+    private BukkitTask task;
+
+    public SkillHudService(RoyRPGPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void start() {
+        restartTask();
+    }
+
+    public void restartTask() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        long interval = Math.max(2, plugin.rpgConfig().skillHudRefreshTicks());
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, interval, interval);
+    }
+
+    public void stop() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        holdUntil.clear();
+        shown.clear();
+    }
+
+    /** 다른 actionbar 메시지를 내보낸 직후 HUD 갱신을 잠시 보류시킵니다. */
+    public void hold(Player player) {
+        if (player == null) {
+            return;
+        }
+        long ticks = plugin.rpgConfig().skillHudMessageHoldTicks();
+        if (ticks <= 0) {
+            return;
+        }
+        holdUntil.put(player.getUniqueId(), System.currentTimeMillis() + ticks * 50L);
+    }
+
+    public boolean isHolding(Player player) {
+        if (player == null) {
+            return false;
+        }
+        UUID id = player.getUniqueId();
+        Long until = holdUntil.get(id);
+        if (until == null) {
+            return false;
+        }
+        if (until <= System.currentTimeMillis()) {
+            holdUntil.remove(id);
+            return false;
+        }
+        return true;
+    }
+
+    public void clearPlayer(UUID playerId) {
+        holdUntil.remove(playerId);
+        shown.remove(playerId);
+    }
+
+    /** 즉시 1회 HUD를 갱신합니다(보류 중이어도 강제로 표시). */
+    public void refreshNow(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        render(player);
+    }
+
+    public void tick() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!player.isOnline() || isHolding(player)) {
+                continue;
+            }
+            render(player);
+        }
+    }
+
+    private void render(Player player) {
+        UUID id = player.getUniqueId();
+        if (!plugin.rpgConfig().skillHudActionbarEnabled() || player.isDead()) {
+            clearShown(player, id);
+            return;
+        }
+        WeaponCategory category = plugin.skills().mainWeaponCategory(player);
+        if (category == null) {
+            clearShown(player, id);
+            return;
+        }
+        String raw = buildHudMiniMessage(player, category);
+        if (raw == null || raw.isBlank()) {
+            clearShown(player, id);
+            return;
+        }
+        shown.add(id);
+        player.sendActionBar(Msg.parse(raw, Map.of()));
+    }
+
+    private void clearShown(Player player, UUID id) {
+        if (shown.remove(id)) {
+            player.sendActionBar(Component.empty());
+        }
+    }
+
+    public Component buildHud(Player player, WeaponCategory category) {
+        String raw = buildHudMiniMessage(player, category);
+        return raw == null ? null : Msg.parse(raw, Map.of());
+    }
+
+    /** 테스트·문서용: 현재 HUD의 MiniMessage 원문을 계산합니다. 무기 계열이 null이면 null. */
+    public String buildHudMiniMessage(Player player, WeaponCategory category) {
+        if (player == null || category == null) {
+            return null;
+        }
+        RpgConfig cfg = plugin.rpgConfig();
+        UUID id = player.getUniqueId();
+        SkillSlot slot = plugin.skillSelection().effectiveSlot(player, category);
+        String skillId = SkillService.skillId(category, slot);
+        String skillName = SkillService.skillDisplayName(skillId);
+        int level = plugin.weaponProficiency().level(id, category);
+        int unlockSelected = cfg.skillUnlockLevel(slot.index() + 1);
+
+        if (level < unlockSelected) {
+            return fill(cfg.skillHudFormatLocked(), Map.of(
+                    "category", category.displayName(),
+                    "skill", skillName,
+                    "level", String.valueOf(level),
+                    "unlock", String.valueOf(unlockSelected),
+                    "slot", String.valueOf(slot.index() + 1)));
+        }
+
+        SkillSlot otherSlot = slot == SkillSlot.FIRST ? SkillSlot.SECOND : SkillSlot.FIRST;
+        String otherName = SkillService.skillDisplayName(SkillService.skillId(category, otherSlot));
+        int otherUnlock = cfg.skillUnlockLevel(otherSlot.index() + 1);
+        String otherDisplay = level >= otherUnlock ? otherName : otherName + " Lv." + otherUnlock;
+        boolean cooling = plugin.skillCooldowns().isCooling(player, skillId);
+        Map<String, String> ph = new HashMap<>();
+        ph.put("skill", skillName);
+        ph.put("other", otherDisplay);
+        ph.put("category", category.displayName());
+        ph.put("slot", String.valueOf(slot.index() + 1));
+        ph.put("other_slot", String.valueOf(otherSlot.index() + 1));
+        ph.put("seconds", String.format("%.1f", plugin.skillCooldowns().remainingSeconds(player, skillId)));
+        ph.put("key", cfg.skillSwitchPreset(category).displayName());
+        ph.put("level", String.valueOf(level));
+        ph.put("unlock", String.valueOf(unlockSelected));
+        return fill(cooling ? cfg.skillHudFormatCooldown() : cfg.skillHudFormatReady(), ph);
+    }
+
+    private static String fill(String template, Map<String, String> placeholders) {
+        String out = template == null ? "" : template;
+        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+            out = out.replace("{" + entry.getKey() + "}", entry.getValue() == null ? "" : entry.getValue());
+        }
+        return out;
+    }
+}

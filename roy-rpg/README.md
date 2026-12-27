@@ -1,28 +1,96 @@
-# roy-rpg — RoyRPG 0.1.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.2.0 (Paper 26.3 / Java 25)
 
-`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.1.0의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`) 위에 붙습니다.
-**1차 구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4)과 008-1 보조직업 4종(Lv.1~10)입니다.
+`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.0의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`) 위에 붙습니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 그리고 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
 
-## 1. 1차 구현 완료 범위 (0.1.0)
+## 0. 0.2.0 변경 요약 (1차 실전 테스트 피드백 반영)
+
+### 0-1. 입력 B안 — 스킬 선택 + 우클릭/좌클릭 발동
+
+| 무기군 | 무기 | 선택 스킬 발동 (기본값) | 스킬 1↔2 전환 (기본값) |
+|---|---|---|---|
+| 근접 `melee` | 검 · 도끼 · 철퇴 | **우클릭** (`RIGHT_CLICK`) — 허공/비상호작용 블록 | **Shift + 우클릭** (`SHIFT_RIGHT_CLICK`) |
+| 원거리·조준 `ranged` | 활 · 석궁 · 삼지창 | **좌클릭** (`LEFT_CLICK`) — 허공/블록 | **Shift + 우클릭** (`SHIFT_RIGHT_CLICK`) |
+
+- **플레이어별·무기군별로 선택 슬롯(1/2)을 기억**합니다(`FIRST` 기본, 재접속 시 `FIRST`로 초기화). 선택한 스킬이 해금 전이면 발동하지 않고, 전환 시에는 안내 메시지·낮은 실패음만 내고 선택을 유지합니다.
+- **F(손 바꾸기)·Q(아이템 버리기)는 기본값에서 전혀 가로채지 않습니다** — 서버의 EliteMobs가 `F`를 쓰므로 충돌 방지를 위해 프리셋에 `SHIFT_F`/`SHIFT_Q`를 **관리자가 직접 지정할 때만** 동작합니다.
+- **상호작용 블록 보호**: 상자·문·작업대·화로·버튼·레버·침대·깃발·표지판·주크박스·사탕수수 등 상호작용 블록 우클릭은 스킬을 발동하지 않고 바닐라 동작에 맡깁니다(`skills.block-interaction-guard`, 기본 `true`).
+- 원거리 무기의 우클릭(활 당기기·석궁 장전·삼지창 투척)은 **절대 취소하지 않습니다**. 좌클릭은 블록 파괴를 방해하지 않도록 이벤트를 취소하지 않습니다.
+- **보조 명령어**: `/royrpg swap` (또는 `/royrpg skill swap`)으로도 손에 든 무기의 선택 슬롯을 1↔2 전환합니다.
+- `config.yml`의 `skills.inputs.<melee|ranged>.<cast|switch>`에서 프리셋을 바꿀 수 있습니다: `RIGHT_CLICK`, `SHIFT_RIGHT_CLICK`, `LEFT_CLICK`, `SHIFT_LEFT_CLICK`, `SHIFT_F`, `SHIFT_Q`, `SNEAK_JUMP`, `SNEAK_RIGHT_CLICK`(0.1.0 별칭, `SHIFT_RIGHT_CLICK`과 동일), `COMMAND_ONLY`(명령어로만 전환). 알 수 없는 값은 기본값으로 안전하게 폴백하며, 같은 클릭에 `cast`와 `switch`가 겹치면 `cast`가 우선합니다.
+
+### 0-2. 현재 선택 스킬 HUD (액션바)
+
+- 무기를 들고 있을 때만 액션바(핫바 위)에 **현재 선택 스킬명 + 준비/쿨타임 남은 초 + 반대 슬롯 스킬 + 전환 키**를 표시합니다(`skills.hud.refresh-ticks`, 기본 10틱 = 0.5초).
+  - 준비: `✦ 검기 준비됨 · 전환 발도 (Shift+우클릭)`
+  - 쿨타임: `✦ 검기 3.2초 · 전환 발도 (Shift+우클릭)`
+  - 미해금: `✦ 검 스킬 해금 Lv.5 (현재 Lv.1)`
+- 무기가 아닌 아이템으로 바꾸면 액션바를 **1회만** 비웁니다. `skills.hud.actionbar-enabled: false`면 HUD를 쓰지 않습니다.
+- 스킬 안내·직업 안내 등 다른 actionbar 메시지를 보낸 직후 `skills.hud.message-hold-ticks`(기본 30틱 = 1.5초) 동안 HUD가 덮어쓰지 않습니다.
+- 전환 피드백: `Sound.UI_BUTTON_CLICK`(2번으로 갈 때 pitch 1.25, 1번으로 갈 때 0.95) + `Particle.ENCHANT` 미세 파티클 + 액션바 `스킬 전환 » 발도 (2/2)`. 미해금 전환 시 `Sound.BLOCK_NOTE_BLOCK_BASS`(0.6)와 해금 안내.
+- BossBar는 추가하지 않았습니다.
+- 스킬 해금 조건은 기존 그대로 Lv.5 / Lv.12이며, 테스트용 `/royrpg setlevel <플레이어> weapon <계열> <레벨>`, `/royrpg xp`도 그대로 동작합니다.
+
+### 0-3. 승천·견인 버그 수정
+
+- **승천(철퇴)**: `EntityDamageByEntityEvent` 안에서 바로 `setVelocity`를 부르면 바닐라 공격 넉백이 덮어쓰던 문제 → **1틱 지연(`runTaskLater(..., 1L)`)** 적용(`CombatImpulse`). `enchants.ascend.velocity` 기본값 `0.9 → 1.2`. 천장 체크(`ceiling-check-height`)·제외 대상 유지. 상승 시 나선형 `CLOUD` + `GUST` + `GUST_EMITTER_SMALL` + `ENTITY_BREEZE_WIND_BURST`/`PLAYER_ATTACK_KNOCKBACK`.
+- **견인(창, 삼지창 제외)**: ① 1틱 지연 적용 ② 플레이어 앞쪽 **`target-distance`(기본 1.8블록)** 지점으로 끌어당기는 벡터 ③ 대상이 `target-distance + guard-margin`(기본 2.05블록) 이내면 **밀어내지 않음**(`PullVector.compute`가 `null`) ④ `y-lift`(기본 0.30, 공중 0.15)로 바닥 마찰 방지 ⑤ 벽이 있으면 목표 거리를 벽 앞으로 줄임 ⑥ 적→플레이어 직선 `SOUL_FIRE_FLAME`/`CRIT`/`SOUL` 궤적 + `ITEM_TRIDENT_RETURN`·`BLOCK_CHAIN_PLACE` 소리. 기존 `min-distance`/`max-distance` 키는 제거되었습니다.
+
+### 0-4. 전체 스킬·인챈트 이펙트 강화 (순수 Paper API)
+
+| 스킬/인챈트 | 0.2.0 이펙트 |
+|---|---|
+| 검기 | 부채꼴 호 궤적 `SWEEP_ATTACK` + `CRIT` + `ELECTRIC_SPARK`, 타격 `ENCHANTED_HIT`/`CRIT`, 강한 타격음 |
+| 발도 | 돌진 경로 `END_ROD` + `CRIT` + `ELECTRIC_SPARK` 잔상 + 2틱 뒤 도착지 호 궤적 + `BREEZE_WIND_BURST` |
+| 분쇄 일격 | 충격 `GUST` + `CLOUD` 링 + 바닥 재질 `BLOCK` 파편 + `CRIT`/`ENCHANTED_HIT` + `BLOCK_ANVIL_LAND` |
+| 대지 강타 | 3중 동심원 `CLOUD` + `GUST` + `GUST_EMITTER_SMALL` + 바닥 재질 파편 + 폭발/모루 소리 |
+| 꿰뚫는 일격 | 준비 시 `END_ROD`/`DUST` 링 + 전기 스파크, 발사 시 화살 궤적 `END_ROD` + `FLAME` + `SWEEP_ATTACK` |
+| 후방 사격 | 화살 궤적 `FLAME`/`END_ROD` + `CRIT`, 회피 연기 `CLOUD` + `CAMPFIRE_COSY_SMOKE` |
+| 속박 찌르기 | 준비 시 보라 `DUST` 링 + `WITCH`, 적중 시 `SNOWFLAKE` + 보라/붉은 `DUST` 링 + `WITCH` + 사슬/유리음 |
+| 회오리 | 2회전 `CLOUD`/`WHITE_ASH` 소용돌이 + 8방향 `SWEEP_ATTACK` + `GUST` + `BREEZE_WHIRL` |
+| 흡혈 | `HEART` + `TOTEM_OF_UNDYING` + 꿀병 소리 |
+| 번개 일격 | `ELECTRIC_SPARK` + `FLASH` + 청백 `DUST` + `LIGHTNING_BOLT_IMPACT` |
+| 표식 | `ENCHANT` + 금빛 `DUST` 링 + `END_ROD` + `ENCHANTMENT_TABLE_USE`/`ORB_PICKUP` |
+| 냉기 화살 | 착탄 `SNOWFLAKE` + `ITEM_SNOWBALL` + `WHITE_ASH` + 청백 `DUST` 링 + `POWDER_SNOW_PLACE`/`HURT_FREEZE` |
+| 승천 / 견인 | 위 0-3 참고 (나선형 `CLOUD`/`GUST`, `SOUL_FIRE_FLAME` 궤적) |
+
+모든 파티클 호출은 `SkillEffects` 헬퍼를 거치며 예외를 삼켜 스킬 발동을 막지 않습니다.
+
+### 0-5. 특수 인챈트 북 아이콘 `ENCHANTED_BOOK` + 기존 `BOOK` 호환
+
+- 새로 만드는 특수 인챈트 북은 **`Material.ENCHANTED_BOOK`**(최대 스택 1) + 인챈트 글로우 + PDC(`royrpg:skill_book`)입니다. 수량 지급(상점·`/royrpg givebook ... [수량]`)은 스택하지 않고 **단품 목록**으로 지급합니다(`EnchantBookService.createBooks`).
+- **기존 0.1.0의 일반 `BOOK` + PDC 특수 북도 그대로 인식**합니다(`parseBook`은 `BOOK`·`ENCHANTED_BOOK` 모두 허용하고 PDC로만 판별). 일반 `BOOK`·일반(바닐라) `ENCHANTED_BOOK`은 특수 북으로 취급하지 않습니다.
+- 모루(`AnvilListener`)는 특수 북일 때만 결과를 덮어쓰고, 일반 인챈트 북 합성은 건드리지 않습니다.
+  - 결과 = 첫 칸 장비 복사본 + 특수 인챈트 PDC/로어 추가(기존 특수 인챈트 PDC 보존, 바닐라 인챈트로 덮이지 않음).
+  - 비용은 레벨 0, 소모 수량 `1`로 설정해 **정확히 1권만 소모**합니다(비정상적으로 쌓인 2권 스택이어도 1권만 차감).
+  - 특수 북이 첫 칸에 오면(북+북, 북+장비) 결과를 비우고 `enchant-anvil-book-input` 안내를 띄웁니다 → 바닐라 인챈트 북 합성으로 새지 않음.
+  - 중복·적용 대상 아님·발동형 상한·총개수 상한 차단은 기존과 동일합니다.
+
+### 0-6. 기타
+
+- Paper 26.3 deprecated API 3건 정리: `org.bukkit.entity.Flying` → `FlightTargets.isFlying()`(Ghast·Phantom), `AbstractArrow#setShotFromCrossbow` 제거(실제 무기 아이템 `setWeapon`으로 석궁/활 기록), `AbstractArrow#setKnockbackStrength(0)` 제거(기본값 0). `Material.isInteractable`/`BlockType.isInteractable` deprecated API도 쓰지 않고 BlockData 인터페이스·태그·재질 목록으로 판정합니다.
+- `config-version: 2`. 0.1.0(`config-version: 1`) `config.yml`은 첫 실행 시 **`config-v0.1.0.bak.yml`로 자동 백업** 후 0.2.0 기본 config로 교체됩니다(DB 유지).
+
+---
+
+## 1. 구현 범위 (0.1.0 + 0.2.0)
 
 ### 1-1. 기본 스킬 8종 — 4계열 × 2
 
-| 계열 | Lv.5 (Shift+F 기본) | Lv.12 (Shift+Q 기본) |
+| 계열 | 1번 스킬 (Lv.5 해금) | 2번 스킬 (Lv.12 해금) |
 |---|---|---|
 | 검 | **검기** — 전방 4블록 부채꼴 참격(공격력 80%, 벽 차단), 쿨 10초 | **발도** — 전방 대시 + 원호 베기, 쿨 18초, 보호 구역 대시 거리 30% |
 | 도끼·철퇴 | **분쇄 일격** — 방어력 무시 한 방(인챈트 보호는 적용), 쿨 16초 | **대지 강타** — 반경 4 넉백+둔화, 보호 구역 비활성, 쿨 18초 |
 | 활·석궁 | **꿰뚫는 일격** — 다음 1발 관통 4 + 피해 ×1.5, 쿨 14초 | **후방 사격** — 뒤로 도약 + 조준 방향 즉발 화살(석궁은 장전 화살 소모), 착지 후 3초 신속, 쿨 25초 |
-| 창·삼지창 | **속박 찌르기** — 다음 적중 시 2.5초 이동 봉인(`MOVEMENT_SPEED` transient `-1.0 ADD_SCALAR`), 보스·비행은 둔화만, PvP 1초, 대상 내부 쿨 6초, 3.5블록 이상 적중 +0.5초, 쿨 14초 | **회오리** — 주변 밀아내기 넉백 + 속박 해제, 쿨 18초 |
+| 창·삼지창 | **속박 찌르기** — 다음 적중 시 2.5초 이동 봉인(`MOVEMENT_SPEED` transient `-1.0 ADD_SCALAR`), 보스·비행은 둔화만, PvP 1초, 대상 내부 쿨 6초, 3.5블록 이상 적중 +0.5초, 쿨 14초 | **회오리** — 주변 밀어내기 넉백 + 속박 해제, 쿨 18초 |
 
-- 입력은 `PlayerSwapHandItemsEvent`(Shift+F) / `PlayerDropItemEvent`(Shift+Q) + config 프리셋(`SHIFT_F`, `SHIFT_Q`, `SNEAK_JUMP`, `SNEAK_RIGHT_CLICK`)으로 바꿀 수 있습니다.
-- 발동 성공·차단 시에만 이벤트를 취소합니다(무기 아님·미해금은 바닐라 동작 통과). 디바운스 기본 175ms.
-- 차징 중(`isHandRaised`), 인벤토리 GUI 열림, 탈것, 크리에이티브/스펙테이터, 사망 시 무시합니다.
-- 쿨타임은 자체 맵 + ActionBar(쿨타임 중일 때만 표시).
+- 입력: 위 0-1 참고. 발동 성공·차단 시에만 이벤트를 취소합니다(무기 아님·미해금은 바닐라 동작 통과). 디바운스 기본 175ms(발동), 전환 150ms.
+- 차징 중(`isHandRaised`) 우클릭, 인벤토리 GUI 열림, 탈것, 스펙테이터/사망 시 무시합니다.
 - 무기 숙련도 4계열 Lv.1~20: 필요 XP `round(100 × Lv^1.5)`, 처치 + 준 피해 비례, 같은 종 연속 처치 감쇠.
 
 ### 1-2. 무기 특수 인챈트 6종
@@ -31,10 +99,10 @@
 |---|---|---|
 | 흡혈 | 검·도끼(철퇴 제외) | 타격당 +1 HP 회복, 내부 쿨 1초 |
 | 번개 일격 | 검·도끼(철퇴 제외) | 20% 확률 `strikeLightningEffect`(피해 없음), 내부 쿨 3초, 스킬 피해 시 확률 절반 |
-| 승천 | 철퇴 | 대상 띄움(0.9) + 낙하 피해, 보스·Warden·길들인 동물·주민·이름표·플레이어 제외, 대상당 내부 쿨 3초, 천장 체크 |
+| 승천 | 철퇴 | 1틱 지연으로 대상 띄움(velocity 1.2) + 낙하 피해, 보스·Warden·길들인 동물·주민·이름표·플레이어 제외, 대상당 내부 쿨 3초, 천장 체크 |
 | 표식 | 활·석궁 | 맞힌 대상 발광(전원 공유) + 받는 피해 +10%, 8초 |
 | 냉기 화살 | 활 | 착탄 지점 둔화 장판(`AreaEffectCloud`, 반경 2.5 · 5초 · 둔화 2초), 보호 구역 비활성 |
-| 견인 | 창(삼지창 제외) | 적을 앞 2.5~3.0블록으로 끌어당김(벽 앞 정지·Spear 사각지대 방지 클램프), 보스·비행·중량(노크백 저항 ≥0.8) 제외, PvP 기본 제외 |
+| 견인 | 창(삼지창 제외) | 앞쪽 1.8블록 목표점으로 1틱 지연 끌어당김(가까우면 밀어내지 않음, Y 보정 0.30), 보스·비행·중량(노크백 저항 ≥0.8) 제외, PvP 기본 제외 |
 
 ### 1-3. 방어구 특수 인챈트 4종
 
@@ -45,7 +113,7 @@
 | 바지 | 도약 | `JUMP_STRENGTH` +0.05 |
 | 신발 | 신속 | 이동 속도 +8%, 피격 후 5초 비활성 |
 
-- 특수 인챈트 북: 일반 `BOOK` + 인챈트 글로우 + PDC(`royrpg:skill_book`). 모루에서 장비 + 책 합성(1회용 소모, XP 비용 0).
+- 특수 인챈트 북: **`ENCHANTED_BOOK`** + 인챈트 글로우 + PDC(`royrpg:skill_book`). 0.1.0의 `BOOK` 북도 호환. 모루에서 장비 + 책 합성(1회용 소모, XP 비용 0).
 - 중복 불가 / 발동형(번개 일격·승천·표식·냉기 화살·견인) 아이템당 최대 2개 / 아이템당 특수 인챈트 총 4개 / 계열 제한을 모루에서 검사.
 - 장비의 특수 인챈트는 PDC(`royrpg:enchants`)와 로어에 기록됩니다.
 
@@ -61,7 +129,6 @@
 - **XP 곡선**: 다음 레벨 필요 XP `round10(80 × Lv^1.4)` → Lv.1→2 80, Lv.4→5 560, Lv.9→10 1730 (누적 약 7,200).
 - **마스터리 이원화**: 편의 패시브(자동 묘목, 탐지 펄스, 입질 단축, 발굴 속도↑)는 Lv.10 마스터 후 영구 유지, 생산·범위 액티브(드롭 보너스, Chop Tree, 광맥, 3×3, 행운, 보물, 이중 입질 등)는 현재 활성 직업일 때만.
 - **범위 채집 공통**: `Shift`를 누를 때만 발동, 실제 캔 칸수만큼 내구도 수동 소모(내구도 1 남으면 중단), 보호 구역 비활성, 설치 블록(TTL 캐시)은 XP 0·파괴 제외.
-- **Chop Tree 방어**: 밑둥 자연 토양 + 자연 잎(`Leaves#isPersistent() == false`) 4개 이상 + 직상방·대각 상향 우선 BFS(수평 반경 2/3 + 잎 인접 줄기만) + 비자연 건축 블록 2개 이상 인접 시 차단 + 가공목(판자·벗긴 원목) 제외 + 설치 블록 제외 + 64/128칸 캡.
 - **직업 전환**: 첫 선택 무료, 이후 비전투(피격·공격 후 10초) + 쿨타임 15분(config). `/job choose <직업>` / `/job switch <직업>`.
 - **코인 상한**: 보조직업 희귀 보상 코인은 Asia/Seoul 날짜 기준 일일 5코인 하드 캡(`royrpg_daily_coins`).
 
@@ -80,12 +147,12 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.1.0.jar, roy-rpg/build/libs/RoyRPG-0.1.0.jar
+# 결과: roy-core/build/libs/RoyCore-1.2.0.jar, roy-rpg/build/libs/RoyRPG-0.2.0.jar
 ```
 
-- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.1.0` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
-- 서버 `plugins/`에 `RoyCore-1.1.0.jar` + `RoyRPG-0.1.0.jar`를 함께 넣고 재시작합니다.
-- `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 0.1.0부터 `enabled: true`, `cost: 60`(일평균 11코인 기준 약 5.5일치)으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다.
+- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.2.0` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
+- 서버 `plugins/`에 `RoyCore-1.2.0.jar` + `RoyRPG-0.2.0.jar`를 함께 넣고 재시작합니다.
+- `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 60`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
 
@@ -94,11 +161,13 @@
 | 명령어 | 설명 |
 |---|---|
 | `/royrpg status` (또는 `/royrpg`) | 무기 숙련도 4계열·보조직업·장착 특수 인챈트 상태 |
+| `/royrpg skill` | `/royrpg status`와 동일 (`/royrpg skill swap`은 전환) |
+| `/royrpg swap` | **0.2.0** 손에 든 무기의 선택 스킬 슬롯 1↔2 전환 |
 | `/royrpg info` | 버전·구현 범위·DB 테이블·캐시 상태 |
-| `/royrpg reload` | config 재로드 (admin) |
-| `/royrpg givebook <플레이어> <인챈트id\|이름> [수량]` | 특수 인챈트 북 지급 (admin) |
+| `/royrpg reload` | config 재로드 + HUD 갱신 주기 재적용 (admin) |
+| `/royrpg givebook <플레이어> <인챈트id\|이름> [수량]` | 특수 인챈트 북 지급 (admin). 수량만큼 ENCHANTED_BOOK 단품 지급 |
 | `/royrpg xp <플레이어> <weapon\|job> <계열\|직업> <수치>` | XP 지급 (admin) |
-| `/royrpg setlevel <플레이어> <weapon\|job> <계열\|직업> <레벨>` | 레벨 설정 (admin) |
+| `/royrpg setlevel <플레이어> <weapon\|job> <계열\|직업> <레벨>` | 레벨 설정 (admin) — 스킬 해금 테스트에 사용 |
 | `/job status` | 보조직업 상태 |
 | `/job list` | 직업별 해금 목록 |
 | `/job choose <벌목꾼\|광부\|발굴가\|낚시꾼>` / `/job switch <직업>` | 직업 선택·전환 |
@@ -109,24 +178,39 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 2`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
-| `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 (RoyCore 복귀 영역은 별도 자동) |
+| `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 |
 | `placed-block-cache.ttl-minutes` | 240 | 설치 블록 TTL 캐시 만료(분) |
 | `weapon.max-level` / `xp-per-damage` / `xp-per-kill` | 20 / 0.25 / 12 | 무기 숙련도 |
 | `skills.unlock-skill1-level` / `unlock-skill2-level` | 5 / 12 | 스킬 해금 레벨 |
-| `skills.inputs.skill1` / `skill2` | `SHIFT_F` / `SHIFT_Q` | 입력 프리셋 |
-| `skills.debounce-ms` | 175 | 디바운스 |
+| **`skills.inputs.melee.cast` / `.switch`** | `RIGHT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** 근접(검·도끼·철퇴) 입력 |
+| **`skills.inputs.ranged.cast` / `.switch`** | `LEFT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** 원거리·조준(활·석궁·삼지창) 입력 |
+| **`skills.block-interaction-guard`** | `true` | **0.2.0** 상호작용 블록 우클릭은 바닐라 통과 |
+| `skills.debounce-ms` / **`switch-debounce-ms`** | 175 / 150 | 발동·전환 디바운스 |
+| **`skills.hud.actionbar-enabled`** / **`refresh-ticks`** / **`message-hold-ticks`** | true / 10 / 30 | **0.2.0** 스킬 HUD 액션바 |
+| **`skills.hud.format-ready` / `format-cooldown` / `format-locked`** | 표 참조 | **0.2.0** HUD MiniMessage 형식 (`{skill}`,`{other}`,`{seconds}`,`{key}`,`{category}`,`{level}`,`{unlock}`) |
+| **`skills.hud.switch-sound` / `switch-particle`** | true / true | **0.2.0** 전환 피드백 |
 | `skills.cooldowns-seconds.*` | 표 참조 | 8종 스킬 쿨타임 |
 | `enchants.max-trigger-per-item` / `max-total-per-item` | 2 / 4 | 인챈트 개수 상한 |
 | `enchants.<id>.*` | | 각 인챈트 수치 |
+| **`enchants.ascend.velocity`** | **1.2** (0.1.0: 0.9) | **0.2.0** 승천 상승 속도 |
+| **`enchants.pull.target-distance` / `guard-margin` / `y-lift` / `speed`** | **1.8 / 0.25 / 0.30 / 0.9** | **0.2.0** 견인 목표 거리·가까울 때 미작동 여유·Y 보정·속도 (`min-distance`/`max-distance` 삭제) |
 | `jobs.xp-curve-base` / `xp-curve-exponent` / `xp-round-to` | 80 / 1.4 / 10 | 보조직업 XP 곡선 |
 | `jobs.switch-cooldown-minutes` / `switch-combat-lock-seconds` | 15 / 10 | 직업 전환 제약 |
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.1.0 → 0.2.0 config 변경 키
+
+- **삭제**: `skills.inputs.skill1`, `skills.inputs.skill2`, `skills.actionbar-update-ticks`, `enchants.pull.min-distance`, `enchants.pull.max-distance`
+- **추가**: `skills.inputs.melee.{cast,switch}`, `skills.inputs.ranged.{cast,switch}`, `skills.block-interaction-guard`, `skills.switch-debounce-ms`, `skills.hud.{actionbar-enabled,refresh-ticks,message-hold-ticks,switch-sound,switch-particle,format-ready,format-cooldown,format-locked}`, `enchants.pull.target-distance`, `enchants.pull.guard-margin`, `enchants.pull.y-lift`
+- **값 변경**: `config-version` 1→2, `enchants.ascend.velocity` 0.9→1.2
+- **메시지 추가**: `messages.skill-switched`, `messages.skill-no-weapon`, `messages.enchant-anvil-book-input` / `messages.unknown-command` 문구에 `swap` 추가
+- 0.1.0 `config.yml`은 첫 실행 시 `config-v0.1.0.bak.yml`로 자동 백업되고 새 기본 config로 교체됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요(DB 유지).
 
 ---
 
@@ -140,30 +224,36 @@
 | `royrpg_daily_coins` | `(player_uuid, day)` → `coins` (Asia/Seoul 날짜 기준) |
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
+- 0.2.0에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯은 메모리 상태(재접속 시 `FIRST`)입니다.
 
 ---
 
 ## 6. 구현 메모
 
 - 속박은 `Attribute.MOVEMENT_SPEED` transient 모디파이어(`royrpg:root`, `ADD_SCALAR -1.0`)입니다. `setAI(false)`는 사용하지 않습니다. 재시작·청크 언로드 시 자동 해제되며, 사망·제거·텔레포트·회오리·플러그인 종료 시 명시적으로 해제합니다.
-- 후방 사격 화살은 `launchProjectile`로 생성하므로 화살 PDC(`royrpg:shot_kind`, `royrpg:shot_enchants`)에 인챈트를 실어 `ProjectileHitEvent`에서 판정합니다. 픽업은 `PickupStatus.DISALLOWED`입니다.
+- 후방 사격 화살은 `launchProjectile`로 생성하므로 화살 PDC(`royrpg:shot_kind`, `royrpg:shot_enchants`)에 인챈트를 실어 `ProjectileHitEvent`에서 판정합니다. 픽업은 `PickupStatus.DISALLOWED`, 무기는 `setWeapon(실제 무기)`로 기록합니다(석궁은 무기 아이템으로 구분).
 - 표식의 발광은 Paper API 제약으로 전원 공유(`Entity#setGlowing`)이며 `enchants.mark-glow`로 끌 수 있습니다(끄면 피해 증가만 적용).
 - 보호 구역은 RoyCore `PortalService.getReturnRegion()` + `getTownSpot()`/`getDestination()` 반경입니다. 코어는 수정하지 않았습니다.
-- 채굴 속도 증가(광부 Lv.3·발굴가 Lv.3)는 Haste 효과로 구현했습니다.
+- 승천·견인 속도는 `CombatImpulse.scheduleOneTickLater`로 1틱 뒤 적용합니다.
+- 특수 인챈트 북의 PDC 키는 0.1.0과 동일한 `royrpg:skill_book`(STRING)이며, 아이콘만 `BOOK` → `ENCHANTED_BOOK`으로 바뀌었습니다.
 
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
 
-1. `/royrpg givebook <닉> lifesteal` → 책 지급 확인 → 모루에 `IRON_SWORD` + 책 → 결과 아이템에 `✦ 흡혈` 로어 + 글로우 + XP 비용 0 → 꺼내면 책 소모, 같은 책 재적용 시 "이미 같은 특수 인챈트" 차단.
-2. 같은 검에 `lightning` 추가(발동형 1/2) → 다른 검에 발동형 3개째 시도 시 상한 차단.
-3. `/royrpg setlevel <닉> weapon sword 5` → `Shift+F` 검기(전방 몹 피해·벽 뒤 무피해), `Shift+Q`는 Lv.12 전까지 바닐라 드롭(미해금 통과) 확인, Lv.12에서 발도 대시 확인.
-4. 각 계열 Lv.5/Lv.12 스킬 8종 발동·쿨타임 ActionBar·보호 구역(마을 반경 16) 비활성 확인.
-5. `Shift+Q` 스킬 발동 시 스택 드롭이 취소되는지, 차징 중 활에서 스킬이 무시되는지 확인.
-6. `/job choose 광부` → `/job status` → Shift+곡괭이 광맥 연쇄(내구도 감소·1 남으면 중단), Lv.10 `Shift+우클릭` 탐지 펄스(개인 전용 파티클·방향 안내·쿨 18초).
-7. `/job choose 벌목꾼` + `setlevel job lumberjack 5` → Shift+도끼로 자연 참나무 Chop Tree(64칸 캡), 나무로 지은 집(판자·문 인접)에서 차단 메시지, 보호 구역 비활성.
-8. Lv.8 자동 묘목(인벤토리 묘목 소모), Lv.10 2×2 거대 참나무 128칸 캡.
-9. `/job choose 발굴가` Lv.8 Shift+삽 3×3, Lv.5 보물/ Lv.10 희귀 보상, `/job choose 낚시꾼` 입질 단축·이중 입질·희귀 어획·일일 코인 캡.
-10. 직업 전환: 전투 중 차단(10초), 쿨타임 15분 문구, 첫 선택 무료.
-11. 출석 상점(`/attendance shop`)에서 `특수 인챈트 북` 60코인 구매 → 1차 10종 중 1종 책 지급 → 모루 합성.
-12. 서버 재시작 후 숙련도·직업 레벨·활성 직업 유지 확인.
+1. **키 B안(근접)**: 검(또는 도끼·철퇴)을 들고 액션바에 `✦ 검기 준비됨 · 전환 발도 (Shift+우클릭)` 표시 확인 → **우클릭**으로 검기 발동·쿨타임 10초 → **Shift+우클릭**으로 `스킬 전환 » 발도 (2/2)`·클릭음(높은 피치) → 다시 **우클릭**으로 발도 대시 발동 → **Shift+우클릭**으로 1번 복귀(낮은 피치).
+2. **해금 가드**: `/royrpg setlevel <닉> weapon sword 5` 상태에서 Shift+우클릭 → `발도은(는) 검 숙련도 Lv.12에서 해금됩니다. (현재 Lv.5)`와 낮은 실패음, 선택은 검기 유지. Lv.1에서는 우클릭해도 스킬 미발동(검 휘두름만). `/royrpg setlevel <닉> weapon sword 12` 후 두 스킬 모두 확인.
+3. **F/Q 비충돌**: 위 상태에서 **F**(손 바꾸기)·**Shift+F**·**Q**(버리기)·**Shift+Q**가 모두 바닐라 그대로 동작하는지 확인(EliteMobs의 F 입력과 충돌 없음). `config.yml`에서 일부러 `SHIFT_F`를 지정했을 때만 동작하는 것도 확인.
+4. **상호작용 블록**: 검을 들고 상자·문·작업대·화로·버튼을 우클릭 → 스킬이 발동하지 않고 블록이 정상 열림/작동. 돌·흙·허공 우클릭은 스킬 발동.
+5. **키 B안(원거리)**: 활·석궁·삼지창을 들고 **우클릭**으로 당기기/장전/투척이 정상인지 확인(스킬·취소 없음) → **좌클릭**으로 꿰뚫는 일격 준비 → Shift+우클릭 → 좌클릭으로 후방 사격(뒤로 도약+화살) → 쿨타임 HUD 확인.
+6. **HUD**: 무기를 들어 액션바 확인, 핫바에서 다른 아이템으로 바꾸면 액션바가 사라지는지, 스킬 안내 메시지(대상 없음·쿨타임 등)가 1.5초간 유지된 뒤 HUD로 돌아오는지 확인.
+7. **`/royrpg swap`**: 명령어로도 1↔2 전환, 무기 없이 쓰면 안내 문구.
+8. **승천(철퇴)**: 철퇴에 `ascend` 북 적용 → 몹 타격 시 1틱 뒤 나선형 구름·바람 이펙트와 함께 확실히 상승(기존보다 높이 1.2), 천장 있으면 미발동, 플레이어·보스·주민·길들인 동물은 제외.
+9. **견인(창)**: 창에 `pull` 북 적용 → 5블록 거리 몹 타격 시 궤적 파티클과 함께 앞쪽으로 끌려옴, 이미 2블록 이내로 가까운 몹은 밀려나지 않음, 벽 뒤로는 과하게 당기지 않음.
+10. **이펙트**: 8종 스킬 각각 발동 시 표 0-4의 파티클·사운드가 보이는지(검기 호 궤적, 대지 강타 동심원, 회오리 소용돌이 등), 흡혈·번개 일격·표식·냉기 화살 이펙트 확인.
+11. **ENCHANTED_BOOK 특수 북**: `/royrpg givebook <닉> lifesteal` → 인챈트 책 아이콘(보라 빛 책)에 `특수 인챈트 북 · 흡혈` 이름·로어 확인, 2권 지급 시 2칸으로 따로 지급(스택 안 됨). 모루 왼쪽 검 + 오른쪽 특수 북 → 결과에 `✦ 흡혈` 로어 + 글로우, XP 비용 0레벨, 꺼내면 책 1권만 소모. 같은 북 재적용 시 "이미 같은 특수 인챈트" 차단, 검에 `ascend` 시도 시 "적용 대상 아님" 차단.
+12. **구형 BOOK 북 호환**: 0.1.0에서 받아 둔 일반 책(이름 `특수 인챈트 북 · ...`)이 인벤에 있으면 그대로 모루에서 합성되는지 확인.
+13. **바닐라 인챈트 북 미간섭**: 일반 마법부여 책(바닐라)으로 모루 합성 시 기존 바닐라 동작 그대로 동작하는지 확인. 특수 책을 왼쪽 칸·다른 책을 오른쪽 칸에 두면 차단 안내(`enchant-anvil-book-input`)가 뜨고 결과가 비워지는지 확인.
+14. **출석 상점**: `/attendance shop`에서 `특수 인챈트 북` 60코인 구매 → ENCHANTED_BOOK 아이콘으로 지급 → 모루 합성.
+15. **보조직업·기존 기능**: 0.1.0 체크리스트(직업 4종·전환·슬롯·재접속 유지) 그대로 정상 동작 확인.
+16. **업데이트 후 확인**: 첫 기동 로그에 `구버전(config-version=1) config.yml을 config-v0.1.0.bak.yml(으)로 백업...`이 찍히고, `plugins/RoyRPG/config.yml`이 `config-version: 2`·`enchants.ascend.velocity: 1.2`·`skills.inputs.melee/ranged`로 새로 생성되었는지 확인. 이전에 직접 바꾼 설정이 있으면 백업에서 옮기고 `/royrpg reload`.

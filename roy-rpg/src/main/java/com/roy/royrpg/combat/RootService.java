@@ -138,7 +138,7 @@ public final class RootService implements org.bukkit.event.Listener {
         if (target instanceof Boss || target instanceof Warden) {
             return true;
         }
-        return target instanceof org.bukkit.entity.Flying || !target.isOnGround() && target.getVehicle() != null;
+        return FlightTargets.isFlying(target) || !target.isOnGround() && target.getVehicle() != null;
     }
 
     public static void applySlowness(LivingEntity target, int ticks, int amplifier) {

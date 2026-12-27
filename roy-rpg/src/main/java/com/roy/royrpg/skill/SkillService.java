@@ -3,6 +3,7 @@ package com.roy.royrpg.skill;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.combat.CombatState;
 import com.roy.royrpg.combat.CombatState.SkillSource;
+import com.roy.royrpg.combat.FlightTargets;
 import com.roy.royrpg.combat.RootService;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.protection.ProtectionGuard;
@@ -12,8 +13,11 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
@@ -22,7 +26,6 @@ import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Boss;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Flying;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
@@ -39,7 +42,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
-/** 007 MVP 기본 스킬 8종 (4계열 × 2). */
+/** 007 MVP 기본 스킬 8종 (4계열 × 2). 0.2.0: 선택 슬롯 발동 + 이펙트 강화. */
 @SuppressWarnings({"removal", "deprecation"})
 public final class SkillService {
     public enum CastResult {
@@ -64,6 +67,10 @@ public final class SkillService {
             return index;
         }
     }
+
+    private static final Color DUST_BIND = Color.fromRGB(170, 60, 255);
+    private static final Color DUST_FROST = Color.fromRGB(140, 220, 255);
+    private static final Color DUST_MARK = Color.fromRGB(255, 205, 70);
 
     private final RoyRPGPlugin plugin;
 
@@ -100,8 +107,21 @@ public final class SkillService {
 
     /** Main-hand weapon category, or null when the item is not a skill weapon. */
     public WeaponCategory mainWeaponCategory(Player player) {
+        if (player == null || player.getInventory() == null) {
+            return null;
+        }
         ItemStack hand = player.getInventory().getItemInMainHand();
-        return WeaponCategory.of(hand.getType());
+        return hand == null ? null : WeaponCategory.of(hand.getType());
+    }
+
+    /** 0.2.0: 플레이어가 현재 선택한 슬롯(무기군별)로 발동합니다. */
+    public CastResult tryCastSelected(Player player) {
+        WeaponCategory category = mainWeaponCategory(player);
+        if (category == null) {
+            return CastResult.PASS;
+        }
+        SkillSlot slot = plugin.skillSelection().effectiveSlot(player, category);
+        return tryCast(player, slot);
     }
 
     public CastResult tryCast(Player player, SkillSlot slot) {
@@ -229,7 +249,8 @@ public final class SkillService {
     private boolean swordSlash(Player player) {
         double range = plugin.rpgConfig().skillDouble("sword-slash", "range", 4.0);
         double ratio = plugin.rpgConfig().skillDouble("sword-slash", "damage-ratio", 0.8);
-        double arc = Math.toRadians(plugin.rpgConfig().skillDouble("sword-slash", "arc-degrees", 110.0));
+        double arcDeg = plugin.rpgConfig().skillDouble("sword-slash", "arc-degrees", 110.0);
+        double arc = Math.toRadians(arcDeg);
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         double damage = attackDamage(player) * ratio;
@@ -251,27 +272,26 @@ public final class SkillService {
                 continue;
             }
             dealSkillDamage(player, target, damage, SkillSource.SWORD_SLASH, false);
-            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, target.getHeight() * 0.5, 0),
-                    2, 0.25, 0.25, 0.25, 0);
+            Location hitAt = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, hitAt, 2, 0.25, 0.25, 0.25, 0);
+            SkillEffects.safe(player.getWorld(), Particle.CRIT, hitAt, 8, 0.25, 0.3, 0.25, 0.05);
+            SkillEffects.safe(player.getWorld(), Particle.ELECTRIC_SPARK, hitAt, 6, 0.2, 0.3, 0.2, 0.05);
             hits++;
         }
-        Vector flat = dir.clone().setY(0);
-        if (flat.lengthSquared() < 1E-4) {
-            flat = new Vector(0, 0, 1);
+        // 0.2.0 이펙트: 부채꼴 호 궤적(SWEEP_ATTACK + CRIT + ELECTRIC_SPARK)
+        SkillEffects.arcSweep(player.getWorld(), eye, dir, range * 0.9, arcDeg, -0.45, 13);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 1.15f);
+        if (hits > 0) {
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.6f, 1.35f);
         }
-        flat.normalize();
-        for (double d = 1.0; d <= range; d += 0.5) {
-            Location at = eye.clone().add(flat.clone().multiply(d)).add(0, -0.4, 0);
-            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, at, 1, 0.2, 0.15, 0.2, 0);
-        }
-        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 1.1f);
         return true;
     }
 
     private boolean swordDash(Player player) {
         double distance = plugin.rpgConfig().skillDouble("sword-dash", "distance", 5.0);
         double ratio = plugin.rpgConfig().skillDouble("sword-dash", "damage-ratio", 0.9);
-        double arc = Math.toRadians(plugin.rpgConfig().skillDouble("sword-dash", "arc-degrees", 130.0));
+        double arcDeg = plugin.rpgConfig().skillDouble("sword-dash", "arc-degrees", 130.0);
+        double arc = Math.toRadians(arcDeg);
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().clone().setY(0);
         if (dir.lengthSquared() < 1E-4) {
@@ -314,14 +334,31 @@ public final class SkillService {
                 continue;
             }
             dealSkillDamage(player, target, damage, SkillSource.SWORD_DASH, false);
-            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, target.getHeight() * 0.5, 0),
-                    2, 0.25, 0.25, 0.25, 0);
+            Location hitAt = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, hitAt, 2, 0.25, 0.25, 0.25, 0);
+            SkillEffects.safe(player.getWorld(), Particle.CRIT, hitAt, 8, 0.25, 0.3, 0.25, 0.05);
         }
-        for (double d = 0.5; d <= Math.max(1.0, distance); d += 0.6) {
-            Location at = origin.clone().add(dir.clone().multiply(d));
-            player.getWorld().spawnParticle(Particle.CRIT, at, 4, 0.15, 0.15, 0.15, 0.05);
-        }
+        // 0.2.0 이펙트: 돌진 경로 END_ROD + CRIT + ELECTRIC_SPARK 잔상
+        Location dashEnd = origin.clone().add(dir.clone().multiply(Math.max(1.0, distance)));
+        SkillEffects.line(player.getWorld(), origin, dashEnd, 9, Particle.END_ROD, 0.04);
+        SkillEffects.line(player.getWorld(), origin, dashEnd, 12, Particle.CRIT, 0.06);
+        SkillEffects.line(player.getWorld(), origin, dashEnd, 6, Particle.ELECTRIC_SPARK, 0.05);
+        // 도착 직후 호 궤적 베기(짧은 지연)
+        final double finalDistance = distance;
+        final double finalArcDeg = arcDeg;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline() || player.isDead()) {
+                return;
+            }
+            Location at = player.getEyeLocation();
+            Vector look = at.getDirection().normalize();
+            SkillEffects.arcSweep(player.getWorld(), at, look, Math.max(2.0, Math.min(4.0, finalDistance)), finalArcDeg, -0.5, 11);
+            SkillEffects.safe(player.getWorld(), Particle.SWEEP_ATTACK, at.clone().add(look.clone().multiply(1.5)).add(0, -0.4, 0),
+                    2, 0.3, 0.2, 0.3, 0);
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.9f, 1.45f);
+        }, 2L);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 1.4f);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.5f, 1.5f);
         return true;
     }
 
@@ -364,9 +401,15 @@ public final class SkillService {
         double damage = plugin.rpgConfig().skillDouble("axe-crush", "damage", 10.0);
         dealSkillDamage(player, best, damage, SkillSource.AXE_CRUSH, true);
         Location at = best.getLocation().add(0, best.getHeight() * 0.6, 0);
-        player.getWorld().spawnParticle(Particle.CRIT, at, 14, 0.3, 0.35, 0.3, 0.2);
-        player.getWorld().spawnParticle(Particle.ENCHANTED_HIT, at, 10, 0.3, 0.35, 0.3, 0.2);
+        Location ground = best.getLocation();
+        // 0.2.0 이펙트: 충격 링 + 메테오형 파편 + GUST + CRIT/ENCHANTED_HIT
+        SkillEffects.safe(player.getWorld(), Particle.GUST, at, 2, 0.3, 0.2, 0.3, 0.05);
+        SkillEffects.ring(player.getWorld(), ground, 1.3, 14, 0.2, Particle.CLOUD, 1);
+        SkillEffects.debris(player.getWorld(), ground, 1.6, 10, 2);
+        SkillEffects.safe(player.getWorld(), Particle.CRIT, at, 16, 0.35, 0.4, 0.35, 0.2);
+        SkillEffects.safe(player.getWorld(), Particle.ENCHANTED_HIT, at, 10, 0.3, 0.35, 0.3, 0.2);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.0f, 0.7f);
+        player.getWorld().playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.7f, 1.2f);
         return true;
     }
 
@@ -394,13 +437,17 @@ public final class SkillService {
             away.normalize().multiply(knockback).setY(0.35);
             target.setVelocity(away);
             target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, (int) (slowSeconds * 20), amplifier, true, true, true));
+            SkillEffects.safe(player.getWorld(), Particle.CLOUD, target.getLocation().add(0, 0.3, 0), 4, 0.2, 0.1, 0.2, 0.02);
         }
-        for (double a = 0; a < Math.PI * 2; a += Math.PI / 12) {
-            Location ring = center.clone().add(Math.cos(a) * radius * 0.7, 0.2, Math.sin(a) * radius * 0.7);
-            player.getWorld().spawnParticle(Particle.CLOUD, ring, 2, 0.1, 0.05, 0.1, 0.02);
-        }
-        player.getWorld().spawnParticle(Particle.GUST, center.clone().add(0, 0.3, 0), 3, 0.4, 0.1, 0.4, 0.1);
+        // 0.2.0 이펙트: 3중 동심원 CLOUD + GUST/GUST_EMITTER_SMALL + 바닥 재질 파편
+        SkillEffects.ring(player.getWorld(), center, radius * 0.4, 12, 0.2, Particle.CLOUD, 1);
+        SkillEffects.ring(player.getWorld(), center, radius * 0.7, 18, 0.2, Particle.CLOUD, 1);
+        SkillEffects.ring(player.getWorld(), center, radius, 24, 0.2, Particle.CLOUD, 1);
+        SkillEffects.safe(player.getWorld(), Particle.GUST, center.clone().add(0, 0.3, 0), 3, 0.4, 0.1, 0.4, 0.1);
+        SkillEffects.safe(player.getWorld(), Particle.GUST_EMITTER_SMALL, center.clone().add(0, 0.4, 0), 1, 0.1, 0.0, 0.1, 0.0);
+        SkillEffects.debris(player.getWorld(), center, radius * 0.8, 16, 2);
         player.getWorld().playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 0.6f);
+        player.getWorld().playSound(center, Sound.BLOCK_ANVIL_LAND, 0.8f, 0.8f);
         return true;
     }
 
@@ -412,14 +459,19 @@ public final class SkillService {
         double seconds = plugin.rpgConfig().skillDouble("bow-pierce", "arm-seconds", 5.0);
         plugin.combatState().armPierce(player.getUniqueId(), (long) (seconds * 1000.0));
         Msg.actionBar(player, plugin, "skill-ready", Map.of("skill", "꿰뚫는 일격"));
+        Location base = player.getLocation().add(0, 1.0, 0);
+        SkillEffects.ring(player.getWorld(), base, 0.9, 16, 0.0, Particle.END_ROD, 1);
+        SkillEffects.dustRing(player.getWorld(), base, 0.7, 12, 0.05, Color.fromRGB(80, 220, 255), 0.8f);
+        SkillEffects.safe(player.getWorld(), Particle.ELECTRIC_SPARK, base, 10, 0.4, 0.5, 0.4, 0.03);
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
+        player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.8f);
         return true;
     }
 
     private boolean bowBackshot(Player player) {
         ItemStack weapon = player.getInventory().getItemInMainHand();
-        boolean crossbow = weapon.getType() == org.bukkit.Material.CROSSBOW;
-        if (!crossbow && weapon.getType() != org.bukkit.Material.BOW) {
+        boolean crossbow = weapon.getType() == Material.CROSSBOW;
+        if (!crossbow && weapon.getType() != Material.BOW) {
             return false;
         }
         boolean creative = player.getGameMode() == org.bukkit.GameMode.CREATIVE;
@@ -462,9 +514,8 @@ public final class SkillService {
             a.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
             a.setDamage(damage);
             a.setCritical(true);
-            a.setShotFromCrossbow(isCrossbow);
+            // 0.2.0: deprecated setShotFromCrossbow 대신 실제 무기 아이템(석궁/활)을 그대로 기록합니다.
             a.setWeapon(weaponCopy);
-            a.setKnockbackStrength(0);
             a.setLifetimeTicks(100);
             plugin.projectileTagger().tag(a, com.roy.royrpg.combat.ProjectileTagger.KIND_SKILL_BACKSHOT, enchants, false);
         });
@@ -493,8 +544,17 @@ public final class SkillService {
             player.setVelocity(velocity);
             scheduleLandingSpeed(player);
         }
+        // 0.2.0 이펙트: 화살 궤적 FLAME/END_ROD + 회피 연기 CLOUD + CAMPFIRE_COSY_SMOKE
+        Location muzzle = eye.clone().add(dir.clone().multiply(0.7));
+        Location arrowEnd = eye.clone().add(dir.clone().multiply(3.5));
+        SkillEffects.line(player.getWorld(), muzzle, arrowEnd, 8, Particle.FLAME, 0.04);
+        SkillEffects.line(player.getWorld(), muzzle, arrowEnd, 6, Particle.END_ROD, 0.03);
+        SkillEffects.safe(player.getWorld(), Particle.CRIT, muzzle, 6, 0.15, 0.15, 0.15, 0.05);
+        Location smokeAt = player.getLocation().add(0, 0.3, 0);
+        SkillEffects.safe(player.getWorld(), Particle.CLOUD, smokeAt, 12, 0.3, 0.15, 0.3, 0.02);
+        SkillEffects.safe(player.getWorld(), Particle.CAMPFIRE_COSY_SMOKE, smokeAt, 4, 0.25, 0.2, 0.25, 0.01);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.2f);
-        player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 0.2, 0), 8, 0.25, 0.1, 0.25, 0.02);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.5f, 1.4f);
         return true;
     }
 
@@ -505,8 +565,8 @@ public final class SkillService {
             if (stack == null) {
                 continue;
             }
-            org.bukkit.Material type = stack.getType();
-            if (type == org.bukkit.Material.ARROW || type == org.bukkit.Material.SPECTRAL_ARROW || type == org.bukkit.Material.TIPPED_ARROW) {
+            Material type = stack.getType();
+            if (type == Material.ARROW || type == Material.SPECTRAL_ARROW || type == Material.TIPPED_ARROW) {
                 if (stack.getAmount() <= 1) {
                     inventory.setItem(slot, null);
                 } else {
@@ -549,7 +609,12 @@ public final class SkillService {
         double seconds = plugin.rpgConfig().skillDouble("spear-bind", "arm-seconds", 5.0);
         plugin.combatState().armBind(player.getUniqueId(), (long) (seconds * 1000.0));
         Msg.actionBar(player, plugin, "skill-ready", Map.of("skill", "속박 찌르기"));
+        Location base = player.getLocation().add(0, 1.0, 0);
+        SkillEffects.dustRing(player.getWorld(), base, 0.85, 16, 0.0, DUST_BIND, 0.9f);
+        SkillEffects.ring(player.getWorld(), base, 0.85, 12, 0.1, Particle.WITCH, 1);
+        SkillEffects.safe(player.getWorld(), Particle.ENCHANT, base, 10, 0.4, 0.5, 0.4, 0.02);
         player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.8f, 1.2f);
+        player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.5f, 1.6f);
         return true;
     }
 
@@ -578,7 +643,7 @@ public final class SkillService {
             playBindEffect(target);
             return true;
         }
-        if (target instanceof Flying || !target.isOnGround()) {
+        if (FlightTargets.isFlying(target) || !target.isOnGround()) {
             RootService.applySlowness(target, (int) (seconds * 20), 1);
             Msg.actionBar(player, plugin, "skill-bind-applied", Map.of("target", name, "seconds", String.format("%.1f", seconds)));
             playBindEffect(target);
@@ -596,10 +661,17 @@ public final class SkillService {
         return true;
     }
 
-    private void playBindEffect(LivingEntity target) {
+    public void playBindEffect(LivingEntity target) {
         Location at = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+        Location ground = target.getLocation();
         target.getWorld().spawnParticle(Particle.SNOWFLAKE, at, 18, 0.35, 0.5, 0.35, 0.02);
+        // 0.2.0 이펙트: 보라/붉은 DUST 링 + WITCH + 사슬음
+        SkillEffects.dustRing(target.getWorld(), ground, 0.85, 16, 0.3, DUST_BIND, 1.0f);
+        SkillEffects.dustRing(target.getWorld(), ground, 0.7, 14, 0.6, Color.fromRGB(255, 70, 90), 0.8f);
+        SkillEffects.ring(target.getWorld(), ground, 0.8, 12, 0.4, Particle.WITCH, 1);
+        SkillEffects.safe(target.getWorld(), Particle.ENCHANT, at, 10, 0.35, 0.5, 0.35, 0.05);
         target.getWorld().playSound(at, Sound.BLOCK_GLASS_BREAK, 0.7f, 1.4f);
+        target.getWorld().playSound(at, Sound.BLOCK_CHAIN_PLACE, 0.6f, 1.5f);
     }
 
     private boolean spearWhirl(Player player) {
@@ -628,12 +700,19 @@ public final class SkillService {
             target.setVelocity(away);
             player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, target.getHeight() * 0.5, 0),
                     1, 0, 0, 0, 0);
+            SkillEffects.safe(player.getWorld(), Particle.CLOUD, target.getLocation().add(0, 0.4, 0), 4, 0.2, 0.1, 0.2, 0.02);
         }
-        for (double a = 0; a < Math.PI * 2; a += Math.PI / 10) {
-            Location ring = center.clone().add(Math.cos(a) * radius * 0.6, 0.5, Math.sin(a) * radius * 0.6);
-            player.getWorld().spawnParticle(Particle.CLOUD, ring, 2, 0.1, 0.05, 0.1, 0.02);
+        // 0.2.0 이펙트: CLOUD 소용돌이 + 다중 회전 SWEEP_ATTACK + GUST
+        Location base = center.clone().add(0, 0.2, 0);
+        SkillEffects.vortex(player.getWorld(), base, radius * 0.25, radius * 0.85, 1.3, 22, 2, Particle.CLOUD, 1);
+        SkillEffects.vortex(player.getWorld(), base, radius * 0.35, radius * 0.8, 0.9, 18, 2, Particle.WHITE_ASH, 1);
+        for (double a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+            Location sweep = center.clone().add(Math.cos(a) * Math.min(2.2, radius * 0.6), 0.7, Math.sin(a) * Math.min(2.2, radius * 0.6));
+            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, sweep, 1, 0.1, 0.1, 0.1, 0);
         }
+        SkillEffects.safe(player.getWorld(), Particle.GUST, center.clone().add(0, 0.4, 0), 2, 0.3, 0.1, 0.3, 0.05);
         player.getWorld().playSound(center, Sound.ENTITY_BREEZE_WHIRL, 1.0f, 1.0f);
+        player.getWorld().playSound(center, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.9f, 1.2f);
         return true;
     }
 }

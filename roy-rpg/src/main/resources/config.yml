@@ -1,13 +1,17 @@
 # ============================================================
-#  RoyRPG 0.1.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.2.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
-#  - 1차 구현 범위: 007 MVP 18종(기본 스킬 8 + 무기 인첸트 6 + 방어구 인첸트 4)
+#  - 0.2.0 변경: B안 입력(근접 우클릭 발동·원거리 좌클릭 발동·Shift+우클릭 전환·F/Q 미사용),
+#    스킬 HUD 액션바, 승천·견인 1틱 지연 수정, 파티클 이펙트 강화,
+#    특수 인챈트 북 아이콘 ENCHANTED_BOOK(기존 BOOK 북도 호환).
+#  - 구현 범위: 007 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4)
 #    + 008-1 보조직업 4종(벌목꾼·광부·발굴가·낚시꾼, Lv.1~10)
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
 #  - 2차 보류: 빙결·검기 증폭·파쇄·화염폭·급소·보호막·허기 절약·2단 점프·착지 충격파·경보,
 #    자동 제련·자석, 추가 직업.
+#  - 0.1.0(config-version 1) 설정은 첫 실행 시 config-v0.1.0.bak.yml로 자동 백업 후 교체됩니다.
 # ============================================================
-config-version: 1
+config-version: 2
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -48,12 +52,44 @@ skills:
   unlock-skill2-level: 12
   # 키 반복·더블클릭 방지 (밀리초)
   debounce-ms: 175
-  # 서버가 감지할 수 있는 입력 프리셋만 지정할 수 있습니다.
+  # ------------------------------------------------------------
+  # 입력 프리셋 (0.2.0 B안)
+  #  cast   = 현재 선택된 스킬 발동
+  #  switch = 스킬 1 ↔ 스킬 2 전환
+  #  가능한 값: RIGHT_CLICK | SHIFT_RIGHT_CLICK | LEFT_CLICK | SHIFT_LEFT_CLICK |
+  #            SHIFT_F | SHIFT_Q | SNEAK_JUMP | SNEAK_RIGHT_CLICK | COMMAND_ONLY
+  #  - 기본값은 F(손 바꾸기)·Q(아이템 버리기)를 전혀 가로채지 않습니다 (EliteMobs 충돌 방지).
+  #  - 근접(검·도끼·철퇴): 우클릭 발동 / Shift+우클릭 전환
+  #  - 원거리·조준(활·석궁·삼지창): 좌클릭 발동 / Shift+우클릭 전환 (우클릭은 당기기·조준·투척 그대로)
+  #  - 같은 클릭에 cast와 switch가 겹치면 cast가 우선합니다.
+  # ------------------------------------------------------------
   inputs:
-    skill1: "SHIFT_F"       # SHIFT_F | SHIFT_Q | SNEAK_JUMP | SNEAK_RIGHT_CLICK
-    skill2: "SHIFT_Q"
-  # 쿨타임 남았을 때만 ActionBar 표시(틱). 10틱 = 0.5초
-  actionbar-update-ticks: 10
+    melee:
+      cast: "RIGHT_CLICK"
+      switch: "SHIFT_RIGHT_CLICK"
+    ranged:
+      cast: "LEFT_CLICK"
+      switch: "SHIFT_RIGHT_CLICK"
+  # 상자·문·작업대·버튼 등 상호작용 블록 우클릭은 스킬을 발동하지 않고 바닐라 상호작용에 맡깁니다.
+  block-interaction-guard: true
+  # 전환·발동 연타 방지 (밀리초)
+  switch-debounce-ms: 150
+  # ------------------------------------------------------------
+  # 스킬 HUD (무기 들고 있을 때 액션바에 현재 선택 스킬 표시)
+  #  - 무기가 아닌 아이템을 들면 액션바를 1회 비웁니다.
+  #  - 다른 actionbar 메시지(스킬 안내·직업 안내) 직후 message-hold-ticks 동안 HUD를 보류합니다.
+  #  - {skill} 현재 선택 스킬, {other} 반대 슬롯 스킬, {seconds} 쿨타임 남은 초,
+  #    {key} 전환 키 이름, {category} 무기군, {level} 현재 숙련도, {unlock} 해금 레벨
+  # ------------------------------------------------------------
+  hud:
+    actionbar-enabled: true
+    refresh-ticks: 10
+    message-hold-ticks: 30
+    switch-sound: true
+    switch-particle: true
+    format-ready: "<aqua>✦ <bold>{skill}</bold> 준비됨</aqua> <dark_gray>·</dark_gray> <gray>전환 {other} ({key})</gray>"
+    format-cooldown: "<yellow>✦ <bold>{skill}</bold></yellow> <white>{seconds}초</white> <dark_gray>·</dark_gray> <gray>전환 {other} ({key})</gray>"
+    format-locked: "<gray>✦ {category} 스킬 해금 Lv.{unlock}</gray> <dark_gray>(현재 Lv.{level})</dark_gray>"
   cooldowns-seconds:
     sword_slash: 10
     sword_dash: 18
@@ -122,7 +158,8 @@ enchants:
     skill-chance-multiplier: 0.5   # 스킬 피해(검기 등)로 발동 시 확률 배율
     internal-cooldown-ms: 3000
   ascend:
-    velocity: 0.9
+    # 0.2.0: 0.9 → 1.2 (1틱 지연 적용으로 바닐라 넉백에 덮어쓰이지 않게 함)
+    velocity: 1.2
     internal-cooldown-ms-per-target: 3000
     ceiling-check-height: 4
   mark:
@@ -135,8 +172,11 @@ enchants:
     slow-ticks: 40
     slow-amplifier: 0
   pull:
-    min-distance: 2.5
-    max-distance: 3.0
+    # 0.2.0: 플레이어 앞쪽 target-distance 지점으로 끌어당김(1틱 지연 + Y 보정).
+    #  대상이 target-distance + guard-margin 이내면 밀어내지 않고 유지합니다.
+    target-distance: 1.8
+    guard-margin: 0.25
+    y-lift: 0.30
     speed: 0.9
     max-knockback-resistance: 0.8
     allow-pvp: false
@@ -254,13 +294,15 @@ messages:
   no-permission: "<red>권한이 없습니다.</red>"
   player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
   reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
-  unknown-command: "<yellow>/royrpg <status|skill|reload|givebook|xp|setlevel|info></yellow>"
+  unknown-command: "<yellow>/royrpg <status|skill|swap|reload|givebook|xp|setlevel|info></yellow>"
   unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
   skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
   skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
   skill-no-target: "<gray>대상이 없습니다.</gray>"
   skill-protected: "<red>보호 구역에서는 사용할 수 없습니다.</red>"
   skill-ready: "<aqua>{skill} 준비 완료</aqua> <gray>— 다음 적중 시 발동</gray>"
+  skill-switched: "<aqua>스킬 전환 » <white>{skill}</white> <gray>({slot}/{total})</gray></aqua>"
+  skill-no-weapon: "<gray>손에 스킬 무기를 들어야 전환할 수 있습니다.</gray>"
   skill-no-ammo: "<red>사용할 화살이 없습니다.</red>"
   skill-no-crossbow-arrow: "<red>석궁에 장전된 화살이 없습니다.</red>"
   skill-bind-applied: "<aqua>{target}을(를) <white>{seconds}초</white> 속박했습니다.</aqua>"
@@ -274,6 +316,7 @@ messages:
   enchant-anvil-trigger-limit: "<red>발동형 인챈트는 아이템당 최대 {max}개까지입니다.</red>"
   enchant-anvil-total-limit: "<red>특수 인챈트는 아이템당 최대 {max}개까지입니다.</red>"
   enchant-anvil-conflict: "<red>{enchant}과(와) 함께 붙일 수 없는 인챈트가 있습니다.</red>"
+  enchant-anvil-book-input: "<red>특수 인챈트 북은 오른쪽(재료) 칸에, 강화할 장비는 왼쪽 칸에 놓아야 합니다.</red>"
   job-none-active: "<gray>아직 선택한 보조직업이 없습니다.</gray> <yellow>/job choose <직업></yellow>"
   job-selected: "<green>보조직업을 <white>{job}</white>(으)로 선택했습니다.</green>"
   job-switched: "<green>보조직업을 <white>{job}</white>(으)로 전환했습니다.</green> <gray>(쿨타임 {minutes}분)</gray>"

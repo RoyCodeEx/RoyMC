@@ -25,6 +25,21 @@ public enum WeaponCategory {
         return displayName;
     }
 
+    /**
+     * 0.2.0 입력 그룹: 근접(SWORD·AXE_MACE)은 melee, 원거리·조준(BOW_CROSSBOW·SPEAR_TRIDENT)은 ranged.
+     * 삼지창은 우클릭 투척이 있어 ranged 그룹으로 묶습니다.
+     */
+    public String inputGroup() {
+        return switch (this) {
+            case SWORD, AXE_MACE -> "melee";
+            case BOW_CROSSBOW, SPEAR_TRIDENT -> "ranged";
+        };
+    }
+
+    public boolean isRangedGroup() {
+        return "ranged".equals(inputGroup());
+    }
+
     public static WeaponCategory of(Material material) {
         if (material == null || material.isAir()) {
             return null;

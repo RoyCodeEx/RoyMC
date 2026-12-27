@@ -24,9 +24,15 @@ import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.LumberjackAbility;
 import com.roy.royrpg.job.MinerAbility;
 import com.roy.royrpg.skill.SkillCooldownService;
+import com.roy.royrpg.skill.SkillHudService;
 import com.roy.royrpg.skill.SkillInputDispatcher;
+import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.skill.SkillService;
 import com.roy.royrpg.weapon.WeaponProficiencyService;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -48,8 +55,11 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-/** RoyRPG 0.1.0 — 007 MVP 18종(스킬 8 + 인챈트 10) + 008-1 보조직업 4종. */
+/** RoyRPG 0.2.0 — 007 MVP 18종(스킬 8 + 인챈트 10) + 008-1 보조직업 4종 + B안 입력/HUD/이펙트 개편. */
 public final class RoyRPGPlugin extends JavaPlugin {
+    /** 0.2.0 config-version. 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다. */
+    public static final int CURRENT_CONFIG_VERSION = 2;
+
     private static volatile RoyRPGPlugin instance;
 
     private final Map<String, NamespacedKey> keyCache = new ConcurrentHashMap<>();
@@ -65,6 +75,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private EnchantBookService enchantBooks;
     private SkillCooldownService skillCooldowns;
     private SkillService skills;
+    private SkillSelectionService skillSelection;
+    private SkillHudService skillHud;
     private ArmorEnchantTask armorEnchantTask;
     private JobPassiveTask jobPassiveTask;
     private SkillInputDispatcher inputDispatcher;
@@ -85,6 +97,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         instance = this;
+        migrateConfigIfNeeded();
         saveDefaultConfig();
         rpgConfig = new RpgConfig(this);
 
@@ -113,6 +126,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         enchantBooks = new EnchantBookService(this);
         skillCooldowns = new SkillCooldownService(this);
         skills = new SkillService(this);
+        skillSelection = new SkillSelectionService(this);
+        skillHud = new SkillHudService(this);
         armorEnchantTask = new ArmorEnchantTask(this);
         jobPassiveTask = new JobPassiveTask(this);
         inputDispatcher = new SkillInputDispatcher(this);
@@ -131,7 +146,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         registerCommand("royrpg", new RoyRpgCommand(this));
         registerCommand("job", new JobCommand(this));
 
-        skillCooldowns.start();
+        skillHud.start();
         marks.start();
         armorEnchantTask.start();
         jobPassiveTask.start();
@@ -148,8 +163,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             jobService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 007 MVP(스킬 8·인챈트 10) + 008-1 보조직업 4종, "
-                + "DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
+        getLogger().info("RoyRPG 활성화 완료 — 0.2.0 (스킬 8·인챈트 10·보조직업 4종, B안 입력/HUD), "
+                + "config-version=" + getConfig().getInt("config-version", 0)
+                + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
 
     @Override
@@ -157,6 +173,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         try {
             if (skillCooldowns != null) {
                 skillCooldowns.stop();
+            }
+            if (skillHud != null) {
+                skillHud.stop();
             }
             if (marks != null) {
                 marks.clearAll();
@@ -218,8 +237,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 return false;
             }
             int amount = Math.max(1, item.rewardAmount());
-            ItemStack book = enchantBooks.createBook(enchant, amount);
-            return core.getAttendanceService().grantItemSafely(player, book, "shop:" + item.id());
+            // 0.2.0: ENCHANTED_BOOK은 최대 스택 1 → 수량만큼 단품 목록으로 지급합니다.
+            List<ItemStack> books = enchantBooks.createBooks(enchant, amount);
+            return core.getAttendanceService().grantItemsSafely(player, books, "shop:" + item.id());
         });
         shop.registerGuard("royrpg:skill_book", (player, item) -> true);
     }
@@ -247,9 +267,40 @@ public final class RoyRPGPlugin extends JavaPlugin {
         return pool.get((int) (Math.random() * pool.size()));
     }
 
-    /** Reloads config.yml (services read config values dynamically). */
+    /** Reloads config.yml (services read config values dynamically) and restarts the HUD timer interval. */
     public void reloadRpg() {
         reloadConfig();
+        if (skillHud != null) {
+            skillHud.restartTask();
+        }
+    }
+
+    /**
+     * 0.1.0(config-version 1) config.yml을 config-v0.1.0.bak.yml로 백업하고 0.2.0 기본 config로 교체합니다.
+     * (새 키 skills.inputs.<melee|ranged>.*, skills.hud.*, 견인 target-distance/y-lift, 승천 velocity 1.2 적용)
+     * DB 데이터는 건드리지 않습니다.
+     */
+    private void migrateConfigIfNeeded() {
+        File file = new File(getDataFolder(), "config.yml");
+        if (!file.isFile()) {
+            return;
+        }
+        YamlConfiguration existing = YamlConfiguration.loadConfiguration(file);
+        int version = existing.getInt("config-version", 1);
+        if (version >= CURRENT_CONFIG_VERSION) {
+            return;
+        }
+        String backupName = version <= 1 ? "config-v0.1.0.bak.yml" : "config-v" + version + ".bak.yml";
+        File backup = new File(getDataFolder(), backupName);
+        try {
+            Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            saveResource("config.yml", true);
+            getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
+                    + "(으)로 백업하고 RoyRPG 0.2.0 기본 config.yml을 새로 만들었습니다. "
+                    + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
+        } catch (RuntimeException | IOException ex) {
+            getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
+        }
     }
 
     private final class ConnectionListener implements Listener {
@@ -269,6 +320,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
             combatState.clearPlayer(id);
             skillCooldowns.clearPlayer(id);
             inputDispatcher.clearPlayer(id);
+            skillSelection.clearPlayer(id);
+            skillHud.clearPlayer(id);
             armorEnchantTask.cleanup(player);
             marks.clear(id);
             rootService.release(player);
@@ -326,6 +379,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
 
     public SkillService skills() {
         return skills;
+    }
+
+    public SkillSelectionService skillSelection() {
+        return skillSelection;
+    }
+
+    public SkillHudService skillHud() {
+        return skillHud;
     }
 
     public RoyCorePlugin core() {

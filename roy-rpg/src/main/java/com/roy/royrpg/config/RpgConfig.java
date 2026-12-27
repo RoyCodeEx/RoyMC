@@ -1,9 +1,10 @@
 package com.roy.royrpg.config;
 
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.skill.InputPreset;
+import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -99,12 +100,89 @@ public final class RpgConfig {
         return Math.max(0L, getLong("skills.debounce-ms", 175L));
     }
 
-    public String skillInputPreset(int slot) {
-        return getString("skills.inputs.skill" + slot, slot == 1 ? "SHIFT_F" : "SHIFT_Q").trim().toUpperCase(Locale.ROOT);
+    /**
+     * 0.2.0 B안: 무기군(melee/ranged)별 현재 선택 스킬 발동 프리셋.
+     * 기본값은 근접 RIGHT_CLICK, 원거리 LEFT_CLICK (활·석궁·삼지창 우클릭은 절대 가로채지 않음).
+     */
+    public InputPreset skillCastPreset(WeaponCategory category) {
+        String def = category != null && category.isRangedGroup() ? "LEFT_CLICK" : "RIGHT_CLICK";
+        return readInputPreset(category, "cast", def);
     }
 
-    public int skillActionBarIntervalTicks() {
-        return Math.max(1, getInt("skills.actionbar-update-ticks", 10));
+    /** 0.2.0 B안: 무기군별 스킬 1↔2 전환 프리셋. 기본값 Shift+우클릭. */
+    public InputPreset skillSwitchPreset(WeaponCategory category) {
+        return readInputPreset(category, "switch", "SHIFT_RIGHT_CLICK");
+    }
+
+    private InputPreset readInputPreset(WeaponCategory category, String action, String defaultRaw) {
+        InputPreset fallback = InputPreset.parse(defaultRaw, InputPreset.COMMAND_ONLY);
+        if (category == null) {
+            return fallback;
+        }
+        String raw = getString("skills.inputs." + category.inputGroup() + "." + action, defaultRaw);
+        return InputPreset.parse(raw, fallback);
+    }
+
+    /** 상자·문·작업대 같은 상호작용 블록 우클릭은 바닐라 동작에 넘김. */
+    public boolean skillBlockInteractionGuard() {
+        return getBoolean("skills.block-interaction-guard", true);
+    }
+
+    public long skillSwitchDebounceMillis() {
+        return Math.max(0L, getLong("skills.switch-debounce-ms", 150L));
+    }
+
+    // --- skills.hud (0.2.0) ---
+    public boolean skillHudActionbarEnabled() {
+        return getBoolean("skills.hud.actionbar-enabled", true);
+    }
+
+    public int skillHudRefreshTicks() {
+        return Math.max(2, Math.min(200, getInt("skills.hud.refresh-ticks", 10)));
+    }
+
+    public int skillHudMessageHoldTicks() {
+        return Math.max(0, Math.min(400, getInt("skills.hud.message-hold-ticks", 30)));
+    }
+
+    public String skillHudFormatReady() {
+        return getString("skills.hud.format-ready", DEFAULT_FORMAT_READY);
+    }
+
+    public String skillHudFormatCooldown() {
+        return getString("skills.hud.format-cooldown", DEFAULT_FORMAT_COOLDOWN);
+    }
+
+    public String skillHudFormatLocked() {
+        return getString("skills.hud.format-locked", DEFAULT_FORMAT_LOCKED);
+    }
+
+    public boolean skillSwitchSound() {
+        return getBoolean("skills.hud.switch-sound", true);
+    }
+
+    public boolean skillSwitchParticle() {
+        return getBoolean("skills.hud.switch-particle", true);
+    }
+
+    public static final String DEFAULT_FORMAT_READY =
+            "<aqua>✦ <bold>{skill}</bold> 준비됨</aqua> <dark_gray>·</dark_gray> <gray>전환 {other} ({key})</gray>";
+    public static final String DEFAULT_FORMAT_COOLDOWN =
+            "<yellow>✦ <bold>{skill}</bold></yellow> <white>{seconds}초</white> <dark_gray>·</dark_gray> <gray>전환 {other} ({key})</gray>";
+    public static final String DEFAULT_FORMAT_LOCKED =
+            "<gray>✦ {category} 스킬 해금 Lv.{unlock}</gray> <dark_gray>(현재 Lv.{level})</dark_gray>";
+
+    // --- 견인 인챈트 (0.2.0) ---
+    public double pullTargetDistance() {
+        return Math.max(0.5, enchantDouble("pull", "target-distance", 1.8));
+    }
+
+    public double pullGuardMargin() {
+        return Math.max(0.0, enchantDouble("pull", "guard-margin", 0.25));
+    }
+
+    public double pullYLift() {
+        return Math.max(0.0, enchantDouble("pull", "y-lift", 0.30));
     }
 
     public double skillCooldownSeconds(String skillId) {

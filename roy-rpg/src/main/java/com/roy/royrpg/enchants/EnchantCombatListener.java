@@ -1,17 +1,23 @@
 package com.roy.royrpg.enchants;
 
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.combat.CombatImpulse;
 import com.roy.royrpg.combat.CombatState;
 import com.roy.royrpg.combat.CombatState.SkillSource;
+import com.roy.royrpg.combat.FlightTargets;
 import com.roy.royrpg.combat.ProjectileTagger;
+import com.roy.royrpg.combat.PullVector;
 import com.roy.royrpg.protection.ProtectionGuard;
+import com.roy.royrpg.skill.SkillEffects;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
@@ -21,7 +27,6 @@ import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Boss;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Flying;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -136,7 +141,11 @@ public final class EnchantCombatListener implements Listener {
                 if (attacker.getHealth() < max) {
                     double heal = plugin.rpgConfig().enchantDouble("lifesteal", "heal", 1.0);
                     attacker.setHealth(Math.min(max, attacker.getHealth() + heal));
-                    attacker.getWorld().spawnParticle(Particle.HEART, attacker.getLocation().add(0, 2.0, 0), 2, 0.25, 0.2, 0.25, 0);
+                    Location at = attacker.getLocation().add(0, 1.2, 0);
+                    // 0.2.0 이펙트: 하트 + 초록 토템 잔광 + 청량음
+                    SkillEffects.safe(attacker.getWorld(), Particle.HEART, at, 4, 0.35, 0.35, 0.35, 0.02);
+                    SkillEffects.safe(attacker.getWorld(), Particle.TOTEM_OF_UNDYING, at, 6, 0.3, 0.35, 0.3, 0.05);
+                    attacker.getWorld().playSound(attacker.getLocation(), Sound.ITEM_HONEY_BOTTLE_DRINK, 0.5f, 1.5f);
                 }
             }
         }
@@ -149,29 +158,35 @@ public final class EnchantCombatListener implements Listener {
             }
             long cooldown = plugin.rpgConfig().enchantLong("lightning", "internal-cooldown-ms", 3000L);
             if (Math.random() < chance && plugin.combatState().tryGate("lightning:" + attackerId, cooldown)) {
-                victim.getWorld().strikeLightningEffect(victim.getLocation());
+                Location at = victim.getLocation();
+                victim.getWorld().strikeLightningEffect(at);
+                // 0.2.0 이펙트: 전기 스파크 + 섬광 + 천둥/타격음
+                SkillEffects.safe(victim.getWorld(), Particle.ELECTRIC_SPARK, at.clone().add(0, 1.0, 0), 28, 0.6, 0.9, 0.6, 0.15);
+                SkillEffects.safe(victim.getWorld(), Particle.FLASH, at.clone().add(0, 1.2, 0), 1, 0.0, 0.0, 0.0, 0.0);
+                SkillEffects.dustBurst(victim.getWorld(), at.clone().add(0, 1.0, 0), Color.fromRGB(140, 220, 255), 1.0f, 14, 0.5);
+                victim.getWorld().playSound(at, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.9f, 1.2f);
             }
         }
 
-        // 승천 (철퇴 전용)
-        if (enchants.contains(SpecialEnchant.ASCEND) && weapon.getType() == org.bukkit.Material.MACE
+        // 승천 (철퇴 전용) — 0.2.0: 1틱 지연 적용으로 바닐라 넉백 덮어쓰기 방지
+        if (enchants.contains(SpecialEnchant.ASCEND) && weapon.getType() == Material.MACE
                 && !isAscendExcluded(victim)) {
             long cooldown = plugin.rpgConfig().enchantLong("ascend", "internal-cooldown-ms-per-target", 3000L);
             if (plugin.combatState().tryGate("ascend:" + victim.getUniqueId(), cooldown)) {
                 int ceiling = plugin.rpgConfig().enchantInt("ascend", "ceiling-check-height", 4);
                 boolean blockedAbove = ceiling > 0 && !victim.getLocation().add(0, ceiling, 0).getBlock().isPassable();
                 if (!blockedAbove) {
-                    double velocity = plugin.rpgConfig().enchantDouble("ascend", "velocity", 0.9);
-                    victim.setVelocity(new Vector(0, velocity, 0));
-                    victim.setFallDistance(0F);
+                    double velocity = plugin.rpgConfig().enchantDouble("ascend", "velocity", 1.2);
                     ascendedBy.put(victim.getUniqueId(), new Credit(attacker, System.currentTimeMillis() + 15_000L));
-                    victim.getWorld().spawnParticle(Particle.CLOUD, victim.getLocation(), 10, 0.3, 0.1, 0.3, 0.05);
-                    victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.9f, 0.8f);
+                    CombatImpulse.scheduleOneTickLater(plugin, victim, new Vector(0, velocity, 0), () -> {
+                        victim.setFallDistance(0F);
+                        playAscendEffect(victim);
+                    });
                 }
             }
         }
 
-        // 견인 (창 전용, 삼지창 제외)
+        // 견인 (창 전용, 삼지창 제외) — 0.2.0: 1틱 지연 + 앞쪽 목표점 벡터 + 가까우면 밀림 방지
         if (enchants.contains(SpecialEnchant.PULL) && WeaponCategory.isSpear(weapon.getType())
                 && !isPullExcluded(victim)) {
             applyPull(attacker, victim);
@@ -197,7 +212,7 @@ public final class EnchantCombatListener implements Listener {
     }
 
     private boolean isPullExcluded(LivingEntity victim) {
-        if (victim instanceof Boss || victim instanceof Warden || victim instanceof Flying) {
+        if (victim instanceof Boss || victim instanceof Warden || FlightTargets.isFlying(victim)) {
             return true;
         }
         if (victim instanceof Player) {
@@ -209,35 +224,74 @@ public final class EnchantCombatListener implements Listener {
     }
 
     private void applyPull(Player attacker, LivingEntity victim) {
-        if (plugin.rootService().isRooted(victim)) {
-            plugin.rootService().release(victim);
+        Location attackerLoc = attacker.getLocation();
+        Location victimLoc = victim.getLocation();
+        double target = plugin.rpgConfig().pullTargetDistance();
+        if (victim instanceof Player) {
+            target *= plugin.rpgConfig().enchantDouble("pull", "pvp-distance-ratio", 0.5);
         }
-        Location eye = attacker.getEyeLocation();
-        Vector to = victim.getLocation().toVector().subtract(eye.toVector()).setY(0);
-        double dist = to.length();
+        double guard = plugin.rpgConfig().pullGuardMargin();
+        Vector horizontal = victimLoc.toVector().subtract(attackerLoc.toVector()).setY(0);
+        double dist = horizontal.length();
         if (dist < 0.05) {
             return;
         }
-        Vector dir = to.clone().normalize();
-        double min = plugin.rpgConfig().enchantDouble("pull", "min-distance", 2.5);
-        double max = plugin.rpgConfig().enchantDouble("pull", "max-distance", 3.0);
-        double desired = Math.max(min, Math.min(max, dist - 0.2));
-        if (victim instanceof Player) {
-            desired *= plugin.rpgConfig().enchantDouble("pull", "pvp-distance-ratio", 0.5);
-        }
-        RayTraceResult wall = attacker.getWorld().rayTraceBlocks(eye, dir, desired, FluidCollisionMode.NEVER, true);
+        // 벽이 있으면 목표 거리를 벽 앞으로 줄입니다.
+        Location chest = attackerLoc.clone().add(0, 0.9, 0);
+        RayTraceResult wall = attacker.getWorld().rayTraceBlocks(chest, horizontal.clone().normalize(), dist - 0.05,
+                FluidCollisionMode.NEVER, true);
         if (wall != null && wall.getHitBlock() != null) {
-            double wallDist = wall.getHitPosition().toLocation(attacker.getWorld()).distance(eye);
-            desired = Math.max(1.5, Math.min(desired, wallDist - 0.5));
-        }
-        Location stop = eye.clone().add(dir.clone().multiply(desired));
-        stop.setY(victim.getLocation().getY());
-        Vector move = stop.toVector().subtract(victim.getLocation().toVector());
-        if (move.lengthSquared() < 0.01) {
-            return;
+            double wallDist = wall.getHitPosition().toLocation(attacker.getWorld()).distance(chest);
+            target = Math.max(0.8, Math.min(target, wallDist - 0.5));
         }
         double speed = plugin.rpgConfig().enchantDouble("pull", "speed", 0.9);
-        victim.setVelocity(move.normalize().multiply(speed));
+        double yLift = plugin.rpgConfig().pullYLift();
+        Vector velocity = PullVector.compute(attackerLoc, attackerLoc.getDirection(), victimLoc,
+                victim.isOnGround(), target, guard, speed, yLift);
+        if (velocity == null) {
+            // 이미 앞쪽 목표 거리 이내 → 밀어내지 않고 그대로 둡니다.
+            return;
+        }
+        if (plugin.rootService().isRooted(victim)) {
+            plugin.rootService().release(victim);
+        }
+        Location effectFrom = victim.getLocation().add(0, victim.getHeight() * 0.55, 0);
+        CombatImpulse.scheduleOneTickLater(plugin, victim, velocity, () -> playPullEffect(victim, effectFrom));
+    }
+
+    /** 승천 상승 이펙트: 나선형 CLOUD + GUST + 바람 효과음. 테스트에서 직접 호출 가능. */
+    public static void playAscendEffect(LivingEntity victim) {
+        if (victim == null || !victim.isValid()) {
+            return;
+        }
+        Location base = victim.getLocation();
+        for (int i = 0; i < 12; i++) {
+            double t = i / 11.0;
+            double angle = t * Math.PI * 4.0;
+            double r = 0.55 * (1.0 - t * 0.55);
+            Location at = base.clone().add(Math.cos(angle) * r, 0.25 + t * 2.2, Math.sin(angle) * r);
+            SkillEffects.safe(victim.getWorld(), Particle.CLOUD, at, 1, 0.03, 0.03, 0.03, 0.01);
+            if (i % 3 == 0) {
+                SkillEffects.safe(victim.getWorld(), Particle.GUST, at, 1, 0.05, 0.05, 0.05, 0.02);
+            }
+        }
+        SkillEffects.safe(victim.getWorld(), Particle.GUST_EMITTER_SMALL, base.clone().add(0, 0.2, 0), 1, 0.1, 0.05, 0.1, 0.0);
+        victim.getWorld().playSound(base, Sound.ENTITY_BREEZE_WIND_BURST, 0.9f, 1.0f);
+        victim.getWorld().playSound(base, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.9f, 0.8f);
+    }
+
+    /** 견인 궤적 이펙트: 적→플레이어 SOUL_FIRE_FLAME/CRIT + 사슬·삼지창 소리. 테스트에서 직접 호출 가능. */
+    public static void playPullEffect(LivingEntity victim, Location effectFrom) {
+        if (victim == null || !victim.isValid()) {
+            return;
+        }
+        Location from = effectFrom == null ? victim.getLocation().add(0, victim.getHeight() * 0.55, 0) : effectFrom;
+        Location to = victim.getLocation().add(victim.getVelocity().clone().multiply(2.5)).add(0, victim.getHeight() * 0.55, 0);
+        SkillEffects.line(victim.getWorld(), from, to, 10, Particle.SOUL_FIRE_FLAME, 0.04);
+        SkillEffects.line(victim.getWorld(), from, to, 7, Particle.CRIT, 0.05);
+        SkillEffects.safe(victim.getWorld(), Particle.SOUL, from, 4, 0.2, 0.2, 0.2, 0.02);
+        victim.getWorld().playSound(from, Sound.ITEM_TRIDENT_RETURN, 0.9f, 1.2f);
+        victim.getWorld().playSound(from, Sound.BLOCK_CHAIN_PLACE, 0.8f, 1.4f);
     }
 
     // ------------------------------------------------------------------
@@ -283,6 +337,18 @@ public final class EnchantCombatListener implements Listener {
             arrow.setPierceLevel((byte) Math.max(arrow.getPierceLevel(), pierceLevel));
             double multiplier = plugin.rpgConfig().skillDouble("bow-pierce", "multiplier", 1.5);
             arrow.setDamage(arrow.getDamage() * multiplier);
+            // 0.2.0 이펙트: 관통 사격 화살 궤적 END_ROD/FLAME + 전기 스파크
+            Location eye = player.getEyeLocation();
+            Vector dir = eye.getDirection().normalize();
+            Location start = eye.clone().add(dir.clone().multiply(0.6));
+            Location end = eye.clone().add(dir.clone().multiply(4.5));
+            SkillEffects.line(player.getWorld(), start, end, 10, Particle.END_ROD, 0.03);
+            SkillEffects.line(player.getWorld(), start, end, 8, Particle.FLAME, 0.03);
+            SkillEffects.safe(player.getWorld(), Particle.ELECTRIC_SPARK, eye.clone().add(dir.clone().multiply(1.4)),
+                    10, 0.15, 0.15, 0.15, 0.04);
+            SkillEffects.safe(player.getWorld(), Particle.SWEEP_ATTACK, eye.clone().add(dir.clone().multiply(1.6)),
+                    2, 0.1, 0.1, 0.1, 0);
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.6f);
         }
         plugin.projectileTagger().tag(arrow, pierce ? "SKILL_PIERCE" : ProjectileTagger.KIND_NORMAL, enchants, pierce);
     }
@@ -333,5 +399,13 @@ public final class EnchantCombatListener implements Listener {
                 cloud.setSource(arrow.getShooter());
             }
         });
+        // 0.2.0 이펙트: 착탄 지점 냉기 폭발(SNOWFLAKE + ITEM_SNOWBALL + 청백 DUST) + 얼음 소리
+        Location burst = location.clone().add(0, 0.4, 0);
+        SkillEffects.safe(location.getWorld(), Particle.SNOWFLAKE, burst, 26, radius * 0.35, 0.3, radius * 0.35, 0.05);
+        SkillEffects.safe(location.getWorld(), Particle.ITEM_SNOWBALL, burst, 8, 0.4, 0.2, 0.4, 0.05);
+        SkillEffects.safe(location.getWorld(), Particle.WHITE_ASH, burst, 10, 0.4, 0.2, 0.4, 0.02);
+        SkillEffects.dustRing(location.getWorld(), location, radius * 0.8, 20, 0.15, Color.fromRGB(150, 220, 255), 1.0f);
+        location.getWorld().playSound(location, Sound.BLOCK_POWDER_SNOW_PLACE, 1.0f, 1.2f);
+        location.getWorld().playSound(location, Sound.ENTITY_PLAYER_HURT_FREEZE, 0.6f, 1.4f);
     }
 }

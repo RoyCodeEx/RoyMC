@@ -57,6 +57,10 @@ public final class Msg {
             return;
         }
         player.sendActionBar(raw(plugin, key, placeholders));
+        // 0.2.0: 스킬 HUD가 곧바로 덮어쓰지 않도록 잠시 보류시킵니다.
+        if (plugin != null && plugin.skillHud() != null) {
+            plugin.skillHud().hold(player);
+        }
     }
 
     public static void actionBarRaw(org.bukkit.entity.Player player, String template, Map<String, String> placeholders) {
@@ -64,5 +68,9 @@ public final class Msg {
             return;
         }
         player.sendActionBar(parse(template, placeholders));
+        RoyRPGPlugin plugin = RoyRPGPlugin.instanceOrNull();
+        if (plugin != null && plugin.skillHud() != null) {
+            plugin.skillHud().hold(player);
+        }
     }
 }

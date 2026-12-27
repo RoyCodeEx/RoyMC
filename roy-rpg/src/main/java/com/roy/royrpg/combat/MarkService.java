@@ -1,11 +1,15 @@
 package com.roy.royrpg.combat;
 
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.skill.SkillEffects;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.scheduler.BukkitTask;
@@ -43,6 +47,12 @@ public final class MarkService {
         }
         target.getWorld().spawnParticle(Particle.ENCHANT, target.getLocation().add(0, target.getHeight() * 0.6, 0),
                 12, 0.3, 0.4, 0.3, 0.3);
+        // 0.2.0 이펙트: 금빛 DUST 링 + END_ROD + 표식음
+        Location ground = target.getLocation();
+        SkillEffects.dustRing(target.getWorld(), ground, 0.8, 14, 0.3, Color.fromRGB(255, 205, 70), 0.9f);
+        SkillEffects.ring(target.getWorld(), ground, 0.8, 12, 0.6, Particle.END_ROD, 1);
+        target.getWorld().playSound(ground, Sound.BLOCK_ENCHANTMENT_TABLE_USE, 0.6f, 1.5f);
+        target.getWorld().playSound(ground, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.6f);
     }
 
     public boolean isMarked(Entity entity) {

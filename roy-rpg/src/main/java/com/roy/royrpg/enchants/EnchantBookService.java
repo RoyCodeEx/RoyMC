@@ -15,7 +15,8 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * 특수 인챈트 북(일반 BOOK + 인챈트 글로우 + PDC)과 장비의 특수 인챈트 PDC 관리.
+ * 특수 인챈트 북(0.2.0: ENCHANTED_BOOK 아이콘 + 인챈트 글로우 + PDC)과 장비의 특수 인챈트 PDC 관리.
+ * 0.1.0에 발급된 일반 BOOK + PDC 태그 북도 parseBook에서 그대로 인식합니다(하위 호환).
  * 007 §2-1: 획득은 출석 코인 상점 전용, 모루 합성 1회용 소멸.
  */
 public final class EnchantBookService {
@@ -37,8 +38,9 @@ public final class EnchantBookService {
         return enchantKey;
     }
 
-    public ItemStack createBook(SpecialEnchant enchant, int amount) {
-        ItemStack book = new ItemStack(Material.BOOK, Math.max(1, amount));
+    /** 0.2.0: ENCHANTED_BOOK 아이콘의 특수 인챈트 북 1권. ENCHANTED_BOOK은 최대 스택 1이라 항상 단품입니다. */
+    public ItemStack createBook(SpecialEnchant enchant) {
+        ItemStack book = new ItemStack(Material.ENCHANTED_BOOK, 1);
         ItemMeta meta = book.getItemMeta();
         if (meta == null) {
             return book;
@@ -58,8 +60,27 @@ public final class EnchantBookService {
         return book;
     }
 
+    /** 여러 권은 스택하지 않고 단품(최대 스택 1) 목록으로 만듭니다. */
+    public List<ItemStack> createBooks(SpecialEnchant enchant, int amount) {
+        int count = Math.max(1, Math.min(64, amount));
+        List<ItemStack> books = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            books.add(createBook(enchant));
+        }
+        return books;
+    }
+
+    /** 특수 인챈트 북 여부. 0.2.0 ENCHANTED_BOOK과 0.1.0 구형 BOOK 모두 PDC(royrpg:skill_book)로 판별합니다. */
+    public boolean isSpecialBook(ItemStack item) {
+        return parseBook(item) != null;
+    }
+
     public SpecialEnchant parseBook(ItemStack item) {
-        if (item == null || item.getType() != Material.BOOK || !item.hasItemMeta()) {
+        if (item == null || !item.hasItemMeta()) {
+            return null;
+        }
+        Material type = item.getType();
+        if (type != Material.ENCHANTED_BOOK && type != Material.BOOK) {
             return null;
         }
         ItemMeta meta = item.getItemMeta();
