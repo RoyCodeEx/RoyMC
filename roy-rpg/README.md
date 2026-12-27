@@ -1,10 +1,50 @@
-# roy-rpg — RoyRPG 0.5.1 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.6.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.4.1**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, **0.5.0의 개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드** 입니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 그리고 **0.6.0의 파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
+
+---
+
+## 0. 0.6.0 변경 요약 (0.5.1 → 0.6.0 — 묶음 A: 파티 + Frontier 동적 난이도)
+
+**RoyCore 변경 없음** — RoyRPG 단독 변경(0.6.0)입니다.
+
+### 0-1. 파티 시스템 (`PartyService`, `PartyListener`, `PartyCommand`, `PartyMenu`)
+
+| 항목 | 내용 |
+|---|---|
+| DB | `royrpg_parties (party_id TEXT PK, leader_uuid TEXT, created_at INTEGER)` · `royrpg_party_members (party_id TEXT, uuid TEXT PK, joined_at INTEGER)`. `party.persist: true`(기본)면 재시작·재접속 후에도 파티 유지, `false`면 파티를 DB에 쓰지 않고 기동 시 남은 기록 정리 |
+| 최대 인원 | `party.max-size: 4` (솔로 = 1인 파티, XP 배율 1.0) |
+| 명령어 `/party` (별칭 `/p`, 탭 완성) | `create` · `invite <플레이어>`(초대 **60초** 만료, `party.invite-expire-seconds`) · `accept` / `deny` · `leave`(리더가 나가면 다음 멤버에게 위임, 혼자면 해산) · `kick <플레이어>`(리더만) · `disband`(리더만) · `info` · `chat <메시지>`(`[파티] 닉네임: 내용`) |
+| 팀킬 방지 | `party.friendly-fire: false`(기본) — 같은 파티원 사이의 근접·투사체·스킬(`EntityDamageByEntityEvent`, `PartyListener` HIGHEST) 피해 취소 + 공격자 액션바 안내(1.5초 스팸 방지) |
+| 1타 인정 · 처치 XP 공유 | `party.require-hit: true`(기본) — 몹을 1대 이상 때린 파티원만 공유(`WeakHashMap<UUID, Set<UUID>>` 타격 기록, 몹 사망 시 정리). 같은 월드(`worlds.disabled` 제외) + `party.share-radius: 48.0` 이내 적격 파티원에게 처치 XP 공유. 배율 `party.xp-multipliers`: **1인 1.0 / 2인 0.75 / 3인 0.65 / 4인 0.55** (적격 공유 인원 = 처치자 포함 기준) |
+| 일일 퀘스트 합산 | `party.share-hunt-quest: true`(기본) — 같은 월드(Frontier) + 48블록 이내 파티원의 HUNT 퀘스트 진행도도 +1 (1타 조건 없음). `party.share-gather-quest: false`(기본) — true면 채집/농사 진행도도 반경 내 같은 종류 퀘스트 파티원에게 공유 |
+| 처치 보상 일원화 | `EnchantCombatListener.onDeath` → `PartyService.handleMobKill(killer, entity)` — 공유 XP(파티 배율 × 동적 난이도 XP 배율) + HUNT/채집 퀘스트 집계. `WeaponProficiencyService.addKillXp(player, category, type, bonusMultiplier)` 오버로드 추가 |
+| 사이드바 파티원 줄 | `royrpg_player_settings.sb_party INTEGER NOT NULL DEFAULT 1` 자동 마이그레이션(`PRAGMA table_info` + `ALTER TABLE`). `/roy → 내 설정` **21번 슬롯** `파티원` ON/OFF 토글(기존 19/20/24/25와 겹치지 않음). `SidebarHudService.partyLines` — 다른 팀원 최대 3명(리더 우선)을 1줄씩: 같은 월드 `김민수 ❤18 24m` · 다른 월드 `김민수 다른월드` · 오프라인 `김민수 오프라인` (이름 최대 10자, 평문 24자 이하로 잘라 Bedrock 안전) |
+| `/roy` 연동 | MAIN **16번 슬롯 `🤝 파티`** → `PartyMenu`(27칸): 파티 없으면 13번 `[🤝 파티 만들기]` · 있으면 10~13번 파티원 머리(리더 👑) + 19번 `[탈퇴]` · 25번 `[해산]`(리더만 TNT, 아니면 BARRIER 안내) · 22번 `[뒤로]`(→ `/roy` MAIN) |
+
+### 0-2. Frontier 전용 동적 몬스터 난이도 (`MobScalingService`, `scaling.*`)
+
+- **`RoyCore.isFrontierWorld(world)`일 때만 동작** — `Homestead` · `Haven` · 분리 월드(`Arcade`·`Atelier`)는 **100% 바닐라 그대로**(속성·PDC·이름표 일절 변경 없음).
+- 적용 대상: `CreatureSpawnEvent`에서 `scaling.spawn-reasons`(기본 `NATURAL` · `SPAWNER` · `REINFORCEMENTS`)의 적대 `Monster` 스폰 시 1회. PDC `roymc:mob_scale`(DOUBLE)가 이미 있으면 건너뜀(중복 방지). `scaling.enabled: true`.
+- 기준 플레이어: `scaling.search-radius: 64.0` 이내 가장 가까운 플레이어. 그 플레이어가 파티 중이면 **같은 반경·월드 파티원 평균** 점수 사용.
+- `weaponScore` = 보유 무기 숙련도 최고 레벨(1~20) · `gearScore` = 착용 갑옷(다이아=1, 네더라이트=2 …) + 주무기 티어·인챈트 점수(특수 인챈트 0.5/개, 바닐라 인챈트 레벨당 0.1) — 상한 `scaling.gear-score.max: 10.0`.
+- `hpMult = clamp(1.0 + weaponScore×0.08 + gearScore×0.12, 1.0, 2.5)` · `atkMult = clamp(1.0 + weaponScore×0.04 + gearScore×0.06, 1.0, 1.8)`.
+- `Attribute.MAX_HEALTH`·`ATTACK_DAMAGE`에 **transient** `AttributeModifier`(`royrpg:mob_scale_hp` / `royrpg:mob_scale_atk`, `ADD_SCALAR`) 적용 후 현재 체력을 최대 체력으로 채움.
+- 이름표: `scaling.show-name-min-scale: 1.25` 이상일 때만 `Lv.{round(scale×4)} {몹 한글 이름}` (예: `Lv.10 좀비`), `customNameVisible = scaling.name-visible: false`(기본 — 조준할 때만 보임).
+- 보상 연동: `scale > 1.0`인 몹 처치 시 처치 XP 보너스 `xpMult = min(1.0 + (scale - 1.0) × 0.5, 1.8)` (예: scale 1.8 → 1.4배).
+- 관리자 토글: `/roy → 관리자 → 핵심 설정 토글` **16번 슬롯 `동적 난이도(Frontier)`** ON/OFF (`scaling.enabled`, `ConfigFileEditor` 주석 보존 저장).
+
+### 0-3. 버전·마이그레이션·검증
+
+- `config-version: 7` — 0.5.1/0.5.0(`config-version: 6`)은 `config-v0.5.1.bak.yml`로 자동 백업 후 새 기본값 교체(DB 유지).
+- 새 SQLite 테이블 2개(`royrpg_parties` · `royrpg_party_members`) — 기존 6개 + 2 = 총 **8개**. `royrpg_player_settings.sb_party` 자동 컬럼 추가(기존 행 무손실, 기본 1).
+- 새 클래스: `PartyService`·`PartyListener`·`PartyCommand`·`PartyMenu`(party), `MobScalingService`(scaling).
+- 새 메시지: `party-*` 34종(`party-usage` … `party-friendly-fire-blocked`).
+- 자동 검증(Paper 26.3 build 278): **신규 서버 254/254 · 재시작 유지 9/9 · 마이그레이션(0.5.1 DB·config) 19/19 ALL PASS**, 예외·오류 0건, 컴파일 경고 0건.
 
 ---
 
@@ -347,7 +387,8 @@
 | `/royrpg xp <플레이어> <weapon\|job> <계열\|직업> <수치>` | XP 지급 (admin) |
 | `/royrpg setlevel <플레이어> <weapon\|job> <계열\|직업> <레벨>` | 레벨 설정 (admin) — 스킬 해금 테스트에 사용 |
 | **`/royrpg reset <플레이어> [weapons\|jobs\|all\|full]`** | **0.4.0** 관리자 플레이어 초기화(기본 `all`). `full` = RoyCore 출석·코인 + RoyRPG 전체 원샷 리셋. 인벤토리 아이템은 유지 (admin) |
-| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 · **0.5.0**: `📜 일일 퀘스트` 진행 현황(보상 수령은 독서대 전용 안내) |
+| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 · **0.5.0**: `📜 일일 퀘스트` 진행 현황(보상 수령은 독서대 전용 안내) · **0.6.0**: MAIN 16번 `🤝 파티` GUI · 내 설정 21번 `파티원` 토글 · 관리자 토글 16번 `동적 난이도(Frontier)` |
+| **`/party`** (별칭 `/p`, 탭 완성) | **0.6.0** 파티 — `create` · `invite [플레이어]`(60초) · `accept` · `deny` · `leave` · `kick [플레이어]`(리더만) · `disband`(리더만) · `info` · `chat [메시지]` |
 | `/job status` | 보조직업 상태 |
 | `/job list` | 직업별 해금 목록 |
 | `/job choose <벌목꾼\|광부\|발굴가\|낚시꾼\|농부>` / `/job switch <직업>` | 직업 선택·전환 |
@@ -358,11 +399,30 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 6`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 7`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
 | `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 (0.5.0부터 RoyCore 등록 마을 반경도 함께 적용) |
+| **`party.persist`** | `true` | **0.6.0** 파티 DB 저장(재시작·재접속 유지). false면 파티를 저장하지 않고 기동 시 정리 |
+| **`party.max-size`** | `4` | **0.6.0** 파티 최대 인원(1~8) |
+| **`party.friendly-fire`** | `false` | **0.6.0** 같은 파티원 피해 허용 여부 (false=팀킬 방지) |
+| **`party.share-radius`** | `48.0` | **0.6.0** 처치 XP·HUNT 퀘스트 공유 반경(블록) |
+| **`party.require-hit`** | `true` | **0.6.0** 그 몹을 1대 이상 때린 파티원에게만 처치 XP 공유(1타 인정) |
+| **`party.invite-expire-seconds`** | `60` | **0.6.0** 파티 초대 만료(초) |
+| **`party.share-hunt-quest`** | `true` | **0.6.0** 같은 월드(Frontier) + 반경 이내 파티원의 HUNT 퀘스트 합산 |
+| **`party.share-gather-quest`** | `false` | **0.6.0** 채집/농사 퀘스트 진행도 공유(추후 옵션) |
+| **`party.xp-multipliers."1"~"4"`** | 1.0 / 0.75 / 0.65 / 0.55 | **0.6.0** 적격 공유 인원(처치자 포함) 기준 처치 XP 배율 |
+| **`scaling.enabled`** | `true` | **0.6.0** Frontier 전용 동적 몬스터 난이도 ON/OFF |
+| **`scaling.search-radius`** | `64.0` | **0.6.0** 기준 플레이어 탐색 반경 |
+| **`scaling.spawn-reasons`** | `NATURAL, SPAWNER, REINFORCEMENTS` | **0.6.0** 스케일링을 적용할 CreatureSpawnEvent 사유 |
+| **`scaling.max-hp-multiplier` / `max-atk-multiplier`** | `2.5` / `1.8` | **0.6.0** HP·공격력 배율 상한 |
+| **`scaling.weapon-hp-factor` / `gear-hp-factor` / `weapon-atk-factor` / `gear-atk-factor`** | 0.08 / 0.12 / 0.04 / 0.06 | **0.6.0** 스케일 공식 계수 |
+| **`scaling.xp-bonus-factor` / `max-xp-multiplier`** | 0.5 / 1.8 | **0.6.0** 처치 XP 보너스 계수·상한 |
+| **`scaling.show-name-min-scale` / `name-visible` / `name-format` / `level-per-scale`** | 1.25 / false / `Lv.{level} {mob}` / 4.0 | **0.6.0** 이름표 표시 기준·형식·레벨 환산 |
+| **`scaling.gear-score.{max,special-enchant-score,vanilla-enchant-per-level,armor.*,weapon-tier.*}`** | 10.0 / 0.5 / 0.1 / 다이아 1·네더라이트 2 등 | **0.6.0** 장비 점수(0~10) |
+| **`scaling.mob-names.*`** | 좀비·해골·크리퍼 등 16종 | **0.6.0** 이름표용 몹 한글 이름(없으면 기본 이름) |
+| **`sidebar.party-format` / `party-other-world` / `party-offline` / `party-name-max-length`** | 표 참조 | **0.6.0** 사이드바 파티원 줄 형식 (`{name}`, `{hp}`, `{dist}`) |
 | **`quests.enabled`** | `true` | **0.5.0** 일일 퀘스트 활성화 |
 | **`quests.daily.reset-hour`** | `5` | **0.5.0** 하루 경계 시각(KST, 0~23) — 05:00 KST |
 | **`quests.daily.hunt.{target-name,mobs,min-goal,max-goal,min-reward,max-reward}`** | `적대 몬스터`, 10종, 8~15, 3~5 | **0.5.0** 슬롯 1 사냥(고정, Frontier 전용) |
@@ -394,6 +454,14 @@
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.5.1 → 0.6.0 config 변경 키
+
+- **값 변경**: `config-version` 6→7
+- **신규 파티**: `party.{persist,max-size,friendly-fire,share-radius,require-hit,invite-expire-seconds,share-hunt-quest,share-gather-quest}` · `party.xp-multipliers."1"~"4"` · `sidebar.party-format` · `sidebar.party-other-world` · `sidebar.party-offline` · `sidebar.party-name-max-length`
+- **신규 동적 난이도**: `scaling.{enabled,search-radius,spawn-reasons,max-hp-multiplier,max-atk-multiplier,weapon-hp-factor,gear-hp-factor,weapon-atk-factor,gear-atk-factor,xp-bonus-factor,max-xp-multiplier,show-name-min-scale,name-visible,name-format,level-per-scale}` · `scaling.gear-score.{max,special-enchant-score,vanilla-enchant-per-level,armor.*,weapon-tier.*}` · `scaling.mob-names.*`
+- **신규 메시지**: `party-usage`, `party-created`, `party-already-in`, `party-not-in`, `party-invite-sent`, `party-invite-received`, `party-invite-already`, `party-invite-self`, `party-target-not-found`, `party-target-in-party`, `party-full`, `party-no-invite`, `party-invite-expired`, `party-invite-gone`, `party-joined`, `party-join-notify`, `party-denied`, `party-deny-notify`, `party-left`, `party-left-disbanded`, `party-leave-notify`, `party-promoted`, `party-disbanded`, `party-disband-notify`, `party-leader-only`, `party-cannot-kick-self`, `party-target-not-member`, `party-kicked`, `party-kicked-notify`, `party-info-header`, `party-info-entry`, `party-info-hint`, `party-chat-format`, `party-friendly-fire-blocked`
+- 마이그레이션: 0.5.1/0.5.0(`config-version: 6`) → `config-v0.5.1.bak.yml` 자동 백업 후 교체(DB 유지), `royrpg_player_settings.sb_party` 자동 컬럼 추가
 
 ### 0.4.0 → 0.5.0 config 변경 키
 
@@ -449,6 +517,10 @@
 | `royrpg_daily_coins` | `(player_uuid, day)` → `coins` (Asia/Seoul 날짜 기준) |
 | **`royrpg_player_settings`** | **0.4.0** `player_uuid` → `sidebar`, `xp_bar`(1=ON), `updated_at` — 개인별 UI 토글 |
 | **`royrpg_daily_quests`** | **0.5.0** `(uuid, quest_day, slot)` PK → `quest_type`, `target_id`, `target_name`, `goal`, `progress`(기본 0), `reward`, `claimed`(기본 0). 하루 2개(슬롯 1 사냥 고정, 슬롯 2 채집/농사 랜덤), `quest_day`는 05:00 KST 경계 날짜 키(`YYYY-MM-DD`) |
+| **`royrpg_parties`** | **0.6.0** `party_id` PK → `leader_uuid`, `created_at` (파티 `party.persist: true`일 때 유지) |
+| **`royrpg_party_members`** | **0.6.0** `party_id`, `uuid` PK, `joined_at` — 한 플레이어는 파티 1개에만 속함 |
+
+> `royrpg_player_settings`는 0.4.0의 `sidebar`·`xp_bar`에 0.5.1 `sb_job`·`sb_skill`·`sb_coins`·`sb_quests`, 0.6.0 `sb_party`까지 자동 컬럼 마이그레이션(`PRAGMA table_info` + `ALTER TABLE ADD COLUMN ... DEFAULT 1`)을 거칩니다.
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
 - 0.2.0·0.2.1에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯·F 체인 스킬 모드/대기 상태는 메모리 상태입니다(재접속 시 선택 슬롯 `FIRST`, 스킬 모드는 `skills.f-chain.default-enabled`).
@@ -463,12 +535,27 @@
 - 보호 구역은 RoyCore `PortalService.getReturnRegion()` + `getTownSpot()`/`getDestination()` 반경 + **(0.5.0) RoyCore `TownService.isInTownRadius()` 등록 마을 반경**입니다.
 - (0.5.0) 일일 퀘스트 진행도는 인메모리 캐시 + dirty 플래그로 모았다가 완료·수령·퇴장 시 즉시, 그 외에는 30초 주기로 `royrpg_daily_quests`에 저장합니다. 보상 수령은 등록된 마을 게시판 독서대 GUI(`BoardHolder.fromBoard() == true`)에서만 가능하며 `claimed=0 → 1` 조건부 갱신으로 중복 수령을 막습니다.
 - (0.5.0) 분리 월드(`RoyCore worlds.disabled`)에서는 스킬 발동·보조직업 XP/코인·무기 숙련도 XP·퀘스트 집계가 꺼집니다.
+- (0.6.0) 파티 초대는 메모리에만 두고 60초 만료입니다. 파티 변경(생성·수락·탈퇴·추방·해산·리더 위임)은 즉시 DB에 반영되며, 종료 시에는 `party.persist: false`일 때만 남은 파티 기록을 정리합니다. 파티원 이름은 온라인 플레이어 → 파티 캐시 → 오프라인 프로필 → UUID 앞 8자 순으로 해석합니다.
+- (0.6.0) 1타 인정 기록은 `Collections.synchronizedMap(new WeakHashMap<>())`로 몹 UUID → 타격자 UUID 집합을 유지하고, 몹 사망(`handleMobKill`) 때 `clearHits`로 정리합니다. 파티 처치 XP는 적격 공유 인원(처치자 포함)을 기준으로 `party.xp-multipliers`를 적용하고, 여기에 동적 난이도 XP 배율을 곱합니다.
+- (0.6.0) 동적 난이도는 `CreatureSpawnEvent`(MONITOR, ignoreCancelled)에서 `Monster` + Frontier + 허용 스폰 사유 + PDC `roymc:mob_scale` 없음일 때만 적용합니다. 속성 모디파이어는 transient라 저장되지 않으며, 몹이 남아 있는 동안 유지됩니다. `MobScalingService.setPlayerSource`·`PartyService.setPlayerLookup`은 자동 검증용 조회 교체 훅입니다(기본값은 `world.getPlayers()` / `Bukkit.getPlayer`).
 - 승천·견인 속도는 `CombatImpulse.scheduleOneTickLater`로 1틱 뒤 적용합니다.
 - 특수 인챈트 북의 PDC 키는 0.1.0과 동일한 `royrpg:skill_book`(STRING)이며, 아이콘만 `BOOK` → `ENCHANTED_BOOK`으로 바뀌었습니다.
 
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.6.0 파티 · Frontier 동적 난이도
+
+- [ ] 업데이트 후 확인(0.5.1 → 0.6.0): 첫 기동 로그 `구버전(config-version=6) config.yml을 config-v0.5.1.bak.yml(으)로 백업...` + `RoyRPG 활성화 완료 — 0.6.0 (... 파티최대=4, 파티저장=true, 동적난이도=true), config-version=7`, `roycore.db`에 `royrpg_parties`·`royrpg_party_members` 생성 + `royrpg_player_settings.sb_party` 자동 추가(기존 행 유지)
+- [ ] A가 `/party create` → B에게 `/party invite B` → B `/party accept`(60초 안) → 2/4. 60초 지나면 초대 만료 안내. 최대 4명에서 5번째 초대는 `파티 인원이 가득 찼습니다. (최대 4명)`
+- [ ] 같은 파티원끼리 검·화살·스킬로 때려도 피해 0 + `같은 파티원에게는 피해를 줄 수 없습니다.` / `party.friendly-fire: true`로 바꾸면 피해 정상
+- [ ] Frontier에서 A가 몹을 처치 → 1대 이상 때린 반경 48블록 내 파티원도 처치 XP 획득(2인 0.75배), 반경 밖·미타격·다른 월드는 제외, 같은 적대 몹 처치로 파티원의 HUNT 퀘스트도 +1
+- [ ] `/roy → 내 설정` 21번 `파티원: ON/OFF` → 사이드바에 다른 팀원 최대 3명(같은 월드 `철수 ❤18 24m` · 다른 월드 `다른월드` · 오프라인 `오프라인`). `/roy` 16번 `🤝 파티` → 만들기/탈퇴/해산(리더만)/뒤로. 서버 재시작 후 파티 유지
+- [ ] **Frontier에서만** 몹 스폰 시 체력·공격력 스케일(장비 좋을수록 증가, HP ≤ 2.5배 · ATK ≤ 1.8배), scale ≥ 1.25면 `Lv.N 좀비` 이름표(조준 시 표시), 처치 XP 보너스(예: scale 1.8 → 1.4배)
+- [ ] **Homestead·Haven·Arcade**에서 같은 조건으로 몹을 스폰해도 체력 20·공격력 기본값 그대로(100% 바닐라, 이름표 없음)
+- [ ] `/roy → 관리자 → 핵심 설정 토글` 16번 `동적 난이도(Frontier): ON/OFF` 클릭 → `config.yml`의 `scaling.enabled`만 바뀌고 주석 유지, 끄면 Frontier 몹도 바닐라
+- [ ] 파티 중 기준 플레이어가 파티면 같은 반경 파티원 평균 레벨로 스케일(예: Lv.10 + Lv.2 → 평균 6, HP 1.48배)
 
 ### 0.5.0 일일 퀘스트 · 마을 게시판 독서대 · 월드 가드
 - [ ] 업데이트 후 확인 (0.4.0 → 0.5.0): 첫 기동 로그에 `구버전(config-version=5) config.yml을 config-v0.4.0.bak.yml(으)로 백업...` + `RoyRPG 활성화 완료 — 0.5.0 (... 일일퀘스트=true), config-version=6` 확인. `roycore.db`에 `royrpg_daily_quests` 테이블 생성·기존 데이터 유지

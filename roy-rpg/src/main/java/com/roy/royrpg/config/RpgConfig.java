@@ -467,4 +467,151 @@ public final class RpgConfig {
     public List<String> questStringList(String questTypeId, String key) {
         return getStringList("quests.daily." + questTypeId.toLowerCase(java.util.Locale.ROOT) + "." + key);
     }
+
+    // --- 0.6.0 파티 (party.*) ---
+    /** party.persist: true(기본)면 파티를 DB(royrpg_parties·royrpg_party_members)에 저장해 재시작 후에도 유지합니다. */
+    public boolean partyPersist() {
+        return getBoolean("party.persist", true);
+    }
+
+    public int partyMaxSize() {
+        return Math.max(1, Math.min(8, getInt("party.max-size", 4)));
+    }
+
+    /** party.friendly-fire: false(기본)면 같은 파티원 사이의 피해를 취소합니다. */
+    public boolean partyFriendlyFire() {
+        return getBoolean("party.friendly-fire", false);
+    }
+
+    public double partyShareRadius() {
+        return Math.max(0.0, getDouble("party.share-radius", 48.0));
+    }
+
+    /** party.require-hit: true(기본)면 그 몹을 1대 이상 때린 파티원에게만 처치 XP를 공유합니다. */
+    public boolean partyRequireHit() {
+        return getBoolean("party.require-hit", true);
+    }
+
+    public long partyInviteExpireMillis() {
+        return Math.max(1L, getLong("party.invite-expire-seconds", 60L)) * 1000L;
+    }
+
+    public boolean partyShareHuntQuest() {
+        return getBoolean("party.share-hunt-quest", true);
+    }
+
+    public boolean partyShareGatherQuest() {
+        return getBoolean("party.share-gather-quest", false);
+    }
+
+    /**
+     * 파티 처치 XP 배율 — 적격 공유 인원(처치자 포함) 기준.
+     * 기본: 1인 1.0 / 2인 0.75 / 3인 0.65 / 4인 이상 0.55 (party.xp-multipliers."N").
+     */
+    public double partyXpMultiplier(int members) {
+        int count = Math.max(1, members);
+        double fallback = count == 1 ? 1.0 : count == 2 ? 0.75 : count == 3 ? 0.65 : 0.55;
+        return Math.max(0.0, getDouble("party.xp-multipliers." + count, fallback));
+    }
+
+    // --- 0.6.0 Frontier 전용 동적 난이도 (scaling.*) ---
+    public boolean scalingEnabled() {
+        return getBoolean("scaling.enabled", true);
+    }
+
+    public double scalingSearchRadius() {
+        return Math.max(1.0, getDouble("scaling.search-radius", 64.0));
+    }
+
+    public double scalingMaxHpMultiplier() {
+        return Math.max(1.0, getDouble("scaling.max-hp-multiplier", 2.5));
+    }
+
+    public double scalingMaxAtkMultiplier() {
+        return Math.max(1.0, getDouble("scaling.max-atk-multiplier", 1.8));
+    }
+
+    public double scalingWeaponHpFactor() {
+        return getDouble("scaling.weapon-hp-factor", 0.08);
+    }
+
+    public double scalingGearHpFactor() {
+        return getDouble("scaling.gear-hp-factor", 0.12);
+    }
+
+    public double scalingWeaponAtkFactor() {
+        return getDouble("scaling.weapon-atk-factor", 0.04);
+    }
+
+    public double scalingGearAtkFactor() {
+        return getDouble("scaling.gear-atk-factor", 0.06);
+    }
+
+    public double scalingXpBonusFactor() {
+        return getDouble("scaling.xp-bonus-factor", 0.5);
+    }
+
+    public double scalingMaxXpMultiplier() {
+        return Math.max(1.0, getDouble("scaling.max-xp-multiplier", 1.8));
+    }
+
+    public double scalingShowNameMinScale() {
+        return getDouble("scaling.show-name-min-scale", 1.25);
+    }
+
+    public boolean scalingNameVisible() {
+        return getBoolean("scaling.name-visible", false);
+    }
+
+    public String scalingNameFormat() {
+        return getString("scaling.name-format", "Lv.{level} {mob}");
+    }
+
+    public double scalingLevelPerScale() {
+        return Math.max(0.1, getDouble("scaling.level-per-scale", 4.0));
+    }
+
+    public double scalingMaxGearScore() {
+        return Math.max(0.0, getDouble("scaling.gear-score.max", 10.0));
+    }
+
+    public double scalingSpecialEnchantScore() {
+        return getDouble("scaling.gear-score.special-enchant-score", 0.5);
+    }
+
+    public double scalingVanillaEnchantPerLevel() {
+        return getDouble("scaling.gear-score.vanilla-enchant-per-level", 0.1);
+    }
+
+    public double scalingArmorScore(String tier) {
+        return getDouble("scaling.gear-score.armor." + tier.toLowerCase(java.util.Locale.ROOT), 0.0);
+    }
+
+    public double scalingWeaponTierScore(String tier) {
+        return getDouble("scaling.gear-score.weapon-tier." + tier.toLowerCase(java.util.Locale.ROOT), 0.0);
+    }
+
+    public String scalingMobName(org.bukkit.entity.EntityType type) {
+        if (type == null) {
+            return null;
+        }
+        return getString("scaling.mob-names." + type.name(), null);
+    }
+
+    // --- 0.6.0 사이드바 파티원 줄 ---
+    public int sidebarPartyNameMaxLength() {
+        return Math.max(1, Math.min(16, getInt("sidebar.party-name-max-length", 10)));
+    }
+
+    public String sidebarPartyFormat() {
+        return getString("sidebar.party-format", "<white>{name}</white> <red>❤{hp}</red> <gray>{dist}m</gray>");
+    }
+
+    public String sidebarPartyOtherWorld() {
+        return getString("sidebar.party-other-world", "<white>{name}</white> <gray>다른월드</gray>");
+    }
+
+    public String sidebarPartyOffline() {
+        return getString("sidebar.party-offline", "<white>{name}</white> <gray>오프라인</gray>");
+    }
 }

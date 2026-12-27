@@ -350,7 +350,28 @@ public final class QuestService {
         return quest;
     }
 
+    /**
+     * 0.6.0: 파티 채집/농사 퀘스트 진행 공유(party.share-gather-quest: true일 때만 PartyService가 호출).
+     * 원본 플레이어의 블록이 이미 검증되었으므로 월드·종류만 맞으면 같은 양(+amount)을 올립니다.
+     */
+    public void shareGather(Player member, QuestType type, int amount) {
+        if (member == null || type == null || amount <= 0) {
+            return;
+        }
+        if (!canCountInWorld(member, type)) {
+            return;
+        }
+        DailyQuest quest = activeQuest(member, SLOT_RANDOM);
+        if (quest != null && quest.type() == type) {
+            advance(member, quest, amount, false);
+        }
+    }
+
     private void advance(Player player, DailyQuest quest, int amount) {
+        advance(player, quest, amount, true);
+    }
+
+    private void advance(Player player, DailyQuest quest, int amount, boolean share) {
         if (amount <= 0) {
             return;
         }
@@ -369,6 +390,10 @@ public final class QuestService {
             // 목표 달성 순간: 진행도를 바로 저장(완료 상태 유실 방지) — 보상은 자동 지급하지 않습니다.
             flush(player.getUniqueId());
             notifyCompleted(player);
+        }
+        // 0.6.0: 채집/농사 진행 공유(party.share-gather-quest: true일 때만, 기본 false).
+        if (share && quest.type() != QuestType.HUNT && plugin.partyService() != null) {
+            plugin.partyService().shareGatherProgress(player, quest.type(), amount);
         }
     }
 

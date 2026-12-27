@@ -106,6 +106,7 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_JOBS = 13;
     public static final int SLOT_SETTINGS = 14;
     public static final int SLOT_QUEST = 15;
+    public static final int SLOT_PARTY = 16;
     public static final int SLOT_ADMIN = 26;
     public static final int SLOT_BACK = 22;
     // QUESTS (0.5.0 — 진행 현황 보기 전용, 보상 수령은 마을 게시판 독서대에서만)
@@ -125,6 +126,8 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_SETTING_SB_SKILL = 20;
     public static final int SLOT_SETTING_SB_COINS = 24;
     public static final int SLOT_SETTING_SB_QUESTS = 25;
+    // 0.6.0: 파티원 줄 ON/OFF 토글 — 같은 2번째 줄 21번 슬롯(20 스킬 모드 옆, 22 뒤로가기 앞)
+    public static final int SLOT_SETTING_SB_PARTY = 21;
     // ADMIN
     public static final int SLOT_ADMIN_PLAYERS = 10;
     public static final int SLOT_ADMIN_BOOKS = 12;
@@ -156,6 +159,8 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_TOGGLE_LEAF = 13;
     public static final int SLOT_TOGGLE_SPEED_JUMP = 14;
     public static final int SLOT_TOGGLE_SIDEBAR = 15;
+    // 0.6.0: Frontier 동적 난이도 ON/OFF (scaling.enabled)
+    public static final int SLOT_TOGGLE_SCALING = 16;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
     private static final String MSG_NO_PERM = "<red>권한이 없습니다.</red>";
@@ -342,6 +347,20 @@ public final class RoyMenu implements Listener, TabExecutor {
             questLore.add("<dark_gray>보상 수령은 마을 게시판 독서대에서만 가능합니다.</dark_gray>");
         }
         inventory.setItem(SLOT_QUEST, icon(Material.BOOK, "<gold><bold>📜 일일 퀘스트</bold></gold>", questLore, true));
+        // 0.6.0: 🤝 파티 버튼 → PartyMenu (파티 없으면 [파티 만들기], 있으면 파티원 머리·[탈퇴]/[해산])
+        List<String> partyLore = new ArrayList<>();
+        var party = viewer == null || plugin.partyService() == null ? null : plugin.partyService().partyOf(viewer.getUniqueId());
+        if (party == null) {
+            partyLore.add("<gray>파티 없음 · 최대 " + plugin.rpgConfig().partyMaxSize() + "명</gray>");
+            partyLore.add("<yellow>클릭 → 파티 만들기 / 파티 화면</yellow>");
+        } else {
+            partyLore.add("<gray>파티원 <white>" + party.size() + "/" + plugin.rpgConfig().partyMaxSize()
+                    + "</white> · 리더 <white>" + plugin.partyService().nameOf(party.leader()) + "</white></gray>");
+            partyLore.add("<gray>처치 XP 배율 <white>" + com.roy.royrpg.party.PartyService.formatMultiplier(
+                    plugin.rpgConfig().partyXpMultiplier(party.size())) + "</white></gray>");
+            partyLore.add("<yellow>클릭 → 파티 화면</yellow>");
+        }
+        inventory.setItem(SLOT_PARTY, icon(Material.PLAYER_HEAD, "<aqua><bold>🤝 파티</bold></aqua>", partyLore, true));
         if (hasAdmin(viewer)) {
             inventory.setItem(SLOT_ADMIN, icon(Material.REDSTONE_BLOCK, "<red><bold>관리자 메뉴</bold></red>",
                     List.of("<gray>플레이어 관리 & 초기화 · 특수 인챈트 북 20종</gray>",
@@ -456,6 +475,8 @@ public final class RoyMenu implements Listener, TabExecutor {
         sidebarItemToggle(inventory, SLOT_SETTING_SB_SKILL, id, SidebarItem.SKILL, "<aqua>");
         sidebarItemToggle(inventory, SLOT_SETTING_SB_COINS, id, SidebarItem.COINS, "<gold>");
         sidebarItemToggle(inventory, SLOT_SETTING_SB_QUESTS, id, SidebarItem.QUESTS, "<green>");
+        // 0.6.0: 파티원 줄 ON/OFF — 21번 슬롯
+        sidebarItemToggle(inventory, SLOT_SETTING_SB_PARTY, id, SidebarItem.PARTY, "<aqua>");
         inventory.setItem(SLOT_BACK, backButton());
     }
 
@@ -590,6 +611,13 @@ public final class RoyMenu implements Listener, TabExecutor {
         inventory.setItem(SLOT_TOGGLE_SIDEBAR, icon(Material.ITEM_FRAME,
                 "<gold><bold>사이드바 전체: " + onOff(sidebar) + "</bold></gold>",
                 List.of("<gray>sidebar.enabled (모든 플레이어 공통)</gray>"), sidebar));
+        // 0.6.0: 동적 난이도(Frontier) ON/OFF — scaling.enabled
+        boolean scaling = plugin.rpgConfig().scalingEnabled();
+        inventory.setItem(SLOT_TOGGLE_SCALING, icon(Material.ZOMBIE_HEAD,
+                "<red><bold>동적 난이도(Frontier): " + onOff(scaling) + "</bold></red>",
+                List.of("<gray>scaling.enabled (Frontier 월드 전용)</gray>",
+                        "<gray>Homestead·Haven·분리 월드는 100% 바닐라 유지</gray>",
+                        "<dark_gray>무기 숙련도 + 장비 점수로 몹 HP/공격력 스케일링</dark_gray>"), scaling));
         inventory.setItem(SLOT_BACK, backButton());
     }
 
@@ -715,6 +743,10 @@ public final class RoyMenu implements Listener, TabExecutor {
             openQuests(player);
             return true;
         }
+        if (slot == SLOT_PARTY) {
+            plugin.partyMenu().open(player);
+            return true;
+        }
         if (slot == SLOT_ADMIN) {
             if (!hasAdmin(player)) {
                 Msg.send(player, plugin, "no-permission", Map.of());
@@ -815,6 +847,7 @@ public final class RoyMenu implements Listener, TabExecutor {
             case SLOT_SETTING_SB_SKILL -> SidebarItem.SKILL;
             case SLOT_SETTING_SB_COINS -> SidebarItem.COINS;
             case SLOT_SETTING_SB_QUESTS -> SidebarItem.QUESTS;
+            case SLOT_SETTING_SB_PARTY -> SidebarItem.PARTY;
             default -> null;
         };
         if (sidebarItem != null) {
@@ -1005,6 +1038,7 @@ public final class RoyMenu implements Listener, TabExecutor {
             case SLOT_TOGGLE_VEIN -> toggleBoolean(admin, "jobs.miner.vein-mine.enabled", "VeinMine");
             case SLOT_TOGGLE_LEAF -> toggleBoolean(admin, "jobs.lumberjack.fast-leaf-decay.enabled", "FastLeafDecay");
             case SLOT_TOGGLE_SPEED_JUMP -> toggleBoolean(admin, "enchants.allow-speed-with-double-jump", "신속↔2단 점프 허용(배타 OFF)");
+            case SLOT_TOGGLE_SCALING -> toggleBoolean(admin, "scaling.enabled", "동적 난이도(Frontier)");
             case SLOT_TOGGLE_SIDEBAR -> {
                 boolean next = !plugin.rpgConfig().sidebarEnabled();
                 saveConfigValue("sidebar.enabled", next);

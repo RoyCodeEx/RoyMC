@@ -4,7 +4,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
 - 루트 프로젝트 이름: `RoyMC`
-- 현재 빌드 대상: `roy-core` (RoyCore 1.4.1) + `roy-rpg` (RoyRPG 0.5.1)
+- 현재 빌드 대상: `roy-core` (RoyCore 1.4.1) + `roy-rpg` (RoyRPG 0.6.0)
 - 예정 모듈: `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
 
 ---
@@ -14,7 +14,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 | 단계 | 모듈 폴더 | 플러그인 (`plugin.yml` name) | 상태 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|---|
 | 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.4.1 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점, 포탈(귀환 주문서 FILLED_MAP 그림·마을 포탈·복귀 영역), 관리자 플레이어 초기화(`/roycore reset`), **마을 등록(`roycore_town`·독서대 게시판·`/roycore town register|unregister|info`·`TownBoardInteractEvent`), 월드 매핑(`worlds.*`·Haven 블록 보호·분리 월드), `/portal back` 월드 제한, 경제 재조정·조합 불가** | 없음 |
-| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.5.1 | 무기 스킬 8종(F 커맨드 체인 기본·HUD), 특수 인챈트 20종, 보조직업 5종(**농부** 포함), `/roy` 통합 GUI 허브, 우측 3줄 사이드바, XP 보스바, 레벨업 타이틀, **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤 · 05:00 KST · 등록된 마을 게시판 독서대 GUI 수동 수령), 마을 반경 보호 연동, 분리 월드 기능 비활성** | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
+| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.6.0 | 무기 스킬 8종(F 커맨드 체인 기본·HUD), 특수 인챈트 20종, 보조직업 5종(**농부** 포함), `/roy` 통합 GUI 허브, 우측 사이드바(항목별 토글 5개), XP 보스바, 레벨업 타이틀, 개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤 · 05:00 KST · 마을 게시판 독서대 수동 수령), 마을 반경 보호 연동, 분리 월드 기능 비활성, **파티 시스템(`/party`·최대 4명·팀킬 방지·1타 인정 처치 XP 공유·사냥 퀘스트 합산·사이드바 파티원 줄·`/roy → 🤝 파티` GUI), Frontier 전용 동적 몬스터 난이도(무기 숙련도 + 장비 점수 → HP ≤2.5x·ATK ≤1.8x·이름표 Lv.N·처치 XP 보너스)** | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 예정 (README만 있음) | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
 ### 저장소 구조
@@ -34,8 +34,8 @@ RoyMC/
 │  └─ src/main/
 │     ├─ java/com/roy/roycore/...
 │     └─ resources/{plugin.yml, config.yml}
-├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.5.1)
-│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.5.1, archivesName RoyRPG
+├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.6.0)
+│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.6.0, archivesName RoyRPG
 │  ├─ README.md               # RoyRPG 구현 범위·명령어·config·테스트 체크리스트
 │  └─ src/main/
 │     ├─ java/com/roy/royrpg/...
@@ -80,7 +80,7 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 ### 빌드 결과물
-- `roy-core/build/libs/RoyCore-1.4.1.jar`, `roy-rpg/build/libs/RoyRPG-0.5.1.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
+- `roy-core/build/libs/RoyCore-1.4.1.jar`, `roy-rpg/build/libs/RoyRPG-0.6.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
 - jar 파일은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외).
 - 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.4.1.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
 
@@ -88,7 +88,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 4. 모듈 구성 (`roy-rpg` 활성화됨 · `roy-visual` 예정)
 
-`roy-rpg`는 0.5.1로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
+`roy-rpg`는 0.6.0으로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
 
 ### 1) `settings.gradle.kts`에서 include 주석 해제
 
@@ -140,12 +140,13 @@ api-version: '26.3'
 ./gradlew :roy-rpg:build
 ```
 
-→ `roy-rpg/build/libs/RoyRPG-0.5.1.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.4.1.jar`와 함께 넣고 서버를 재시작하세요.
+→ `roy-rpg/build/libs/RoyRPG-0.6.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.4.1.jar`와 함께 넣고 서버를 재시작하세요.
 
 ---
 
 ## 5. 변경 이력
 
+- **2026-12-27 (RoyRPG 0.6.0 — 묶음 A: 파티 + Frontier 동적 난이도, RoyCore 변경 없음)** — ① **파티 시스템**: `royrpg_parties`·`royrpg_party_members` 테이블(`party.persist: true`면 재시작·재접속 유지) · 최대 4명(`party.max-size`) · **`/party`** (별칭 `/p`, 탭 완성): `create`·`invite <플레이어>`(초대 60초 만료)·`accept`/`deny`·`leave`(리더 위임/혼자면 해산)·`kick`(리더만)·`disband`(리더만)·`info`·`chat`(`[파티] 닉네임: 내용`) · **팀킬 방지**(`party.friendly-fire: false`, 근접·투사체·스킬 피해 취소) · **1타 인정 처치 XP 공유**(`party.require-hit: true`, `WeakHashMap` 타격 기록, 같은 월드 + 반경 48블록, 배율 1인 1.0/2인 0.75/3인 0.65/4인 0.55) · **HUNT 퀘스트 합산**(`party.share-hunt-quest: true`)·채집 공유 옵션(`party.share-gather-quest: false`) · 사이드바 **파티원 줄**(`royrpg_player_settings.sb_party` 자동 컬럼 마이그레이션, `/roy → 내 설정` 21번 토글, 같은 월드 `이름 ❤HP 거리m`·다른 월드·오프라인) · `/roy` MAIN 16번 **`🤝 파티`** → `PartyMenu` 27칸(파티 없으면 `[파티 만들기]`, 있으면 파티원 머리·리더 👑·`[탈퇴]`·`[해산]`·`[뒤로]`) ② **Frontier 전용 동적 몬스터 난이도** `MobScalingService`(`scaling.*`): `RoyCore.isFrontierWorld`일 때만 동작(Homestead·Haven·분리 월드는 100% 바닐라), `CreatureSpawnEvent`(NATURAL·SPAWNER·REINFORCEMENTS)의 적대 `Monster`만, PDC `roymc:mob_scale` 중복 방지, 반경 64블록 가장 가까운 플레이어(파티면 같은 반경·월드 평균), `weaponScore`(최고 무기 숙련도 레벨) + `gearScore`(갑옷 다이아 1·네더라이트 2 + 주무기 티어·인챈트, 상한 10) → `hpMult = clamp(1 + w×0.08 + g×0.12, 1, 2.5)` · `atkMult = clamp(1 + w×0.04 + g×0.06, 1, 1.8)` transient 모디파이어 + 현재 체력 최대치로 충전, scale ≥ 1.25면 `Lv.N 몹이름` 이름표(`customNameVisible: false`), 처치 XP 배율 `min(1 + (scale-1)×0.5, 1.8)`, `/roy → 관리자 → 핵심 설정 토글` 16번 `동적 난이도(Frontier)` ON/OFF ③ `config-version: 7`(v6 → `config-v0.5.1.bak.yml` 자동 백업) · README 갱신 · 자동 검증: 신규 서버 254/254 · 재시작 유지 9/9 · 마이그레이션(0.5.1 DB·config) 19/19 ALL PASS, Paper 26.3 build 278 예외 0건, 컴파일 경고 0건. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (빠른 UX 패치: RoyCore 1.4.1 + RoyRPG 0.5.1)** — ① **RoyCore 1.4.1**: `openCalendar(Player, Runnable)`·`openShop(Player, Runnable)` 오버로드(기존 1인자 호환) + `/roy`에서 열 때 하단 왼쪽 **`← 돌아가기`**(ARROW, lore `클릭하면 이전 메뉴(/roy)로 돌아갑니다`) — 달력 슬롯 46 · 상점 슬롯 18, 클릭 시 `onBack.run()` · 출석 상점 아이템 좌측 1칸 이동(**`town_portal` 11→10 · `scroll` 13→12 · `golden_apple` 15→14 · `skill_book_example` 17→16**, 가운데 열 4 기준 대칭) · 귀환 주문서 채널링 **3초 → 1.5초(30틱, `portal.channel-seconds: 1.5`)** · `config-version: 8`(v7 → `config-v1.4.0.bak.yml` 백업, DB 무손실) ② **RoyRPG 0.5.1**: `/roy` 달력·상점 뒤로가기 연결 · `royrpg_player_settings`에 `sb_job`·`sb_skill`·`sb_coins`·`sb_quests` 추가(`ALTER TABLE` 자동 마이그레이션, 기존 DB 손실 0) · 사이드바 항목별 ON/OFF 4토글(켜진 항목만 순서대로, 일일 퀘스트 2줄 `사냥 5/12`·`사냥 완료! 게시판`·`사냥 수령 완료`, 전부 끄거나 마스터 OFF면 숨김) · `/roy → 내 설정`에 토글 4개(19·20·24·25) 추가, 클릭 즉시 DB 저장 + 즉시 갱신 · `config-version: 6` 유지 · 자동 검증: 신규 서버 75/75 · 재시작 유지 8/8 · 마이그레이션(1.4.0/0.5.0 DB·config) 18/18 ALL PASS, Paper 26.3 build 278 예외 0건. 자세한 내용은 [`roy-core/README.md`](roy-core/README.md) · [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyCore 1.4.0 + RoyRPG 0.5.0 — 1단계: 마을·퀘스트·경제)** — ① **RoyCore 1.4.0**: 마을 등록(`roycore_town` 테이블·`TownService`·`getTownService()`) — 게시판은 **등록된 독서대(`LECTERN`) 1개만** 활성화(`isTownBoard`), `/roycore town register [반경]|unregister|info`(기본 반경 32), 등록 게시판 우클릭 시 바닐라 책 열기 취소 + `TownBoardInteractEvent` 발행, 비관리자 게시판 파괴 차단 · 월드 매핑 `worlds.haven/homestead/frontier/core-gameplay/disabled/haven-block-protect` + 공개 헬퍼(`isDisabledWorld`·`isFrontierWorld`·`isHomesteadWorld`·`isHavenWorld`·`isCoreGameplayWorld`) · Haven 블록 설치/파괴 차단(`roycore.admin` 바이패스) · **명령어 마을 이동 제한**: `/portal back`을 본 월드 3개(`Haven`·`Homestead`·`Frontier`)에서 일반 유저 차단·분리 월드(`Arcade`·`Atelier`)에서만 허용(`portal.command-return-admin-bypass: true`로 관리자 통과), 귀환 주문서·마을 포탈 아이템은 본 월드에서도 정상 동작 · 경제 재조정: 특수 인챈트 북 **100**·마을 포탈 **300**·귀환 주문서 **10**코인 · 조합 불가(`portal.scroll.craft-enabled: false`·`portal.town-portal.craft-enabled: false` 기본, 레시피 미등록 + 기존 등록 키 `Bukkit.removeRecipe` 정리) · `config-version: 7`(1.3.0 → `config-v1.3.0.bak.yml` 자동 백업, DB 무손실·`roycore_town` 추가) ② **RoyRPG 0.5.0**: 개인 일일 퀘스트 2개(슬롯 1 `HUNT` 사냥 고정 · 슬롯 2 `MINING`/`LUMBER`/`FISHING`/`FARMING` 랜덤, **05:00 KST 경계**·경계 지난 첫 접근 때 `Objects.hash(uuid, questDay)` 결정적 생성, `royrpg_daily_quests`) — 사냥·채집 3종은 **Frontier 월드 전용**(설치 블록 제외), 농사는 분리 월드 제외 전 허용 월드(다 자란 작물만) · 목표 달성 시 자동 지급 없이 `[완료 가능]` + 액션바/효과음 → **등록된 마을 게시판 독서대 우클릭 27칸 GUI에서 수동 수령**(출석 코인, 중복 수령 차단) · `/roy` 15번 슬롯 `📜 일일 퀘스트`(진행 현황만, 수령은 독서대 전용 안내) · `ProtectionGuard`가 등록 마을 반경도 보호 구역으로 판정 · 분리 월드 기능 비활성 가드(스킬·보조직업 XP/코인·무기 XP·퀘스트 집계) · `resetAll` 시 `royrpg_daily_quests` 삭제·즉시 재생성 · 설치 블록 캐시 삭제 순서 버그 수정(다음 틱으로 연기) · `config-version: 6`(0.4.0 → `config-v0.4.0.bak.yml` 자동 백업) · 자동 검증: 신규 서버 267/267 · 재시작 유지 8/8 · 마이그레이션(1.3.0/0.4.0 DB·config) 277/277 ALL PASS, Paper 26.3 build 278 예외 0건. 자세한 내용은 [`roy-core/README.md`](roy-core/README.md) · [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyRPG 0.4.0)** — `/roy` 통합 GUI 허브 · 가시성 개편 · 농부 · 관리자 초기화: ① **`/roy`**(별칭 `/roygui`·`/roymenu`) 27칸 상자 GUI — 일반 메뉴(출석 달력·출석 상점·내 숙련도/스킬·보조직업 선택/전환·내 설정) + 권한자 전용 **관리자 메뉴**(플레이어 관리 & 초기화 · 특수 인챈트 북 20종 지급 · 핵심 설정 토글 6종 · 플러그인 리로드) ② **5번째 보조직업 농부**(`farmer`·괭이 `*_HOE`, Lv.3 수확량 보너스 0.20 · Lv.5 **드롭 차감 자동 다시 심기**(인벤 씨앗 0개여도 작동·복사 0건) · Lv.8 **3×3 넓은 범위 수확**(Shift+괭이, 미성숙 보호·보호 구역 비활성·내구도 `per_crop`/`per_use`·내구도 1 자동 중단) · Lv.10 희귀 수확 보너스 0.03, `jobs.xp.crop: 6`) ③ **벌목꾼 자동 묘목 개선** — 인벤 우선 → 없으면 `FastLeafDecay` 잎 드롭의 첫 해당 묘목 1개를 가로채 밑둥에 자동 심기 → 둘 다 없을 때만 안내 ④ **XP 획득 상단 보스바**(`⛏ 광부 Lv.4 · 62% (+12 XP)`, 60틱 뒤 자동 숨김) · **레벨업 중앙 타이틀**(`레벨 업!` / `{대상} Lv.{N} 달성! · [검기] 해금`, 마스터는 `UI_TOAST_CHALLENGE_COMPLETE`) · 파티클 ⑤ **우측 3줄 미니 사이드바**(`✦ RoyMC` / 보조직업 / 스킬 모드 / 출석 코인, `sidebar.refresh-ticks: 20`, 개인별 ON/OFF는 `royrpg_player_settings` 테이블에 저장) ⑥ **관리자 초기화** — `/royrpg reset <플레이어> [weapons|jobs|all|full]`(full = RoyCore+RoyRPG 원샷), `/roy` 2단계 확인 GUI(`[확인]/[취소]`) — 코인·출석·무기 숙련도·보조직업/활성 직업/쿨타임 초기화, **인벤토리 아이템은 절대 삭제하지 않음** ⑦ `config-version: 5`(0.3.0 설정은 `config-v0.3.0.bak.yml` 자동 백업, DB 유지). Paper 26.3 build 278 자동 검증 173건(신규)·179건(마이그레이션, 마이그레이션 6건 포함) ALL PASS. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).

@@ -456,12 +456,9 @@ public final class EnchantCombatListener implements Listener {
         if (killer == null) {
             return;
         }
-        // 0.5.0: 일일 사냥 퀘스트 집계 (Frontier 월드 한정, 일반 적대 몹만 — 내부에서 검증)
-        plugin.questService().onHuntKill(killer, entity);
-        WeaponCategory category = WeaponCategory.of(killer.getInventory().getItemInMainHand().getType());
-        if (category != null) {
-            plugin.weaponProficiency().addKillXp(killer, category, entity.getType());
-        }
+        // 0.6.0: 처치 보상 한 곳 처리 — 1타 인정 파티 공유 XP(파티 배율 × 동적 난이도 XP 보너스) ·
+        // HUNT 퀘스트 집계(파티 합산 share-hunt-quest 포함). 내부에서 Frontier·분리 월드·몹 종류를 검증합니다.
+        plugin.partyService().handleMobKill(killer, entity);
     }
 
     // ------------------------------------------------------------------

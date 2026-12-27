@@ -29,8 +29,13 @@ import com.roy.royrpg.job.JobPassiveTask;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.LumberjackAbility;
 import com.roy.royrpg.job.MinerAbility;
+import com.roy.royrpg.party.PartyCommand;
+import com.roy.royrpg.party.PartyListener;
+import com.roy.royrpg.party.PartyMenu;
+import com.roy.royrpg.party.PartyService;
 import com.roy.royrpg.quest.QuestBoardGui;
 import com.roy.royrpg.quest.QuestService;
+import com.roy.royrpg.scaling.MobScalingService;
 import com.roy.royrpg.settings.PlayerToggleService;
 import com.roy.royrpg.skill.SkillChainService;
 import com.roy.royrpg.skill.SkillCooldownService;
@@ -71,14 +76,17 @@ import org.bukkit.scheduler.BukkitTask;
  * 등록된 마을 반경 보호 연동, 분리 월드(worlds.disabled) 기능 비활성 가드를 더합니다.
  * 0.5.1 — /roy에서 연 달력·상점의 "← 돌아가기" 연결, 사이드바 표시 항목 4개 개별 ON/OFF
  * (보조직업·스킬 모드·출석 코인·일일 퀘스트 2줄) + 내 설정 GUI 토글 4개.
+ * 0.6.0 — 파티 시스템(PartyService·/party·/roy 🤝 파티 GUI·사이드바 파티원 줄 sb_party·팀킬 방지·
+ * 1타 인정 처치 XP 공유·HUNT 퀘스트 합산) + Frontier 전용 동적 몬스터 난이도(MobScalingService).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
-     * 0.5.0 config-version 6. 0.4.0(config-version 5)은 config-v0.4.0.bak.yml, 0.3.0(config-version 4)은
-     * config-v0.3.0.bak.yml, 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은
-     * config-v0.2.0.bak.yml, 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
+     * 0.6.0 config-version 7. 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml, 0.4.0(config-version 5)은
+     * config-v0.4.0.bak.yml, 0.3.0(config-version 4)은 config-v0.3.0.bak.yml, 0.2.1(config-version 3)은
+     * config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml, 0.1.0(config-version 1)은
+     * config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 6;
+    public static final int CURRENT_CONFIG_VERSION = 7;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -111,6 +119,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private RoyMenu royMenu;
     private QuestService questService;
     private QuestBoardGui questBoardGui;
+    private PartyService partyService;
+    private PartyMenu partyMenu;
+    private PartyListener partyListener;
+    private MobScalingService mobScalingService;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -174,6 +186,12 @@ public final class RoyRPGPlugin extends JavaPlugin {
         royMenu = new RoyMenu(this);
         questService = new QuestService(this);
         questBoardGui = new QuestBoardGui(this, questService);
+        // 0.6.0: 파티 서비스(DB 복원) + Frontier 전용 동적 난이도
+        partyService = new PartyService(this);
+        partyService.load();
+        mobScalingService = new MobScalingService(this);
+        partyMenu = new PartyMenu(this);
+        partyListener = new PartyListener(this);
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -189,11 +207,15 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(farmerAbility, this);
         getServer().getPluginManager().registerEvents(royMenu, this);
         getServer().getPluginManager().registerEvents(questBoardGui, this);
+        getServer().getPluginManager().registerEvents(partyListener, this);
+        getServer().getPluginManager().registerEvents(partyMenu, this);
+        getServer().getPluginManager().registerEvents(mobScalingService, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
         registerCommand("job", new JobCommand(this));
         registerCommand("roy", royMenu);
+        registerCommand("party", new PartyCommand(this));
 
         skillHud.start();
         sidebarHud.start();
@@ -218,9 +240,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.5.1 (스킬 8·인챈트 20종·보조직업 5종[농부 포함], 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.6.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
-                + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled() + ")"
+                + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
+                + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
+                + ", 동적난이도=" + rpgConfig.scalingEnabled() + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -286,6 +310,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (placedBlockCache != null) {
                 placedBlockCache.clear();
+            }
+            if (partyService != null) {
+                partyService.onDisable();
             }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
@@ -392,13 +419,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 3 ? "config-v0.2.1.bak.yml"
                 : version == 4 ? "config-v0.3.0.bak.yml"
                 : version == 5 ? "config-v0.4.0.bak.yml"
+                : version == 6 ? "config-v0.5.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.5.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.6.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -547,6 +575,21 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.5.0 마을 게시판(등록된 독서대) 일일 퀘스트 GUI. */
     public QuestBoardGui questBoardGui() {
         return questBoardGui;
+    }
+
+    /** 0.6.0 파티 서비스. */
+    public PartyService partyService() {
+        return partyService;
+    }
+
+    /** 0.6.0 /roy → 🤝 파티 27칸 GUI. */
+    public PartyMenu partyMenu() {
+        return partyMenu;
+    }
+
+    /** 0.6.0 Frontier 전용 동적 몬스터 난이도 서비스. */
+    public MobScalingService mobScalingService() {
+        return mobScalingService;
     }
 
     /**

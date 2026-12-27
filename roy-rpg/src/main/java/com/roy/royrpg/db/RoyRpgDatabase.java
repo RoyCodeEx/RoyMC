@@ -57,6 +57,7 @@ public final class RoyRpgDatabase {
             """,
             // 0.4.0: 개인별 UI 토글 (사이드바·XP 보스바, 기본 모두 1=ON)
             // 0.5.1: 사이드바 표시 항목 4개 개별 토글 컬럼 추가 (sb_job·sb_skill·sb_coins·sb_quests, 기본 1=ON)
+            // 0.6.0: 파티원 표시 토글 컬럼 추가 (sb_party, 기본 1=ON)
             """
             CREATE TABLE IF NOT EXISTS royrpg_player_settings (
                 player_uuid TEXT PRIMARY KEY,
@@ -66,7 +67,23 @@ public final class RoyRpgDatabase {
                 sb_skill INTEGER NOT NULL DEFAULT 1,
                 sb_coins INTEGER NOT NULL DEFAULT 1,
                 sb_quests INTEGER NOT NULL DEFAULT 1,
+                sb_party INTEGER NOT NULL DEFAULT 1,
                 updated_at INTEGER NOT NULL
+            )
+            """,
+            // 0.6.0: 파티 (party.persist: true일 때 재시작·재접속 후에도 유지)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_parties (
+                party_id TEXT PRIMARY KEY,
+                leader_uuid TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_party_members (
+                party_id TEXT NOT NULL,
+                uuid TEXT PRIMARY KEY,
+                joined_at INTEGER NOT NULL
             )
             """,
             // 0.5.0: 개인 일일 퀘스트 (하루 2개: slot 1 = 사냥 고정, slot 2 = 채집/농사 랜덤)
@@ -96,9 +113,18 @@ public final class RoyRpgDatabase {
     public record PlayerJobRow(String activeJob, long lastSwitchAt) {
     }
 
-    /** 0.4.0 개인별 UI 토글 행. 0.5.1: 사이드바 항목 4개(sbJob·sbSkill·sbCoins·sbQuests) 추가. */
+    /** 0.4.0 개인별 UI 토글 행. 0.5.1: 사이드바 항목 4개(sbJob·sbSkill·sbCoins·sbQuests) 추가. 0.6.0: sbParty 추가. */
     public record PlayerSettingsRow(boolean sidebar, boolean xpBar,
-                                    boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests) {
+                                    boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests,
+                                    boolean sbParty) {
+    }
+
+    /** 0.6.0 파티 행 (royrpg_parties). */
+    public record PartyRow(String partyId, UUID leaderUuid, long createdAt) {
+    }
+
+    /** 0.6.0 파티원 행 (royrpg_party_members). */
+    public record PartyMemberRow(String partyId, UUID uuid, long joinedAt) {
     }
 
     /** 0.5.0 일일 퀘스트 행 (royrpg_daily_quests). */
@@ -124,8 +150,8 @@ public final class RoyRpgDatabase {
         return RoyCorePlugin.getInstance().getDatabaseManager();
     }
 
-    /** 0.5.1: 기존 royrpg_player_settings 테이블에 부족한 사이드바 항목 컬럼을 안전하게 추가합니다. */
-    private static final String[] SETTINGS_SIDEBAR_COLUMNS = {"sb_job", "sb_skill", "sb_coins", "sb_quests"};
+    /** 0.5.1/0.6.0: 기존 royrpg_player_settings 테이블에 부족한 사이드바 항목 컬럼을 안전하게 추가합니다. */
+    private static final String[] SETTINGS_SIDEBAR_COLUMNS = {"sb_job", "sb_skill", "sb_coins", "sb_quests", "sb_party"};
 
     public void initializeSchema() throws SQLException {
         db().execute(conn -> {
@@ -139,8 +165,8 @@ public final class RoyRpgDatabase {
     }
 
     /**
-     * 0.5.1 마이그레이션: 0.4.0~0.5.0에서 만든 royrpg_player_settings 테이블에는
-     * sb_job·sb_skill·sb_coins·sb_quests 컬럼이 없습니다. 기존 행은 그대로 두고
+     * 0.5.1/0.6.0 마이그레이션: 0.4.0~0.5.0에서 만든 royrpg_player_settings 테이블에는
+     * sb_job·sb_skill·sb_coins·sb_quests·sb_party 컬럼이 없습니다. 기존 행은 그대로 두고
      * 빠진 컬럼만 ALTER TABLE ADD COLUMN(기본값 1=ON)으로 추가합니다. (기존 DB 손실 0건)
      */
     private void migrateSettingsColumns() throws SQLException {
@@ -346,7 +372,7 @@ public final class RoyRpgDatabase {
         try {
             return db().query(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests "
+                        "SELECT sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, sb_party "
                                 + "FROM royrpg_player_settings WHERE player_uuid = ?")) {
                     ps.setString(1, playerId.toString());
                     try (ResultSet rs = ps.executeQuery()) {
@@ -357,7 +383,8 @@ public final class RoyRpgDatabase {
                                     rs.getInt("sb_job") != 0,
                                     rs.getInt("sb_skill") != 0,
                                     rs.getInt("sb_coins") != 0,
-                                    rs.getInt("sb_quests") != 0);
+                                    rs.getInt("sb_quests") != 0,
+                                    rs.getInt("sb_party") != 0);
                         }
                     }
                 }
@@ -370,15 +397,16 @@ public final class RoyRpgDatabase {
     }
 
     public void saveSettings(UUID playerId, boolean sidebar, boolean xpBar,
-                             boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests) {
+                             boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests,
+                             boolean sbParty) {
         try {
             db().execute(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, updated_at) "
-                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, sb_party, updated_at) "
+                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) "
                                 + "ON CONFLICT(player_uuid) DO UPDATE SET sidebar = excluded.sidebar, "
                                 + "xp_bar = excluded.xp_bar, sb_job = excluded.sb_job, sb_skill = excluded.sb_skill, "
-                                + "sb_coins = excluded.sb_coins, sb_quests = excluded.sb_quests, "
+                                + "sb_coins = excluded.sb_coins, sb_quests = excluded.sb_quests, sb_party = excluded.sb_party, "
                                 + "updated_at = excluded.updated_at")) {
                     ps.setString(1, playerId.toString());
                     ps.setInt(2, sidebar ? 1 : 0);
@@ -387,12 +415,156 @@ public final class RoyRpgDatabase {
                     ps.setInt(5, sbSkill ? 1 : 0);
                     ps.setInt(6, sbCoins ? 1 : 0);
                     ps.setInt(7, sbQuests ? 1 : 0);
-                    ps.setLong(8, System.currentTimeMillis());
+                    ps.setInt(8, sbParty ? 1 : 0);
+                    ps.setLong(9, System.currentTimeMillis());
                     ps.executeUpdate();
                 }
             });
         } catch (SQLException ex) {
             plugin.getLogger().log(Level.WARNING, "UI 토글 저장 실패: " + playerId, ex);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 0.6.0 파티 (royrpg_parties · royrpg_party_members)
+    // ------------------------------------------------------------------
+
+    public List<PartyRow> loadParties() {
+        try {
+            return db().query(conn -> {
+                List<PartyRow> rows = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT party_id, leader_uuid, created_at FROM royrpg_parties");
+                     ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        UUID leader = parseUuid(rs.getString("leader_uuid"));
+                        rows.add(new PartyRow(rs.getString("party_id"), leader, rs.getLong("created_at")));
+                    }
+                }
+                return rows;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티 불러오기 실패", ex);
+            return List.of();
+        }
+    }
+
+    public List<PartyMemberRow> loadPartyMembers() {
+        try {
+            return db().query(conn -> {
+                List<PartyMemberRow> rows = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT party_id, uuid, joined_at FROM royrpg_party_members ORDER BY joined_at");
+                     ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        UUID uuid = parseUuid(rs.getString("uuid"));
+                        if (uuid != null) {
+                            rows.add(new PartyMemberRow(rs.getString("party_id"), uuid, rs.getLong("joined_at")));
+                        }
+                    }
+                }
+                return rows;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티원 불러오기 실패", ex);
+            return List.of();
+        }
+    }
+
+    private static UUID parseUuid(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    public void saveParty(String partyId, UUID leader, long createdAt) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_parties(party_id, leader_uuid, created_at) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(party_id) DO UPDATE SET leader_uuid = excluded.leader_uuid")) {
+                    ps.setString(1, partyId);
+                    ps.setString(2, leader == null ? null : leader.toString());
+                    ps.setLong(3, createdAt);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티 저장 실패: " + partyId, ex);
+        }
+    }
+
+    public void updatePartyLeader(String partyId, UUID leader) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_parties SET leader_uuid = ? WHERE party_id = ?")) {
+                    ps.setString(1, leader == null ? null : leader.toString());
+                    ps.setString(2, partyId);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티 리더 저장 실패: " + partyId, ex);
+        }
+    }
+
+    /** 파티 행과 그 파티원 행을 모두 삭제합니다. */
+    public void deletePartyRow(String partyId) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM royrpg_party_members WHERE party_id = ?")) {
+                    ps.setString(1, partyId);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM royrpg_parties WHERE party_id = ?")) {
+                    ps.setString(1, partyId);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티 삭제 실패: " + partyId, ex);
+        }
+    }
+
+    /** 파티원 추가(이미 다른 파티에 있으면 그 행을 옮깁니다 — uuid PK). */
+    public void addPartyMember(String partyId, UUID uuid, long joinedAt) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_party_members(party_id, uuid, joined_at) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(uuid) DO UPDATE SET party_id = excluded.party_id, joined_at = excluded.joined_at")) {
+                    ps.setString(1, partyId);
+                    ps.setString(2, uuid.toString());
+                    ps.setLong(3, joinedAt);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티원 저장 실패: " + uuid, ex);
+        }
+    }
+
+    public void removePartyMember(UUID uuid) {
+        deleteByPlayer("DELETE FROM royrpg_party_members WHERE uuid = ?", uuid);
+    }
+
+    /** party.persist=false일 때 남은 파티 기록을 모두 정리합니다. */
+    public void clearParties() {
+        try {
+            db().execute(conn -> {
+                try (Statement statement = conn.createStatement()) {
+                    statement.executeUpdate("DELETE FROM royrpg_party_members");
+                    statement.executeUpdate("DELETE FROM royrpg_parties");
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "파티 기록 정리 실패", ex);
         }
     }
 

@@ -1,6 +1,15 @@
 # ============================================================
-#  RoyRPG 0.5.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.6.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 0.6.0 변경(기본값):
+#    · 파티 시스템 (party.*): 최대 4명 · 초대 60초 만료 · 팀킬 방지 · 1타 인정 처치 XP 공유(반경 48, 배율 1.0/0.75/0.65/0.55)
+#        - HUNT 퀘스트 합산(share-hunt-quest) · 채집/농사 공유(share-gather-quest, 기본 false)
+#        - DB: royrpg_parties · royrpg_party_members (party.persist: true면 재시작·재접속 후에도 유지)
+#        - /party (/p): create·invite·accept·deny·leave·kick·disband·info·chat · /roy → 🤝 파티(GUI)
+#        - 사이드바 파티원 줄: royrpg_player_settings.sb_party(자동 마이그레이션) · /roy → 내 설정 토글
+#    · Frontier 전용 동적 몬스터 난이도 (scaling.*): 무기 숙련도 최고 레벨 + 장비 점수 → HP/ATK 배율(상한 2.5x/1.8x)
+#        - RoyCore.isFrontierWorld(world)일 때만 동작 — Homestead·Haven·분리 월드는 100% 바닐라 유지
+#        - 이름표 Lv.N (show-name-min-scale 1.25 이상) · 처치 XP 보너스 · PDC roymc:mob_scale 중복 방지
 #  - 0.5.0 변경(기본값):
 #    · 개인 일일 퀘스트 2개: slot 1 = 사냥(HUNT) 고정 · slot 2 = 채집(MINING/LUMBER/FISHING) 또는 농사(FARMING) 랜덤
 #        - 05:00 KST 경계(quests.daily.reset-hour: 5) — 경계 지난 첫 접근 때 날짜 시드로 생성·저장
@@ -12,12 +21,13 @@
 #  - 0.4.0: 5번째 보조직업 농부 · 사이드바 · XP 보스바 · 레벨업 타이틀 · /roy 통합 GUI 허브
 #  - 0.3.0: 2차 특수 인챈트 10종(총 20종) · 대기 5건 · f_chain 입력(기본) · 보조직업 4종
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
-#  - 0.4.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#  - 0.5.1 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#    0.5.1/0.5.0(config-version 6) → config-v0.5.1.bak.yml
 #    0.4.0(config-version 5) → config-v0.4.0.bak.yml / 0.3.0(config-version 4) → config-v0.3.0.bak.yml
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 6
+config-version: 7
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -451,6 +461,13 @@ sidebar:
   mode-on: "ON"
   mode-off: "OFF"
   mode-direct: "DIRECT"
+  # 0.6.0 사이드바 파티원 줄 (sb_party ON이고 파티에 소속 중일 때 다른 팀원 최대 3명, 짧은 1줄씩)
+  #  같은 월드: "김민수 ❤18 24m" · 다른 월드: "김민수 다른월드" · 오프라인: "김민수 오프라인"
+  party-format: "<white>{name}</white> <red>❤{hp}</red> <gray>{dist}m</gray>"
+  party-other-world: "<white>{name}</white> <gray>다른월드</gray>"
+  party-offline: "<white>{name}</white> <gray>오프라인</gray>"
+  # Bedrock 줄 잘림 방지: 이름 표시 최대 길이(나머지는 잘라서 표시)
+  party-name-max-length: 10
 
 # ------------------------------------------------------------
 # 0.4.0 XP 획득 상단 보스바 (액션바 스킬 HUD와 충돌 없음)
@@ -558,6 +575,111 @@ quests:
       max-reward: 4
 
 # ------------------------------------------------------------
+# 0.6.0 파티 시스템 (PartyService)
+#  - 최대 party.max-size명. 혼자는 솔로(1인 파티)로 배율 1.0.
+#  - persist: true면 royrpg_parties · royrpg_party_members에 저장해 재시작·재접속 후에도 유지 (false면 남은 파티 기록 정리)
+#  - friendly-fire: false(기본)면 같은 파티원끼리 근접·투사체·스킬 피해를 주지 않습니다
+#  - 처치 XP 공유: 같은 월드(분리 월드 제외) + share-radius 이내 + (require-hit: true면 그 몹을 1대 이상 때린) 파티원
+#      xp-multipliers: 적격 공유 인원(처치자 포함) 기준 "1": 1.0 / "2": 0.75 / "3": 0.65 / "4": 0.55
+#  - share-hunt-quest: true면 같은 월드(Frontier) + 반경 이내 파티원이 잡은 적대 몹 처치도 HUNT 퀘스트 진행도 +1
+#  - share-gather-quest: false(기본) 채집/농사 진행도 공유 (true로 켤 수 있음)
+# ------------------------------------------------------------
+party:
+  persist: true
+  max-size: 4
+  friendly-fire: false
+  share-radius: 48.0
+  require-hit: true
+  invite-expire-seconds: 60
+  share-hunt-quest: true
+  share-gather-quest: false
+  xp-multipliers:
+    "1": 1.0
+    "2": 0.75
+    "3": 0.65
+    "4": 0.55
+
+# ------------------------------------------------------------
+# 0.6.0 Frontier 전용 동적 몬스터 난이도 (MobScalingService)
+#  - RoyCore.isFrontierWorld(world)일 때만 동작 — Homestead · Haven · 분리 월드는 100% 바닐라 유지
+#  - CreatureSpawnEvent에서 spawn-reasons의 적대 Monster 스폰 시 1회만 적용 (PDC roymc:mob_scale 중복 방지)
+#  - 기준 플레이어: search-radius 이내 가장 가까운 플레이어 (파티 중이면 같은 반경·월드 파티원 평균)
+#  - weaponScore = 보유 무기 숙련도 최고 레벨 / gearScore = 착용 갑옷(다이아 1 · 네더라이트 2) + 주무기 티어·인챈트 점수 (최대 max-gear-score)
+#  - hpMult  = clamp(1.0 + weaponScore*weapon-hp-factor + gearScore*gear-hp-factor, 1.0, max-hp-multiplier)
+#  - atkMult = clamp(1.0 + weaponScore*weapon-atk-factor + gearScore*gear-atk-factor, 1.0, max-atk-multiplier)
+#  - show-name-min-scale 이상이면 이름표 "Lv.N 몹이름" (name-visible: false면 조준할 때만 보임)
+#  - 처치 XP 배율 = min(1.0 + (scale - 1.0) * xp-bonus-factor, max-xp-multiplier)
+#  - 관리자 GUI(/roy → 핵심 설정 토글)에서 scaling.enabled ON/OFF 가능
+# ------------------------------------------------------------
+scaling:
+  enabled: true
+  search-radius: 64.0
+  # 적용할 스폰 사유 (자연·스포너·강화)
+  spawn-reasons:
+    - NATURAL
+    - SPAWNER
+    - REINFORCEMENTS
+  max-hp-multiplier: 2.5
+  max-atk-multiplier: 1.8
+  weapon-hp-factor: 0.08
+  gear-hp-factor: 0.12
+  weapon-atk-factor: 0.04
+  gear-atk-factor: 0.06
+  xp-bonus-factor: 0.5
+  max-xp-multiplier: 1.8
+  show-name-min-scale: 1.25
+  name-visible: false
+  name-format: "Lv.{level} {mob}"
+  level-per-scale: 4.0
+  gear-score:
+    # gearScore 상한 (간단·안전한 0~10 점수)
+    max: 10.0
+    # 특수 인챈트 1개당 점수 / 바닐라 인챈트 레벨 1당 점수
+    special-enchant-score: 0.5
+    vanilla-enchant-per-level: 0.1
+    # 착용 갑옷 재질 점수 (다이아=1, 네더라이트=2)
+    armor:
+      leather: 0.0
+      golden: 0.25
+      chainmail: 0.25
+      copper: 0.5
+      iron: 0.5
+      turtle: 0.5
+      diamond: 1.0
+      netherite: 2.0
+    # 주무기 티어 점수
+    weapon-tier:
+      wooden: 0.0
+      golden: 0.0
+      stone: 0.5
+      copper: 0.5
+      iron: 1.0
+      diamond: 2.0
+      netherite: 3.0
+      bow: 1.0
+      crossbow: 1.0
+      trident: 2.0
+      mace: 2.0
+  # 이름표에 쓸 몹 한글 이름 (없으면 게임 기본 이름)
+  mob-names:
+    ZOMBIE: "좀비"
+    SKELETON: "해골"
+    CREEPER: "크리퍼"
+    SPIDER: "거미"
+    HUSK: "허스크"
+    STRAY: "스트레이"
+    DROWNED: "익사한 시체"
+    BOGGED: "보그드"
+    ZOMBIFIED_PIGLIN: "좀비화 피글린"
+    WITCH: "마녀"
+    SLIME: "슬라임"
+    CAVE_SPIDER: "동굴 거미"
+    ENDERMAN: "엔더맨"
+    BLAZE: "블레이즈"
+    PILLAGER: "약탈자"
+    VINDICATOR: "변명자"
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # ------------------------------------------------------------
 messages:
@@ -634,3 +756,38 @@ messages:
   quest-not-complete: "<gray>아직 완료하지 못한 퀘스트입니다.</gray> <white>({progress}/{goal})</white>"
   quest-claim-at-board: "<yellow>보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.</yellow> <gray>게시판 독서대를 우클릭해 주세요.</gray>"
   quest-board-opened: "<aqua>마을 게시판을 열었습니다.</aqua>"
+  # ---- 0.6.0 파티 ----
+  party-usage: "<yellow>/party <create|invite [플레이어]|accept|deny|leave|kick [플레이어]|disband|info|chat [메시지]></yellow>"
+  party-created: "<green>🤝 파티를 만들었습니다.</green> <gray>/party invite [플레이어]로 초대하세요.</gray>"
+  party-already-in: "<gray>이미 파티에 속해 있습니다.</gray> <yellow>/party info</yellow>"
+  party-not-in: "<gray>파티에 속해 있지 않습니다.</gray> <yellow>/party create</yellow>"
+  party-invite-sent: "<green>{player}</green>님에게 파티 초대를 보냈습니다. <gray>({seconds}초 안에 수락)</gray>"
+  party-invite-received: "<aqua>{inviter}</aqua>님이 파티에 초대했습니다. <yellow>/party accept</yellow> <gray>또는</gray> <yellow>/party deny</yellow> <dark_gray>({seconds}초)</dark_gray>"
+  party-invite-already: "<gray>이미 {player}님에게 초대를 보냈습니다.</gray>"
+  party-invite-self: "<red>자기 자신은 초대할 수 없습니다.</red>"
+  party-target-not-found: "<red>플레이어를 찾을 수 없습니다: {player}</red>"
+  party-target-in-party: "<gray>{player}님은 이미 다른 파티에 속해 있습니다.</gray>"
+  party-full: "<red>파티 인원이 가득 찼습니다.</red> <gray>(최대 {max}명)</gray>"
+  party-no-invite: "<gray>받은 파티 초대가 없습니다.</gray>"
+  party-invite-expired: "<red>파티 초대가 만료되었습니다.</red> <gray>({seconds}초)</gray>"
+  party-invite-gone: "<gray>초대한 파티가 이미 해산되었습니다.</gray>"
+  party-joined: "<green>🤝 파티에 참가했습니다.</green> <gray>({count}/{max})</gray>"
+  party-join-notify: "<aqua>{player}</aqua>님이 파티에 참가했습니다. <gray>({count}/{max})</gray>"
+  party-denied: "<gray>파티 초대를 거절했습니다.</gray>"
+  party-deny-notify: "<gray>{player}님이 파티 초대를 거절했습니다.</gray>"
+  party-left: "<gray>파티에서 나갔습니다.</gray>"
+  party-left-disbanded: "<gray>혼자 남아 파티가 해산되었습니다.</gray>"
+  party-leave-notify: "<gray>{player}님이 파티에서 나갔습니다.</gray>"
+  party-promoted: "<gold>{player}</gold>님이 새 파티 리더가 되었습니다."
+  party-disbanded: "<gray>파티를 해산했습니다.</gray>"
+  party-disband-notify: "<gray>파티가 해산되었습니다.</gray>"
+  party-leader-only: "<red>파티 리더만 사용할 수 있습니다.</red>"
+  party-cannot-kick-self: "<red>자기 자신은 추방할 수 없습니다.</red> <gray>/party leave를 사용하세요.</gray>"
+  party-target-not-member: "<gray>{player}님은 이 파티원이 아닙니다.</gray>"
+  party-kicked: "<red>파티에서 추방되었습니다.</red>"
+  party-kicked-notify: "<gray>{player}님이 파티에서 추방되었습니다.</gray>"
+  party-info-header: "<gold>🤝 파티 정보</gold> <gray>({count}/{max} · {multiplier}배율)</gray>"
+  party-info-entry: "<white>{mark}{name}</white> <gray>{status}</gray>"
+  party-info-hint: "<dark_gray>/party invite [플레이어] · /party chat [메시지] · /party leave</dark_gray>"
+  party-chat-format: "<aqua>[파티]</aqua> <white>{player}</white><gray>:</gray> <white>{message}</white>"
+  party-friendly-fire-blocked: "<gray>같은 파티원에게는 피해를 줄 수 없습니다.</gray>"

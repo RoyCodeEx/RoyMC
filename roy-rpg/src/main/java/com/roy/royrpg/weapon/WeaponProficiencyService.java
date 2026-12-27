@@ -159,6 +159,14 @@ public final class WeaponProficiencyService {
     }
 
     public void addKillXp(Player player, WeaponCategory category, EntityType type) {
+        addKillXp(player, category, type, 1.0);
+    }
+
+    /**
+     * 0.6.0: 처치 XP에 추가 배율을 곱합니다 — 파티 XP 배율(적격 공유 인원) × 동적 난이도 XP 배율.
+     * {@code bonusMultiplier}가 1.0보다 작거나 비정상이면 1.0으로 처리합니다.
+     */
+    public void addKillXp(Player player, WeaponCategory category, EntityType type, double bonusMultiplier) {
         if (player == null || category == null) {
             return;
         }
@@ -173,7 +181,8 @@ public final class WeaponProficiencyService {
         }
         killStreaks.put(player.getUniqueId(), new KillStreak(type, count, now));
         double multiplier = Math.max(cfg.sameMobDecayFloor(), 1.0 - cfg.sameMobDecayStep() * count);
-        addXp(player, category, cfg.weaponXpPerKill() * multiplier);
+        double bonus = Double.isFinite(bonusMultiplier) && bonusMultiplier > 0 ? bonusMultiplier : 1.0;
+        addXp(player, category, cfg.weaponXpPerKill() * multiplier * bonus);
     }
 
     public void setLevel(UUID playerId, WeaponCategory category, int level) {

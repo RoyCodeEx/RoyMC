@@ -190,7 +190,75 @@ public final class SidebarHudService {
                 lines.add(questLine(quest.type(), quest.progress(), quest.goal(), quest.completed(), quest.claimed()));
             }
         }
+        // 0.6.0: 파티원 줄 — sb_party ON이고 파티에 소속 중이면 다른 팀원(최대 3명)을 짧은 1줄씩
+        if ((toggles == null || toggles.sidebarItemEnabled(id, SidebarItem.PARTY)) && plugin.partyService() != null) {
+            lines.addAll(partyLines(player));
+        }
         return lines;
+    }
+
+    /**
+     * 0.6.0: 파티원 줄. 다른 팀원(최대 3명)을 짧게 표시합니다.
+     * <ul>
+     *   <li>같은 월드: {@code 김민수 ❤18 24m} (체력·거리)</li>
+     *   <li>다른 월드: {@code 김민수 다른월드}</li>
+     *   <li>오프라인: {@code 김민수 오프라인}</li>
+     * </ul>
+     * Bedrock 줄 잘림을 감안해 이름은 {@code sidebar.party-name-max-length}(기본 10자)까지만 쓰고
+     * 전체 평문 길이를 24자 이하로 맞춥니다.
+     */
+    public List<String> partyLines(Player viewer) {
+        List<String> lines = new ArrayList<>(3);
+        if (viewer == null || plugin.partyService() == null) {
+            return lines;
+        }
+        var cfg = plugin.rpgConfig();
+        int maxName = cfg.sidebarPartyNameMaxLength();
+        for (var mate : plugin.partyService().otherMembers(viewer)) {
+            String name = mate.name() == null ? "?" : mate.name();
+            if (name.length() > maxName) {
+                name = name.substring(0, maxName);
+            }
+            Player other = mate.player();
+            String line;
+            if (other == null || !other.isOnline()) {
+                line = cfg.sidebarPartyOffline().replace("{name}", name);
+            } else if (sameWorld(viewer, other)) {
+                int hp = (int) Math.ceil(Math.max(0.0, other.getHealth()));
+                int dist = 0;
+                try {
+                    dist = (int) Math.round(other.getLocation().distance(viewer.getLocation()));
+                } catch (RuntimeException ignored) {
+                    dist = 0;
+                }
+                line = cfg.sidebarPartyFormat()
+                        .replace("{name}", name)
+                        .replace("{hp}", String.valueOf(hp))
+                        .replace("{dist}", String.valueOf(dist));
+            } else {
+                line = cfg.sidebarPartyOtherWorld().replace("{name}", name);
+            }
+            lines.add(fitLine(line, 24));
+        }
+        return lines;
+    }
+
+    private static boolean sameWorld(Player a, Player b) {
+        try {
+            return a.getWorld() != null && b.getWorld() != null && a.getWorld().equals(b.getWorld());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /** 색 태그를 뺀 평문 길이가 max를 넘으면 잘라냅니다(Bedrock/바닐라 사이드바 안전 길이). */
+    private static String fitLine(String miniMessage, int max) {
+        String flat = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(Msg.parse(miniMessage, Map.of()));
+        if (flat.length() <= max) {
+            return miniMessage;
+        }
+        return flat.substring(0, Math.max(1, max - 1)) + "…";
     }
 
     private void render(Player player) {
