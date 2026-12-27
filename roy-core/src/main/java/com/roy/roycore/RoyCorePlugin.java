@@ -13,6 +13,7 @@ import com.roy.roycore.database.DatabaseManager;
 import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
+import com.roy.roycore.portal.ReturnScrollMapManager;
 import com.roy.roycore.util.RoyCoreKeys;
 import java.sql.SQLException;
 import java.util.Objects;
@@ -32,6 +33,7 @@ public final class RoyCorePlugin extends JavaPlugin {
     private ConfigManager configManager;
     private RoyCoreKeys keys;
     private DatabaseManager databaseManager;
+    private ReturnScrollMapManager returnScrollMapManager;
     private PortalItemFactory portalItemFactory;
     private PortalService portalService;
     private AttendanceService attendanceService;
@@ -67,6 +69,10 @@ public final class RoyCorePlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+
+        // 1.2.1: 귀환 주문서 FILLED_MAP 전용 맵 복원/생성 (DB 준비 후, 주문서 팩토리보다 먼저)
+        returnScrollMapManager = new ReturnScrollMapManager(this, databaseManager);
+        returnScrollMapManager.initialize();
 
         portalItemFactory = new PortalItemFactory(this);
         portalItemFactory.reloadSettings();
@@ -130,6 +136,7 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** Reloads config.yml and all config-backed services without touching DB data. */
     public void reloadAll() {
         configManager.load();
+        returnScrollMapManager.reload();
         portalItemFactory.reloadSettings();
         attendanceService.reloadSettings();
         attendanceShop.reload();
@@ -167,6 +174,11 @@ public final class RoyCorePlugin extends JavaPlugin {
 
     public DatabaseManager getDatabaseManager() {
         return databaseManager;
+    }
+
+    /** 1.2.1: 귀환 주문서 FILLED_MAP 전용 맵 관리자. */
+    public ReturnScrollMapManager getReturnScrollMapManager() {
+        return returnScrollMapManager;
     }
 
     public PortalItemFactory getPortalItemFactory() {

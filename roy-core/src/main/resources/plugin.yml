@@ -1,7 +1,7 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: Paper 26.3 RoyCore - return scroll, Diablo-style town portal, lobby return region, attendance calendar and shared SQLite/PDC API
+description: Paper 26.3 RoyCore 1.2.1 - return scroll (custom FILLED_MAP art), Diablo-style town portal, lobby return region, attendance calendar and shared SQLite/PDC API
 author: Roy
 api-version: '26.3'
 

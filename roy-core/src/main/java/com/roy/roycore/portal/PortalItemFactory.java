@@ -17,6 +17,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.MapMeta;
+import org.bukkit.map.MapView;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
@@ -44,7 +46,9 @@ public final class PortalItemFactory {
     private final NamespacedKey townPortalRecipeKey;
 
     // ---- scroll item settings ----
-    private Material scrollMaterial = Material.PAPER;
+    private Material scrollMaterial = Material.FILLED_MAP;
+    /** 1.2.1: true면 귀환 주문서를 코드로 그린 FILLED_MAP(커스텀 지도)으로 만듭니다. */
+    private boolean scrollCustomMap = true;
     private String scrollDisplayName = "<gradient:#7f5af0:#2cb67d><bold>귀환 주문서</bold></gradient>";
     private List<String> scrollLore = DEFAULT_SCROLL_LORE;
     private boolean scrollGlow = true;
@@ -79,18 +83,28 @@ public final class PortalItemFactory {
     public void reloadSettings() {
         var cfg = plugin.configManager();
 
-        Material scrollMat = cfg.getMaterial("portal.scroll.material", Material.PAPER);
-        if (scrollMat.isAir() || !scrollMat.isItem()) {
-            plugin.getLogger().warning("portal.scroll.material이 아이템이 아니어서 PAPER로 대체합니다: " + scrollMat);
-            scrollMat = Material.PAPER;
+        // 1.2.1: portal.scroll.custom-map: true(기본)면 재질을 FILLED_MAP으로 고정하고
+        //        코드로 그린 귀환 주문서 지도(MapView)를 붙입니다. false면 config의 material을 그대로 사용합니다.
+        scrollCustomMap = cfg.getBoolean("portal.scroll.custom-map", true);
+        int configuredStack = Math.max(1, Math.min(64, cfg.getInt("portal.scroll.max-stack-size", 16)));
+        if (scrollCustomMap) {
+            scrollMaterial = Material.FILLED_MAP;
+            // 지도 아이템은 겹칠 수 없으므로 스택 크기는 항상 1입니다.
+            scrollMaxStackSize = 1;
+        } else {
+            Material scrollMat = cfg.getMaterial("portal.scroll.material", Material.PAPER);
+            if (scrollMat.isAir() || !scrollMat.isItem()) {
+                plugin.getLogger().warning("portal.scroll.material이 아이템이 아니어서 PAPER로 대체합니다: " + scrollMat);
+                scrollMat = Material.PAPER;
+            }
+            scrollMaterial = scrollMat;
+            scrollMaxStackSize = configuredStack;
         }
-        scrollMaterial = scrollMat;
         scrollDisplayName = cfg.getString("portal.scroll.display-name", scrollDisplayName);
         List<String> scrollLoreCfg = cfg.getStringList("portal.scroll.lore");
         scrollLore = scrollLoreCfg.isEmpty() ? DEFAULT_SCROLL_LORE : List.copyOf(scrollLoreCfg);
         scrollGlow = cfg.getBoolean("portal.scroll.glow", true);
         scrollCustomModelData = cfg.getInt("portal.scroll.custom-model-data", -1);
-        scrollMaxStackSize = Math.max(1, Math.min(64, cfg.getInt("portal.scroll.max-stack-size", 16)));
         scrollConsumeOnUse = cfg.getBoolean("portal.scroll.consume-on-use", true);
         scrollRecipeEnabled = cfg.getBoolean("portal.scroll.recipe.enabled", true);
         scrollShape = readShape(cfg.getStringList("portal.scroll.recipe.shape"), List.of("PEP", "EOE", "PEP"));
@@ -161,6 +175,10 @@ public final class PortalItemFactory {
     // Item checks / factories
     // ------------------------------------------------------------------
 
+    /**
+     * 1.2.1: 귀환 주문서 판별은 재질이 아니라 PDC 서명({@code roycore:portal_scroll = v1})으로 합니다.
+     * 따라서 새 FILLED_MAP 주문서와 기존 1.1.0·1.2.0의 PAPER + PDC 주문서를 모두 인식합니다.
+     */
     public boolean isScroll(ItemStack item) {
         return hasTag(item, plugin.getKeys().portalScroll());
     }
@@ -181,11 +199,14 @@ public final class PortalItemFactory {
         return TAG_VERSION.equals(tag);
     }
 
-    /** 1-time return scroll (귀환 주문서). */
+    /** 1-time return scroll (귀환 주문서). 1.2.1 기본값은 코드로 그린 FILLED_MAP입니다. */
     public ItemStack createScroll(int amount) {
+        boolean mapMode = scrollCustomMap;
+        Material material = mapMode ? Material.FILLED_MAP : scrollMaterial;
+        int stackAmount = mapMode ? 1 : Math.max(1, amount);
         ItemStack item = ItemUtil.create(
-                scrollMaterial,
-                amount,
+                material,
+                stackAmount,
                 scrollDisplayName,
                 scrollLore,
                 scrollGlow,
@@ -196,7 +217,19 @@ public final class PortalItemFactory {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.getPersistentDataContainer().set(plugin.getKeys().portalScroll(), PersistentDataType.STRING, TAG_VERSION);
-            meta.setMaxStackSize(scrollMaxStackSize);
+            if (mapMode) {
+                if (meta instanceof MapMeta mapMeta) {
+                    ReturnScrollMapManager mapManager = plugin.getReturnScrollMapManager();
+                    MapView view = mapManager == null ? null : mapManager.mapView();
+                    if (view != null) {
+                        mapMeta.setMapView(view);
+                    } else {
+                        plugin.getLogger().warning("귀환 주문서 맵이 아직 준비되지 않아 빈 지도로 생성했습니다. (월드 로드 후 /roycore reload)");
+                    }
+                }
+            } else {
+                meta.setMaxStackSize(scrollMaxStackSize);
+            }
             item.setItemMeta(meta);
         }
         return item;
@@ -241,6 +274,11 @@ public final class PortalItemFactory {
 
     public int scrollMaxStackSize() {
         return scrollMaxStackSize;
+    }
+
+    /** 1.2.1: 귀환 주문서가 커스텀 FILLED_MAP 모드인지 여부. */
+    public boolean scrollCustomMap() {
+        return scrollCustomMap;
     }
 
     // ------------------------------------------------------------------

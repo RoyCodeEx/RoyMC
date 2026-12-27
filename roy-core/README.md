@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.2.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.2.1)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,30 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 1. 1.2.0 변경 요약 (1.1.0 → 1.2.0)
+## 1. 1.2.1 변경 요약 (1.2.0 → 1.2.1)
+
+귀환 주문서가 일반 종이(`PAPER`)와 구분되지 않던 문제를 해결한 버전입니다. 이제 귀환 주문서는 **코드로 그린 128×128 픽셀 그림이 들어간 `FILLED_MAP`** 입니다.
+
+| 항목 | 1.2.0 | 1.2.1 |
+|---|---|---|
+| 귀환 주문서 재질 | `PAPER` + 글로우 + PDC | **`FILLED_MAP`** + 코드 자동 그림 + 글로우 + PDC |
+| 그림 | 없음 | 128×128 픽셀 아트 — 양피지/크림 배경, 보라·금색 장식 테두리와 모서리 다이아, 중앙 마법진(16방향 룬 눈금·금색 링)과 보라 포탈 소용돌이, 16×16 도트 글자 **귀환** (금색 그림자) |
+| 렌더링 | — | 신규 `ReturnScrollMapManager` + `ScrollMapRenderer` (`MapView`/`MapRenderer`). 맵당 **1회만** 그림(`isDrawn()` 플래그) |
+| 재시작 유지 | — | 고정 `map-id`를 SQLite 테이블 `roycore_portal_scroll_map`에 저장, 부팅 시 `Bukkit.getMap(id)`로 복원 후 렌더러 재장착. 월드/맵이 없거나 ID가 유효하지 않으면 새 맵 생성 후 DB 갱신 |
+| 기존 주문서 호환 | — | 주문서 판별은 재질이 아니라 PDC(`roycore:portal_scroll = v1`) 기준 그대로 — **기존 `PAPER` + PDC 귀환 주문서도 그대로 인식**·사용 가능 |
+| 스택 | 최대 16장 | 지도 아이템은 겹칠 수 없어 **1장씩**(`createScrolls(n)`은 n개 단품 목록). `/roycore give scroll <플레이어> 5`는 5칸에 1장씩 지급 |
+| 설정 | `portal.scroll.material: "PAPER"` | `portal.scroll.material: "FILLED_MAP"` + **`portal.scroll.custom-map: true`** 추가 (`false`면 지정한 material 그대로 사용 — 기존 PAPER로 돌리려면 `custom-map: false` + `material: "PAPER"`) |
+| `config-version` | 3 | **4** — 1.2.0 설정은 `config-v1.2.0.bak.yml`로 자동 백업 후 교체 (DB 유지, `skill_book_example.enabled: true` 유지) |
+
+> **업그레이드 참고 (1.2.0 → 1.2.1)**
+> - 기존 `config.yml`(`config-version: 3`)은 `plugins/RoyCore/config-v1.2.0.bak.yml`로 백업되고 1.2.1 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 새 기본 config에서도 `attendance.shop.items.skill_book_example.enabled: true`(RoyRPG 특수 인챈트 북, 60코인)와 `portal.scroll.consume-on-use: true`, `portal.scroll.glow: true`, 기존 이름/로어가 그대로 유지됩니다.
+> - 기존 DB의 출석·달력·복귀 좌표·포탈 좌표와 이미 발급된 `PAPER` 주문서는 그대로 이어집니다. 새 `roycore_portal_scroll_map` 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가됩니다.
+> - 귀환 주문서 조합법(`PEP/EOE/PEP`)·출석 상점(`scroll`, 10코인)·`/roycore give scroll` 이 지급하는 아이템만 `FILLED_MAP` 그림 주문서로 바뀝니다(상점의 진열 아이콘은 config의 `material: "PAPER"` 그대로).
+
+---
+
+## 1-1. 1.2.0 변경 요약 (1.1.0 → 1.2.0)
 
 1차 실전 테스트에서 나온 피드백 3건(출석 달력, 출석 코인 우클릭 무반응, Multiverse-Inventories 귀환 주문서 미소모)을 반영한 버전입니다.
 
@@ -48,7 +71,7 @@ depend: [RoyCore]
 api-version: '26.3'
 ```
 
-각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.2.0.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md` 4장을 참고하세요.
+각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.2.1.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md` 4장을 참고하세요.
 
 ---
 
@@ -60,7 +83,7 @@ api-version: '26.3'
 - 공통 저장소(mavenCentral·PaperMC)와 Java 25 툴체인·UTF-8 인코딩은 루트 `build.gradle.kts`의 `subprojects` 블록에서 상속됩니다.
 
 ### Windows에서 한 번에 빌드
-저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.2.0.jar`.
+저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.2.1.jar`.
 
 ### 명령줄에서 빌드 (저장소 루트에서 실행)
 ```bat
@@ -75,20 +98,21 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build       # 이 모듈만 빌드
 ./gradlew clean build           # settings.gradle.kts에 include된 모든 모듈을 clean 후 빌드
 ```
-성공하면 **`roy-core/build/libs/RoyCore-1.2.0.jar`** 가 생성됩니다.
+성공하면 **`roy-core/build/libs/RoyCore-1.2.1.jar`** 가 생성됩니다.
 
 > 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외).
 
-> **이 저장소에서 확인한 것**: JDK 25.0.5.1 + Gradle 9.8.1 오프라인 컴파일·jar 빌드 성공(경고 0), Paper 26.3 build 278 테스트 서버에 `RoyCore-1.2.0.jar` + `RoyRPG-0.1.0.jar` 동시 로드 성공(예외 0). 자동 검증 37건 통과 — 시즌/일차/롤오버 계산, 놓침(X) 기록, 중복 수령 차단, 마일스톤 `require-no-missed` true/false 분기, 30일 개근 보너스, GUI 아이콘·하단바·마일스톤 문구, `PlayerResourcePackStatusEvent` 중복 없는 1회 오픈·폴백·delay/off 모드, `ignoreCancelled=false`, 귀환 주문서 선차감 API. 게임 클라이언트 접속이 필요한 부분(GUI 클릭, 타이틀 표시, 우클릭 입금, Multiverse 월드 이동)은 아래 10장 체크리스트로 직접 확인해 주세요.
+> **이 저장소에서 확인한 것**: JDK 25.0.5.1 + Gradle 9.8.1 오프라인 컴파일·jar 빌드 성공(경고 0), Paper 26.3 build 278 테스트 서버에서 1.2.1 자동 검증 통과(마이그레이션 53건·신규 50건, 실패 0, 예외 0) — 1.2.0 config(`config-version: 3`) → `config-v1.2.0.bak.yml` 백업 후 v4 교체·DB 행 유지, `FILLED_MAP` 주문서 생성·`MapView`/`ScrollMapRenderer` 부착·잠금, 128×128 픽셀 검증(배경·테두리·모서리·마법진 링·포탈 소용돌이·도트 글자 `귀환` 마스크·그림자·색 수), 1회 렌더 플래그, SQLite map-id 저장과 **재부팅 후 같은 map-id 복원 + 새 렌더러 재장착**, 기존 `PAPER`+PDC 주문서 인식·채널링 시작, `custom-map: false`(PAPER·16장 스택) 분기. 게임 클라이언트 접속이 필요한 부분(지도 인게임 표시, 손에 든 지도 모습, 상점 구매·조합 결과물)은 아래 10장 체크리스트로 직접 확인해 주세요.
 
 ---
 
 ## 4. 서버 적용 & 첫 설정
 
-1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.2.0.jar`를 복사하고 서버를 재시작합니다.
+1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.2.1.jar`를 복사하고 서버를 재시작합니다.
 2. `plugins/RoyCore/config.yml`과 `roycore.db`가 자동 생성됩니다.
-   - 1.1.0에서 올라오면 기존 `config.yml`은 `config-v1.1.0.bak.yml`로 백업되고 새 1.2.0 기본 설정이 생성됩니다. (DB 유지)
-   - 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
+   - 1.2.0에서 올라오면 기존 `config.yml`은 `config-v1.2.0.bak.yml`로 백업되고 새 1.2.1 기본 설정이 생성됩니다. (DB 유지)
+   - 1.1.0에서 올라오면 `config-v1.1.0.bak.yml`, 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
+   - 서버 로그에 `귀환 주문서 커스텀 맵 생성 — map-id=N`(첫 부팅) 또는 `복원 — map-id=N`(재부팅)이 찍힙니다.
 3. 서버 안에서 OP가 아래를 차례로 실행합니다.
 
 ```text
@@ -109,7 +133,11 @@ export JAVA_HOME=/path/to/jdk-25
 
 ### 5.1 귀환 주문서 (1회용 개인 귀환)
 
-- 재질 `PAPER`, 인챈트 광택, PDC 태그 `roycore:portal_scroll = v1` (마을 포탈과 구분됨).
+- 재질 **`FILLED_MAP`** (1.2.1, `portal.scroll.custom-map: true` 기본), 인챈트 광택, PDC 태그 `roycore:portal_scroll = v1` (마을 포탈과 구분됨).
+  - 지도 그림은 코드(`ScrollMapRenderer`)로 그리는 **128×128 귀환 주문서 픽셀 아트** — 양피지 배경, 보라/금색 테두리·모서리 다이아, 중앙 마법진·포탈 소용돌이, 16×16 도트 글자 `귀환`. 리소스팩·이미지 파일이 필요 없습니다.
+  - 같은 map-id를 쓰는 지도이므로 어느 플레이어가 봐도, 서버를 재시작해도 같은 그림입니다. 지도 아이템이라 **한 칸에 1장**만 겹칩니다.
+  - 1.1.0·1.2.0에 발급된 `PAPER` + PDC 주문서도 판별·사용·소모가 그대로 동작합니다(등록된 조합법 결과만 새 그림 주문서).
+  - `portal.scroll.custom-map: false`로 두면 그림 없이 config의 `material`(예: `PAPER`)을 그대로 사용합니다(`max-stack-size` 적용).
 - **우클릭(공중·블록 모두, 주 손) → 3초 채널링**(`portal.channel-seconds`).
   - 이동(`portal.channel-move-tolerance` 초과) 또는 피격 시 취소.
   - 전투 쿨타임(10초) 중에는 시작 불가.
@@ -238,7 +266,8 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **3** (1.1.0 파일은 `config-v1.1.0.bak.yml`로 자동 백업 후 교체, 1.0.0은 `config-v1.0.0.bak.yml`)
+- `config-version`: **4** (1.2.0 파일은 `config-v1.2.0.bak.yml`로 자동 백업 후 교체, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
+- `portal.scroll.custom-map`: **true** (1.2.1 신규) — true면 `FILLED_MAP` + 코드로 그린 귀환 주문서 그림, false면 아래 `material` 그대로 사용
 - `database.file-name`: SQLite 파일명 (기본 `roycore.db`)
 - `portal.*`: 아래 항목 모두 1.1.0과 동일
   - `combat-cooldown-seconds`(10), `channel-seconds`(3), `channel-move-tolerance`(0.25)
@@ -280,6 +309,7 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 | `roycore_portal_destination` | `/roycore portal setdest` 목적지 좌표 |
 | `roycore_portal_town_spot` | `/roycore portal settownspot` 마을 슬롯 중심 좌표 |
 | `roycore_portal_return_region` | `/roycore portal setreturn` 모서리 1·2 좌표 |
+| `roycore_portal_scroll_map` | **(1.2.1 신규)** 귀환 주문서 `FILLED_MAP` 고정 `map-id` (한 행, `id = 1`). 재시작 후 같은 그림 복원용 |
 
 - 두 달력 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가되므로 1.1.0 DB에 그대로 붙습니다. 기존 테이블·행은 수정하지 않습니다.
 - 1.0.0의 `roycore_portals` 테이블은 더 이상 사용하지 않습니다(기존 DB에 남아 있어도 무해).
@@ -332,20 +362,28 @@ Location destination = portals.getDestination();
 Location townSpot = portals.getTownSpot();
 TownPortalService townPortals = portals.getTownPortalService();
 int active = townPortals.activeCount();
+
+// (1.2.1) 귀환 주문서 커스텀 맵 (FILLED_MAP)
+ReturnScrollMapManager scrollMap = core.getReturnScrollMapManager();
+MapView scrollMapView = scrollMap.mapView();          // 없으면 지연 생성
+int scrollMapId = scrollMap.mapId();                   // DB에 저장된 고정 map-id
+boolean customMap = core.getPortalItemFactory().scrollCustomMap();
 ```
 
 - 1.2.0에서도 1.1.0 public 시그니처(`getBalance`, `addCoins`, `trySpendCoins`, `grantItemSafely`, `grantItemsSafely`, `countPendingItems`, `claimPendingRewards`, `withdrawCoins`, `createCoinItem`, `isAttendanceCoin`, `depositHeldCoin(Player, ItemStack)`, `AttendanceShop.registerHandler/registerGuard`, `PortalService`, `PortalItemFactory` 등)는 그대로 유지됩니다.
 - `depositHeldCoin(Player, ItemStack, EquipmentSlot)` 오버로드가 추가되었습니다(주 손/보조 손 지정).
 - `processDailyLogin(Player)`은 호환용으로만 남아 있으며 **1.2.0부터 보상을 지급하지 않습니다**(달력 상태만 준비). 일일 보상 지급은 `claimToday`를 사용하세요.
-- 신규 타입: `CalendarSnapshot`, `CalendarDay`, `CalendarDayStatus`(`CLAIMED`/`MISSED`/`TODAY`/`UPCOMING`), `CalendarClaimResult`, `ClaimStatus`, `AttendanceCalendar`, `AttendanceCalendarAutoOpen`, `SoundResolver`.
+- 신규 타입(1.2.1): `ReturnScrollMapManager`, `ScrollMapRenderer`(픽셀 아트 + `paint(MapCanvas)`), `PortalItemFactory#scrollCustomMap()`, `RoyCorePlugin#getReturnScrollMapManager()`.
+- 신규 타입(1.2.0): `CalendarSnapshot`, `CalendarDay`, `CalendarDayStatus`(`CLAIMED`/`MISSED`/`TODAY`/`UPCOMING`), `CalendarClaimResult`, `ClaimStatus`, `AttendanceCalendar`, `AttendanceCalendarAutoOpen`, `SoundResolver`.
 
 ---
 
 ## 10. 테스트 체크리스트 — 관리자/서버 로드
 
 - [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — ... 출석 달력 자동오픈=resource_pack ...` 출력
-- [ ] `plugins/RoyCore/config.yml` (`config-version: 3`) 생성, 1.1.0 설정이 있던 서버는 `config-v1.1.0.bak.yml` 자동 백업
-- [ ] `roycore.db`에 `roycore_attendance_calendar`, `roycore_attendance_calendar_state` 테이블 생성, 기존 `roycore_attendance` 행·잔액 유지
+- [ ] `plugins/RoyCore/config.yml` (`config-version: 4`, `portal.scroll.custom-map: true`, `material: "FILLED_MAP"`) 생성, 1.2.0 설정이 있던 서버는 `config-v1.2.0.bak.yml` 자동 백업
+- [ ] 서버 시작 로그에 `귀환 주문서 커스텀 맵 생성 — map-id=N` → 재시작 후 `귀환 주문서 커스텀 맵 복원 — map-id=N`(같은 숫자)
+- [ ] `roycore.db`에 `roycore_portal_scroll_map` 테이블 생성, 기존 출석·달력·포탈 좌표·잔액 유지
 - [ ] `/roycore info`에서 목적지·마을 중심·활성 마을 포탈 0개·복귀 영역·SQLite 표시, `/roycore reload` 오류 없음
 - [ ] 출석 상점에 `마을 포탈(15)`, `귀환 주문서(10)`, `황금 사과(5)`, `특수 인챈트 북(60)` 노출
 
@@ -375,6 +413,14 @@ int active = townPortals.activeCount();
 - [ ] **보조 손(오프핸드)**에 든 출석 코인으로 우클릭 → 보조 손에서 정확히 차감·입금
 - [ ] 일반 아이템(GOLD_NUGGET 등) 우클릭은 영향을 받지 않음
 
+### 포탈 — 귀환 주문서 (1.2.1 `FILLED_MAP` 그림)
+- [ ] `/roycore give scroll <닉> 1` → 손에 든 귀환 주문서가 **종이가 아닌 지도(양피지·보라/금색 테두리·포탈 소용돌이·`귀환` 글자)** 로 보임, 이름·로어·반짝임 유지
+- [ ] 주문서를 **우클릭(지도 사용으로 소비되지 않음)** 또는 손에 들고 F5 화면으로 봐도 같은 그림, 다른 플레이어가 봐도 같은 그림
+- [ ] 조합대 `PEP/EOE/PEP` 결과와 `/attendance shop` 귀환 주문서(10코인) 구매 결과도 같은 그림 주문서(1장씩)
+- [ ] 서버 재시작 후에도 같은 그림이 유지(로그의 map-id 동일), 기존에 받아 둔 `PAPER` 귀환 주문서도 그대로 우클릭→3초 채널링→귀환·1장 소모
+- [ ] 주문서를 여러 장 받으면 인벤토리에서 겹치지 않고 한 칸에 1장씩 들어감
+- [ ] `portal.scroll.custom-map: false` + `material: "PAPER"` + `/roycore reload` → 기존 종이 주문서·16장 스택으로 돌아감
+
 ### 포탈 — 귀환 주문서 (1.2.0 수정)
 - [ ] 필드에서 주문서 우클릭 → 3초 채널링 → 목적지로 이동 + **주문서 1장 감소**
 - [ ] **Multiverse-Inventories 사용 환경**: 인벤 공유가 없는 로비(월드 A)로 이동한 뒤, 다시 인벤 공유 월드(월드 B)로 돌아왔을 때 주문서가 **1장 줄어든 상태**로 남아 있음
@@ -390,14 +436,17 @@ int active = townPortals.activeCount();
 - [ ] 로비 복귀 영역: 들어가면 마지막 출발 위치로 자동 복귀, 파티클 표시
 
 ### 멀티 플러그인 API
-- [ ] `RoyCore-1.2.0.jar` + `RoyRPG-0.1.0.jar` 동시 로드 시 예외 없음, `RoyRPG` 상점의 특수 인챈트 북(60코인) 정상 구매
+- [ ] `RoyCore-1.2.1.jar` + `RoyRPG-0.2.1.jar` 동시 로드 시 예외 없음, `RoyRPG` 상점의 특수 인챈트 북(60코인) 정상 구매
 - [ ] (선택) `addCoins` / `trySpendCoins` / `getBalance` / `getCalendar` / `claimToday` 호출 결과 일치
 
 ---
 
 ## 11. 알려진 한계 · 참고
 
-- **실제 게임 클라이언트 테스트는 제작 환경에서 수행하지 못했습니다.** 서버 부팅·플러그인 로드·명령어·SQLite·달력 로직·GUI 인벤토리 구성·자동 오픈 상태 머신·조합법 등록·Display 엔티티 정리는 Paper 26.3 build 278 서버에서 자동 검증했지만, 플레이어 접속이 필요한 GUI 클릭·타이틀 표시·우클릭 입금·Multiverse 월드 이동은 위 체크리스트로 확인해 주세요.
+- 전통 Paper API만 사용: 인게임 지도는 `MapCanvas#setPixelColor`(java.awt.Color)로 그리며, 클라이언트에서는 맵 팔레트(기본 지도 색)로 가장 가까운 색으로 양자화되어 보입니다(보라·금색·크림·남보라 계열은 팔레트에 있어 구분 잘 됨).
+- 지도 데이터(`world/data/map_<id>.dat`)와 `roycore_portal_scroll_map`의 map-id가 함께 있어야 재시작 후 그림이 유지됩니다. 월드 폴더를 지우거나 맵 파일을 삭제하면 다음 부팅 때 새 맵(새 map-id)이 만들어집니다.
+- 지도는 `setLocked(true)`로 잠가 지도 확대·수정을 막습니다. `/give filled_map` 같은 외부 지도와 map-id가 겹치지 않도록 이 플러그인 전용 id를 씁니다.
+- 실제 게임 클라이언트 테스트는 제작 환경에서 수행하지 못했습니다. 서버 부팅·플러그인 로드·명령어·SQLite·달력 로직·GUI 인벤토리 구성·자동 오픈 상태 머신·조합법 등록·Display 엔티티 정리는 Paper 26.3 build 278 서버에서 자동 검증했지만, 플레이어 접속이 필요한 GUI 클릭·타이틀 표시·우클릭 입금·Multiverse 월드 이동·지도 그림의 인게임 표시는 위 체크리스트로 확인해 주세요.
 - **첫 접속일**: `Player#getFirstPlayed()`(서버가 기록한 그 플레이어의 첫 접속 시각)을 KST 날짜로 바꿔 사용합니다. 1.1.0에서 올라온 기존 플레이어는 첫 접속일이 과거라서, 이번 시즌의 지난 날들이 X로 보일 수 있습니다. 달력 시작일은 `roycore_attendance_calendar_state.first_join_date`에 저장되며, 나중에 바꾸려면 DB의 해당 값을 고치면 됩니다.
 - **리소스팩 자동 오픈**: 리소스팩을 `server.properties`의 설정 단계(configuration phase)에서 보내는 서버에서는 플레이 단계의 `PlayerResourcePackStatusEvent`가 오지 않을 수 있습니다. 이 경우 `fallback-delay-ticks`(기본 10초) 폴백으로 열립니다. 너무 늦다면 `fallback-delay-ticks`를 줄이거나 `auto-open.mode: delay`로 `delay-ticks`를 조정하세요.
 - 마을 포탈의 마지막 도착 자리 보정은 포탈 주변 8방향을 탐색합니다. 지형이 매우 좁거나 공중이면 포탈 발판 위치 그대로 도착할 수 있습니다.
@@ -419,12 +468,12 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 ├─ build.bat / build.sh
 ├─ README.md
 ├─ roy-core/                           ← 이 모듈
-│  ├─ build.gradle.kts (group com.roy.roycore, version 1.2.0, archivesName RoyCore)
+│  ├─ build.gradle.kts (group com.roy.roycore, version 1.2.1, archivesName RoyCore)
 │  ├─ README.md (이 문서)
 │  └─ src/main/
 │     ├─ resources/
-│     │  ├─ plugin.yml (version ${version} → 1.2.0)
-│     │  └─ config.yml (config-version: 3, attendance.calendar.* 추가)
+│     │  ├─ plugin.yml (version ${version} → 1.2.1)
+│     │  └─ config.yml (config-version: 4, portal.scroll.custom-map 추가)
 │     └─ java/com/roy/roycore/
 │        ├─ RoyCorePlugin.java
 │        ├─ config/ConfigManager.java (구버전 config 자동 백업·교체: v1.0.0/v1.1.0)
@@ -432,6 +481,8 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 │        ├─ util/RoyCoreKeys.java, Text.java, ItemUtil.java, SoundResolver.java (1.2.0)
 │        ├─ portal/
 │        │  ├─ PortalService.java (텔레포트 전 주문서 차감 + 실패 시 롤백)
+│        │  ├─ ReturnScrollMapManager.java (1.2.1 — FILLED_MAP 복원/생성·map-id SQLite 저장)
+│        │  ├─ ScrollMapRenderer.java (1.2.1 — 128×128 귀환 주문서 픽셀 아트·도트 글자)
 │        │  ├─ TownPortalService.java, TownPortalVisual.java, PortalItemFactory.java
 │        │  ├─ PortalListener.java, CombatTracker.java, ReturnPoint.java
 │        ├─ attendance/

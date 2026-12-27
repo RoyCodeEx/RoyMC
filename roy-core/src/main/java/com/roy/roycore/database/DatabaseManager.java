@@ -120,6 +120,14 @@ public final class DatabaseManager {
                 z INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
+            """,
+            // 1.2.1: 귀환 주문서 FILLED_MAP 전용 고정 map-id (한 행만 유지, id=1)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_portal_scroll_map (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                map_id INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
             """
     };
 
