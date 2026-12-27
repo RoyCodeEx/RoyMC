@@ -35,7 +35,6 @@ public final class TowerVisualListener implements Listener {
     @EventHandler
     public void onStart(RoyTowerStartEvent event) {
         for (Player player : enabled(event.getParticipants())) {
-            title(player, "무한의 탑", event.getModeLabel() + " · " + event.getStartFloor() + "층부터 시작");
             sound(player, Sound.BLOCK_END_PORTAL_SPAWN, 0.7f, 1.0f);
             burst(player, Particle.PORTAL, 40);
         }
