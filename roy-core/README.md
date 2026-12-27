@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.2.1)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.2.2)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,25 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 1. 1.2.1 변경 요약 (1.2.0 → 1.2.1)
+## 1. 1.2.2 변경 요약 (1.2.1 → 1.2.2)
+
+출석 상점의 귀환 주문서 진열 아이콘이 빈 종이(`PAPER`)로 보이던 문제를 고친 버전입니다.
+
+| 항목 | 1.2.1 | 1.2.2 |
+|---|---|---|
+| 상점 귀환 주문서 아이콘 | `attendance.shop.items.scroll.material: "PAPER"` (빈 종이) | **`"FILLED_MAP"`** — 상점 GUI에서도 귀환 주문서 그림(맵)으로 표시 |
+| 상점 아이콘 그림 | — | `AttendanceShop.buildDisplayItem`에서 `portal_scroll`/`portal_item` 상품이고 `portal.scroll.custom-map: true`면 실제 `ReturnScrollMapManager`의 `MapView`(128×128 그림)를 붙여 표시. 그릴 맵이 아직 없으면 일반 `FILLED_MAP`으로 표시 |
+| 특수 인챈트 북 안내 | "특수 인챈트 10종 중 1종" | **"특수 인챈트 20종 중 1종"** (RoyRPG 0.3.0 2차 인챈트 10종 추가에 맞춤) |
+| `config-version` | 4 | **5** — 1.2.1 설정은 `config-v1.2.1.bak.yml`로 자동 백업 후 교체 (DB 유지, `skill_book_example.enabled: true` 유지) |
+
+> **업그레이드 참고 (1.2.1 → 1.2.2)**
+> - 기존 `config.yml`(`config-version: 4`)은 `plugins/RoyCore/config-v1.2.1.bak.yml`로 백업되고 1.2.2 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 기존 DB의 출석·달력·복귀 좌표·포탈 좌표·귀환 주문서 `map-id`(`roycore_portal_scroll_map`)와 이미 발급된 `PAPER`·`FILLED_MAP` 주문서는 그대로 이어집니다.
+> - 상점 구매 결과 아이템(지급템)은 1.2.1과 동일하게 그림 `FILLED_MAP` 주문서입니다(바뀐 것은 상점 진열 아이콘).
+
+---
+
+## 1-1. 1.2.1 변경 요약 (1.2.0 → 1.2.1)
 
 귀환 주문서가 일반 종이(`PAPER`)와 구분되지 않던 문제를 해결한 버전입니다. 이제 귀환 주문서는 **코드로 그린 128×128 픽셀 그림이 들어간 `FILLED_MAP`** 입니다.
 
@@ -30,7 +48,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 1-1. 1.2.0 변경 요약 (1.1.0 → 1.2.0)
+## 1-2. 1.2.0 변경 요약 (1.1.0 → 1.2.0)
 
 1차 실전 테스트에서 나온 피드백 3건(출석 달력, 출석 코인 우클릭 무반응, Multiverse-Inventories 귀환 주문서 미소모)을 반영한 버전입니다.
 
@@ -71,7 +89,7 @@ depend: [RoyCore]
 api-version: '26.3'
 ```
 
-각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.2.1.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md` 4장을 참고하세요.
+각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.2.2.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md` 4장을 참고하세요.
 
 ---
 
@@ -83,7 +101,7 @@ api-version: '26.3'
 - 공통 저장소(mavenCentral·PaperMC)와 Java 25 툴체인·UTF-8 인코딩은 루트 `build.gradle.kts`의 `subprojects` 블록에서 상속됩니다.
 
 ### Windows에서 한 번에 빌드
-저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.2.1.jar`.
+저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.2.2.jar`.
 
 ### 명령줄에서 빌드 (저장소 루트에서 실행)
 ```bat
@@ -98,7 +116,7 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build       # 이 모듈만 빌드
 ./gradlew clean build           # settings.gradle.kts에 include된 모든 모듈을 clean 후 빌드
 ```
-성공하면 **`roy-core/build/libs/RoyCore-1.2.1.jar`** 가 생성됩니다.
+성공하면 **`roy-core/build/libs/RoyCore-1.2.2.jar`** 가 생성됩니다.
 
 > 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외).
 
@@ -108,9 +126,9 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 4. 서버 적용 & 첫 설정
 
-1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.2.1.jar`를 복사하고 서버를 재시작합니다.
+1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.2.2.jar`를 복사하고 서버를 재시작합니다.
 2. `plugins/RoyCore/config.yml`과 `roycore.db`가 자동 생성됩니다.
-   - 1.2.0에서 올라오면 기존 `config.yml`은 `config-v1.2.0.bak.yml`로 백업되고 새 1.2.1 기본 설정이 생성됩니다. (DB 유지)
+   - 1.2.1에서 올라오면 기존 `config.yml`은 `config-v1.2.1.bak.yml`로 백업되고 새 1.2.2 기본 설정이 생성됩니다. (DB 유지)
    - 1.1.0에서 올라오면 `config-v1.1.0.bak.yml`, 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
    - 서버 로그에 `귀환 주문서 커스텀 맵 생성 — map-id=N`(첫 부팅) 또는 `복원 — map-id=N`(재부팅)이 찍힙니다.
 3. 서버 안에서 OP가 아래를 차례로 실행합니다.
@@ -266,7 +284,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **4** (1.2.0 파일은 `config-v1.2.0.bak.yml`로 자동 백업 후 교체, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
+- `config-version`: **5** (1.2.1 파일은 `config-v1.2.1.bak.yml`로 자동 백업 후 교체, 1.2.0은 `config-v1.2.0.bak.yml`, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
 - `portal.scroll.custom-map`: **true** (1.2.1 신규) — true면 `FILLED_MAP` + 코드로 그린 귀환 주문서 그림, false면 아래 `material` 그대로 사용
 - `database.file-name`: SQLite 파일명 (기본 `roycore.db`)
 - `portal.*`: 아래 항목 모두 1.1.0과 동일
@@ -381,7 +399,7 @@ boolean customMap = core.getPortalItemFactory().scrollCustomMap();
 ## 10. 테스트 체크리스트 — 관리자/서버 로드
 
 - [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — ... 출석 달력 자동오픈=resource_pack ...` 출력
-- [ ] `plugins/RoyCore/config.yml` (`config-version: 4`, `portal.scroll.custom-map: true`, `material: "FILLED_MAP"`) 생성, 1.2.0 설정이 있던 서버는 `config-v1.2.0.bak.yml` 자동 백업
+- [ ] `plugins/RoyCore/config.yml` (`config-version: 5`, `portal.scroll.custom-map: true`, `material: "FILLED_MAP"`, 상점 `scroll.material: "FILLED_MAP"`) 생성, 1.2.1 설정이 있던 서버는 `config-v1.2.1.bak.yml` 자동 백업
 - [ ] 서버 시작 로그에 `귀환 주문서 커스텀 맵 생성 — map-id=N` → 재시작 후 `귀환 주문서 커스텀 맵 복원 — map-id=N`(같은 숫자)
 - [ ] `roycore.db`에 `roycore_portal_scroll_map` 테이블 생성, 기존 출석·달력·포탈 좌표·잔액 유지
 - [ ] `/roycore info`에서 목적지·마을 중심·활성 마을 포탈 0개·복귀 영역·SQLite 표시, `/roycore reload` 오류 없음
@@ -436,7 +454,8 @@ boolean customMap = core.getPortalItemFactory().scrollCustomMap();
 - [ ] 로비 복귀 영역: 들어가면 마지막 출발 위치로 자동 복귀, 파티클 표시
 
 ### 멀티 플러그인 API
-- [ ] `RoyCore-1.2.1.jar` + `RoyRPG-0.2.1.jar` 동시 로드 시 예외 없음, `RoyRPG` 상점의 특수 인챈트 북(60코인) 정상 구매
+- [ ] `RoyCore-1.2.2.jar` + `RoyRPG-0.3.0.jar` 동시 로드 시 예외 없음, `RoyRPG` 상점의 특수 인챈트 북(60코인) 정상 구매
+- [ ] `/attendance shop` 진열의 귀환 주문서 아이콘이 종이가 아니라 그려진 지도 그림으로 보이는지 확인
 - [ ] (선택) `addCoins` / `trySpendCoins` / `getBalance` / `getCalendar` / `claimToday` 호출 결과 일치
 
 ---
@@ -468,12 +487,12 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 ├─ build.bat / build.sh
 ├─ README.md
 ├─ roy-core/                           ← 이 모듈
-│  ├─ build.gradle.kts (group com.roy.roycore, version 1.2.1, archivesName RoyCore)
+│  ├─ build.gradle.kts (group com.roy.roycore, version 1.2.2, archivesName RoyCore)
 │  ├─ README.md (이 문서)
 │  └─ src/main/
 │     ├─ resources/
-│     │  ├─ plugin.yml (version ${version} → 1.2.1)
-│     │  └─ config.yml (config-version: 4, portal.scroll.custom-map 추가)
+│     │  ├─ plugin.yml (version ${version} → 1.2.2)
+│     │  └─ config.yml (config-version: 5, 상점 scroll 아이콘 FILLED_MAP)
 │     └─ java/com/roy/roycore/
 │        ├─ RoyCorePlugin.java
 │        ├─ config/ConfigManager.java (구버전 config 자동 백업·교체: v1.0.0/v1.1.0)

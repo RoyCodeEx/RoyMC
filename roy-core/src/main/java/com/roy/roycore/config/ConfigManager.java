@@ -17,8 +17,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
-    /** 1.2.1에서 4로 올림 (portal.scroll.custom-map — 귀환 주문서 FILLED_MAP 자동 그림 설정 추가). */
-    public static final int CURRENT_CONFIG_VERSION = 4;
+    /** 1.2.2에서 5로 올림 (출석 상점 귀환 주문서 아이콘 PAPER → FILLED_MAP, 특수 인챈트 북 20종 안내). */
+    public static final int CURRENT_CONFIG_VERSION = 5;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -140,9 +140,9 @@ public final class ConfigManager {
     }
 
     /**
-     * 1.2.0 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.2.1 기본 config로 교체합니다.
+     * 1.2.1 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.2.2 기본 config로 교체합니다.
      * (config-version 1 = 1.0.0 → config-v1.0.0.bak.yml, 2 = 1.1.0 → config-v1.1.0.bak.yml,
-     *  3 = 1.2.0 → config-v1.2.0.bak.yml)
+     *  3 = 1.2.0 → config-v1.2.0.bak.yml, 4 = 1.2.1 → config-v1.2.1.bak.yml)
      * DB 데이터는 건드리지 않습니다.
      */
     private void migrateIfNeeded() {
@@ -158,13 +158,14 @@ public final class ConfigManager {
         String backupName = version <= 1 ? "config-v1.0.0.bak.yml"
                 : version == 2 ? "config-v1.1.0.bak.yml"
                 : version == 3 ? "config-v1.2.0.bak.yml"
+                : version == 4 ? "config-v1.2.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.2.1 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore 1.2.2 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

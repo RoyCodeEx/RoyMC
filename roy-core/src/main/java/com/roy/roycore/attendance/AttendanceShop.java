@@ -2,6 +2,7 @@ package com.roy.roycore.attendance;
 
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.portal.PortalItemFactory;
+import com.roy.roycore.portal.ReturnScrollMapManager;
 import com.roy.roycore.util.ItemUtil;
 import com.roy.roycore.util.Text;
 import java.util.ArrayList;
@@ -25,6 +26,9 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.MapMeta;
+import org.bukkit.map.MapView;
 
 /** GUI attendance shop. Items and actions are fully config-driven and extensible by other plugins. */
 public final class AttendanceShop implements Listener {
@@ -251,7 +255,7 @@ public final class AttendanceShop implements Listener {
 
     private ItemStack buildDisplayItem(ShopItem item, Player player) {
         Map<String, String> placeholders = placeholders(player, item);
-        return ItemUtil.create(
+        ItemStack display = ItemUtil.create(
                 item.material(),
                 Math.max(1, item.rewardAmount()),
                 item.displayName(),
@@ -261,6 +265,28 @@ public final class AttendanceShop implements Listener {
                 false,
                 placeholders
         );
+        // 1.2.2: 귀환 주문서 상품 아이콘을 상점에서도 실제로 그려진 128×128 그림(맵)으로 보여 줍니다.
+        // (config의 attendance.shop.items.scroll.material: FILLED_MAP + portal.scroll.custom-map: true일 때)
+        if (isScrollAction(item.action()) && display.getType() == Material.FILLED_MAP && portalItemFactory.scrollCustomMap()) {
+            ItemMeta meta = display.getItemMeta();
+            if (meta instanceof MapMeta mapMeta) {
+                ReturnScrollMapManager maps = plugin.getReturnScrollMapManager();
+                MapView view = maps == null ? null : maps.mapView();
+                if (view != null) {
+                    mapMeta.setMapView(view);
+                    display.setItemMeta(meta);
+                }
+            }
+        }
+        return display;
+    }
+
+    private static boolean isScrollAction(String action) {
+        if (action == null) {
+            return false;
+        }
+        String key = action.trim().toLowerCase(Locale.ROOT);
+        return key.equals("portal_scroll") || key.equals("portal_item");
     }
 
     private Map<String, String> placeholders(Player player, ShopItem item) {

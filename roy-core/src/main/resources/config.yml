@@ -1,14 +1,16 @@
 # ============================================================
-#  RoyCore 1.2.1 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.2.2 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 4 (1.0.0·1.1.0·1.2.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 5 (1.0.0·1.1.0·1.2.0·1.2.1에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
-#    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml
+#    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
+#  - 1.2.2 변경: 출석 상점 귀환 주문서(scroll) 아이콘 PAPER → FILLED_MAP,
+#    상점에서도 귀환 주문서 그림(맵) 아이콘으로 표시, 특수 인챈트 북 안내 문구 20종 기준
 # ============================================================
-config-version: 4
+config-version: 5
 
 # ------------------------------------------------------------
 # 데이터베이스 (SQLite)
@@ -385,13 +387,15 @@ attendance:
         glow: true
         custom-model-data: -1
 
+      # 1.2.2: 아이콘을 빈 종이(PAPER)에서 FILLED_MAP으로 수정. portal.scroll.custom-map: true이면
+      # 상점 GUI에서도 실제로 그려진 귀환 주문서 그림(맵) 아이콘으로 표시됩니다.
       scroll:
         enabled: true
         slot: 13
         cost: 10
         action: "portal_scroll"
         amount: 1
-        material: "PAPER"
+        material: "FILLED_MAP"
         display-name: "<gradient:#7f5af0:#2cb67d><bold>귀환 주문서</bold></gradient>"
         lore:
           - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
@@ -430,7 +434,7 @@ attendance:
         material: "ENCHANTED_BOOK"
         display-name: "<gradient:#2cb67d:#7f5af0><bold>특수 인챈트 북</bold></gradient>"
         lore:
-          - "<gray>RoyRPG 특수 인챈트 10종 중 1종을 무작위로 지급합니다.</gray>"
+          - "<gray>RoyRPG 특수 인챈트 20종 중 1종을 무작위로 지급합니다.</gray>"
           - "<gray>모루에서 장비와 합성하면 1회용으로 소모됩니다.</gray>"
           - "<yellow>가격: {cost} 코인</yellow>"
           - "<gray>내 잔액: {balance} 코인</gray>"
