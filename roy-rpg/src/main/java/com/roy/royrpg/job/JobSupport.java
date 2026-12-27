@@ -30,6 +30,52 @@ public final class JobSupport {
         return m == Material.FISHING_ROD;
     }
 
+    /** 0.4.0: 농부 도구 — 나무/돌/철/다이아몬드/네더라이트 괭이. */
+    public static boolean isHoe(Material m) {
+        return m != null && m.name().endsWith("_HOE");
+    }
+
+    /** 인벤토리에 해당 재료가 몇 개 있는지 (0.4.0 벌목꾼 자동 묘목 인벤 우선 판정). */
+    public static int countItem(Player player, Material material) {
+        if (player == null || material == null) {
+            return 0;
+        }
+        int total = 0;
+        ItemStack[] contents = player.getInventory().getStorageContents();
+        if (contents == null) {
+            return 0;
+        }
+        for (ItemStack stack : contents) {
+            if (stack != null && stack.getType() == material) {
+                total += stack.getAmount();
+            }
+        }
+        return total;
+    }
+
+    /**
+     * 드롭 목록에서 지정 재료를 정확히 1개만 가로채 목록에서 제거합니다. (0.4.0 — 복사 0건)
+     * 제거했으면 true, 해당 재료가 없으면 false.
+     */
+    public static boolean takeOneItem(java.util.List<ItemStack> drops, Material material) {
+        if (drops == null || material == null) {
+            return false;
+        }
+        for (int i = 0; i < drops.size(); i++) {
+            ItemStack stack = drops.get(i);
+            if (stack == null || stack.getType() != material || stack.getAmount() <= 0) {
+                continue;
+            }
+            if (stack.getAmount() <= 1) {
+                drops.remove(i);
+            } else {
+                stack.setAmount(stack.getAmount() - 1);
+            }
+            return true;
+        }
+        return false;
+    }
+
     /** True when at least 1 durability point would remain after consuming {@code cost}. */
     public static boolean canConsume(ItemStack tool, int cost) {
         if (tool == null) {

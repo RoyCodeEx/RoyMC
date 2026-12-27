@@ -1,24 +1,23 @@
 # ============================================================
-#  RoyRPG 0.3.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.4.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
-#  - 0.3.0 변경(기본값):
-#    · 2차 특수 인챈트 10종 추가(총 20종): 빙결·검기 증폭·파쇄·화염폭·급소 / 2단 점프·착지 충격파·보호막·허기 절약·경보
-#        - 2차 인챈트는 PvE 전용 기본(각 enchants.<id>.allow-pvp: false — 켜면 PvP에도 적용)
-#        - 신속 ↔ 2단 점프/착지 충격파 상호 배타 기본 (enchants.allow-speed-with-double-jump: false → true로 허용)
-#        - 급소 ↔ 견인 항상 상호 배타
-#    · 대기 목록 5건: 회오리 피해(공격력×0.4)·넉백 1.3·1틱 지연 + f_chain 몹 직접 좌클릭 2번 스킬 /
-#        보조직업 연쇄 파괴 개별 ON/OFF(chop-tree.enabled, vein-mine.enabled) / 자동 묘목 개선(소모 유지·부족 안내·효과음) /
-#        빠른 나뭇잎 제거(fast-leaf-decay) / 확률·패시브 발동 피드백(jobs.feedback.enabled)
-#  - 0.2.1: 스킬 입력 기본값 = F 커맨드 체인(skills.input-mode: "f_chain") · 창 '견인' A안 target-distance 2.6
-#  - 0.2.0: 스킬 HUD 액션바, 승천·견인 1틱 지연, 파티클 이펙트 강화, 특수 인챈트 북 ENCHANTED_BOOK(기존 BOOK 호환)
-#  - 구현 범위: 007 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4) + 0.3.0 2차 인챈트 10종
-#    + 008-1 보조직업 4종(벌목꾼·광부·발굴가·낚시꾼, Lv.1~10)
+#  - 0.4.0 변경(기본값):
+#    · 5번째 보조직업 농부(farmer · 괭이): jobs.farmer.* / jobs.xp.crop: 6
+#        - Lv.3 수확량 보너스(drop-bonus-chance 0.20) / Lv.5 드롭 차감 자동 다시 심기
+#        - Lv.8 3×3 넓은 범위 수확(Shift+괭이, area-durability-mode: per_crop | per_use)
+#        - Lv.10 희귀 수확 보너스(rare-chance 0.03)
+#    · 벌목꾼 자동 묘목: 인벤 우선 → FastLeafDecay 잎 드롭의 첫 묘목 1개를 가로채 밑둥에 자동 심기
+#    · XP 획득 상단 보스바(xp-bossbar.*, 3초 뒤 자동 숨김) / 레벨업 중앙 타이틀·사운드·파티클(levelup.*)
+#    · 우측 3줄 미니 사이드바(sidebar.*, 기본 ON, 개인별 토글은 /roy → 내 설정)
+#    · /roy 통합 GUI 허브(일반 메뉴 + 관리자 메뉴·2단계 초기화·인챈트 북 20종·핵심 설정 토글·리로드)
+#    · /royrpg reset <플레이어> [weapons|jobs|all|full] (full = RoyCore 초기화 + RoyRPG 초기화)
+#  - 0.3.0: 2차 특수 인챈트 10종(총 20종) · 대기 5건 · f_chain 입력(기본) · 보조직업 4종
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
-#  - 0.2.1 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
-#    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
-#    0.1.0(config-version 1) → config-v0.1.0.bak.yml
+#  - 0.3.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#    0.3.0(config-version 4) → config-v0.3.0.bak.yml / 0.2.1(config-version 3) → config-v0.2.1.bak.yml
+#    0.2.0(config-version 2) → config-v0.2.0.bak.yml / 0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 4
+config-version: 5
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -319,6 +318,7 @@ jobs:
     excavate: 5
     area-excavate: 2
     fish: 10
+    crop: 6
   # 0.3.0 확률·패시브 발동 가시성 강화: 액션바 + 가벼운 효과음 + 반짝임 파티클
   feedback:
     enabled: true
@@ -385,6 +385,18 @@ jobs:
     treasure-bonus-chance: 0.10
     rare-chance: 0.03
     rare-coin-chance: 0.30
+  # 0.4.0 5번째 보조직업 농부 (괭이 *_HOE, Lv.1~10)
+  #  - Lv.3 수확량 보너스: 다 자란 작물 수확 시 drop-bonus-chance 확률로 +1개
+  #  - Lv.5 자동 다시 심기: 수확 드롭에서 씨앗 1개만 빼서 같은 자리에 age=0으로 즉시 재파종 (인벤 씨앗 0개여도 작동)
+  #  - Lv.8 3×3 넓은 범위 수확(Shift+괭이): 다 자란 작물만 · 내구도 1 자동 중단 보호
+  #      area-durability-mode: "per_crop"(수확 칸수당 1, 기본) | "per_use"(1회당 1)
+  #  - Lv.10 희귀 수확 보너스: rare-chance 확률로 황금 당근 / 추가 씨앗 / 코인 캡 연동
+  farmer:
+    drop-bonus-chance: 0.20
+    area-radius: 1
+    area-durability-mode: "per_crop"
+    rare-chance: 0.03
+    rare-coin-chance: 0.30
 
 # ------------------------------------------------------------
 # 출석 상점 연동 (RoyCore AttendanceShop action: royrpg:skill_book)
@@ -417,6 +429,51 @@ skill-book-shop:
     - barrier
     - hunger_saver
     - alert
+
+# ------------------------------------------------------------
+# 0.4.0 우측 3줄 미니 사이드바 Scoreboard (A안)
+#  - 기본 ON. 개인별 ON/OFF는 /roy → 내 설정 (royrpg_player_settings 테이블)
+#  - 다른 플러그인 스코어보드와 충돌하면 sidebar.enabled: false 로 즉시 끄기
+#  - 관리자 GUI(/roy → 핵심 설정 토글)에서도 전체 ON/OFF 가능
+# ------------------------------------------------------------
+sidebar:
+  enabled: true
+  refresh-ticks: 20
+  title: "✦ RoyMC"
+  line-1: "보조직업: {job}"
+  line-2: "스킬 모드: {mode}"
+  line-3: "출석 코인: {coins}"
+  job-none: "없음"
+  mode-on: "ON"
+  mode-off: "OFF"
+  mode-direct: "DIRECT"
+
+# ------------------------------------------------------------
+# 0.4.0 XP 획득 상단 보스바 (액션바 스킬 HUD와 충돌 없음)
+#  - XP를 얻을 때만 표시되고 duration-ticks(기본 60틱 = 3초) 뒤 자동 숨김
+#  - 자리표시자: {icon} {name} {level} {percent} {xp}
+#  - 개인별 ON/OFF는 /roy → 내 설정
+# ------------------------------------------------------------
+xp-bossbar:
+  enabled: true
+  duration-ticks: 60
+  color: "BLUE"          # PINK | BLUE | RED | GREEN | YELLOW | PURPLE | WHITE
+  overlay: "SOLID"       # SOLID | NOTCHED_6 | NOTCHED_10 | NOTCHED_12 | NOTCHED_20
+  format: "{icon} {name} Lv.{level} · {percent}% (+{xp} XP)"
+
+# ------------------------------------------------------------
+# 0.4.0 레벨업 순간 연출 (중앙 타이틀 + 축하 사운드 + 파티클)
+#  - 부제 형식: {name} Lv.{level} 달성! · [해금 내용] 해금
+#  - 마스터(직업 Lv.10 / 무기 Lv.12 두 번째 스킬)는 UI_TOAST_CHALLENGE_COMPLETE 사운드
+# ------------------------------------------------------------
+levelup:
+  enabled: true
+  title: "<gold><bold>레벨 업!</bold></gold>"
+  subtitle: "<white>{name} Lv.{level} 달성!</white>{unlock}"
+  unlock-format: " <aqua>· [{unlock}] 해금</aqua>"
+  fade-in-ticks: 5
+  stay-ticks: 40
+  fade-out-ticks: 10
 
 # ------------------------------------------------------------
 # 메시지 (MiniMessage)
@@ -478,5 +535,10 @@ messages:
   job-coin-capped: "<gray>오늘 보조직업 코인 보상 한도({cap}코인)에 도달했습니다.</gray>"
   job-coin-gained: "<gold>보조직업 보상으로 출석 코인 {coins}개를 획득했습니다.</gold> <gray>(오늘 {used}/{cap})</gray>"
   job-rare-found: "<gradient:#fbbf24:#f472b6><bold>희귀 발견!</bold></gradient> <white>{item}</white>"
-  job-unknown: "<red>알 수 없는 직업입니다.</red> <gray>가능: 벌목꾼, 광부, 발굴가, 낚시꾼</gray>"
+  job-unknown: "<red>알 수 없는 직업입니다.</red> <gray>가능: 벌목꾼, 광부, 발굴가, 낚시꾼, 농부</gray>"
+  job-feedback-crop-bonus: "<aqua>농부 수확 보너스!</aqua> <white>{item}</white> <gray>+1</gray>"
+  reset-usage: "<yellow>/royrpg reset <플레이어> [weapons|jobs|all|full]</yellow>"
+  reset-success: "<green>{player}의 {type} 초기화를 완료했습니다.</green> <gray>(인벤토리 아이템은 유지)</gray>"
+  reset-success-full: "<green>{player}를 처음 접속한 캐릭터 상태로 되돌렸습니다.</green> <gray>(코인·출석·레벨 전부 초기화 · 인벤토리 유지)</gray>"
+  reset-failed: "<red>{player}의 {type} 초기화에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
   info-header: "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>"

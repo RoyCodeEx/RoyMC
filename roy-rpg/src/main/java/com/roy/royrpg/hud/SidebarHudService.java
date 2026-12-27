@@ -1,0 +1,193 @@
+package com.roy.royrpg.hud;
+
+import com.roy.roycore.RoyCorePlugin;
+import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.job.JobType;
+import com.roy.royrpg.skill.SkillInputMode;
+import com.roy.royrpg.util.Msg;
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.scoreboard.Criteria;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Score;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.ScoreboardManager;
+
+/**
+ * 0.4.0 우측 3줄 미니 사이드바 Scoreboard (A안).
+ * <pre>
+ *   ✦ RoyMC
+ *   보조직업: 광부 Lv.4
+ *   스킬 모드: ON
+ *   출석 코인: 45
+ * </pre>
+ * 기본 ON({@code sidebar.enabled: true}) · 개인별 ON/OFF 토글({@link com.roy.royrpg.settings.PlayerToggleService})
+ * · {@code sidebar.refresh-ticks}(기본 20틱)마다 갱신 · 퇴장/종료 시 정리.
+ */
+public final class SidebarHudService {
+    public static final String OBJECTIVE_NAME = "royrpg_sidebar";
+
+    private final RoyRPGPlugin plugin;
+    private final Map<UUID, Scoreboard> boards = new HashMap<>();
+    private final Set<UUID> shown = new HashSet<>();
+    private BukkitTask task;
+
+    public SidebarHudService(RoyRPGPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void start() {
+        restartTask();
+    }
+
+    public void restartTask() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        long interval = Math.max(5, plugin.rpgConfig().sidebarRefreshTicks());
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, interval, interval);
+    }
+
+    public void stop() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            resetToMain(player);
+        }
+        boards.clear();
+        shown.clear();
+    }
+
+    /** 전역 사이드바 설정 변경(관리자 토글) 직후 모두 다시 그립니다. */
+    public void refreshAll() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            render(player);
+        }
+    }
+
+    public void tick() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (player.isOnline()) {
+                render(player);
+            }
+        }
+    }
+
+    public void refreshNow(Player player) {
+        if (player != null && player.isOnline()) {
+            render(player);
+        }
+    }
+
+    public void clearPlayer(UUID playerId) {
+        boards.remove(playerId);
+        shown.remove(playerId);
+    }
+
+    /** 이 플레이어에게 사이드바를 표시해야 하는지 (전역 설정 + 개인 토글). */
+    public boolean isEnabledFor(Player player) {
+        if (player == null) {
+            return false;
+        }
+        if (!plugin.rpgConfig().sidebarEnabled()) {
+            return false;
+        }
+        return plugin.toggles() == null || plugin.toggles().sidebarEnabled(player.getUniqueId());
+    }
+
+    public boolean isShown(UUID playerId) {
+        return playerId != null && shown.contains(playerId);
+    }
+
+    /** 테스트·문서용: 사이드바에 표시될 3줄의 MiniMessage 원문. */
+    public List<String> buildLines(Player player) {
+        List<String> lines = new ArrayList<>(3);
+        if (player == null) {
+            return lines;
+        }
+        UUID id = player.getUniqueId();
+        JobType active = plugin.jobService().activeJob(id);
+        String jobText;
+        if (active == null) {
+            jobText = plugin.rpgConfig().getString("sidebar.job-none", "없음");
+        } else {
+            jobText = active.displayName() + " Lv." + plugin.jobService().level(id, active);
+        }
+        String modeText;
+        if (plugin.rpgConfig().skillInputMode() == SkillInputMode.F_CHAIN) {
+            boolean on = plugin.skillChain().isEnabled(id);
+            modeText = on ? plugin.rpgConfig().getString("sidebar.mode-on", "ON")
+                    : plugin.rpgConfig().getString("sidebar.mode-off", "OFF");
+        } else {
+            modeText = plugin.rpgConfig().getString("sidebar.mode-direct", "DIRECT");
+        }
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        long coins = core == null ? 0L : core.getBalance(id);
+        lines.add(plugin.rpgConfig().getString("sidebar.line-1", "보조직업: {job}").replace("{job}", jobText));
+        lines.add(plugin.rpgConfig().getString("sidebar.line-2", "스킬 모드: {mode}").replace("{mode}", modeText));
+        lines.add(plugin.rpgConfig().getString("sidebar.line-3", "출석 코인: {coins}").replace("{coins}", String.valueOf(coins)));
+        return lines;
+    }
+
+    private void render(Player player) {
+        UUID id = player.getUniqueId();
+        if (!isEnabledFor(player)) {
+            if (shown.remove(id)) {
+                resetToMain(player);
+            }
+            return;
+        }
+        ScoreboardManager manager = Bukkit.getScoreboardManager();
+        if (manager == null) {
+            return;
+        }
+        Scoreboard board = boards.get(id);
+        Objective objective = board == null ? null : board.getObjective(OBJECTIVE_NAME);
+        if (board == null || objective == null) {
+            board = manager.getNewScoreboard();
+            objective = board.registerNewObjective(OBJECTIVE_NAME, Criteria.DUMMY,
+                    Msg.parse(plugin.rpgConfig().getString("sidebar.title", "✦ RoyMC"), Map.of()));
+            objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+            boards.put(id, board);
+        }
+        List<String> lines = buildLines(player);
+        int score = lines.size();
+        for (int i = 0; i < lines.size(); i++) {
+            Score entry = objective.getScore("roy_line_" + i);
+            entry.setScore(score - i);
+            entry.customName(Msg.parse(lines.get(i), Map.of()));
+            entry.numberFormat(NumberFormat.blank());
+        }
+        player.setScoreboard(board);
+        shown.add(id);
+    }
+
+    private void resetToMain(Player player) {
+        ScoreboardManager manager = Bukkit.getScoreboardManager();
+        if (manager != null && player != null && player.isOnline()) {
+            player.setScoreboard(manager.getMainScoreboard());
+        }
+    }
+
+    /** 관리자 토글용 전체 해제 — 모든 온라인 플레이어의 사이드바를 즉시 내립니다. */
+    public void clearAllShown() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (shown.remove(player.getUniqueId())) {
+                resetToMain(player);
+            }
+        }
+    }
+}

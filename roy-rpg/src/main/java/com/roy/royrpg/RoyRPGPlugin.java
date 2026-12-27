@@ -19,12 +19,17 @@ import com.roy.royrpg.enchants.ArmorEnchantTask;
 import com.roy.royrpg.enchants.EnchantBookService;
 import com.roy.royrpg.enchants.EnchantCombatListener;
 import com.roy.royrpg.enchants.SpecialEnchant;
+import com.roy.royrpg.gui.RoyMenu;
+import com.roy.royrpg.hud.SidebarHudService;
+import com.roy.royrpg.hud.XpBossBarService;
 import com.roy.royrpg.job.ExcavatorAbility;
+import com.roy.royrpg.job.FarmerAbility;
 import com.roy.royrpg.job.FisherAbility;
 import com.roy.royrpg.job.JobPassiveTask;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.LumberjackAbility;
 import com.roy.royrpg.job.MinerAbility;
+import com.roy.royrpg.settings.PlayerToggleService;
 import com.roy.royrpg.skill.SkillChainService;
 import com.roy.royrpg.skill.SkillCooldownService;
 import com.roy.royrpg.skill.SkillHudService;
@@ -59,16 +64,17 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * RoyRPG 0.3.0 — 007 MVP 18종(스킬 8 + 인챈트 10) + 2차 인챈트 10종(총 20종) + 008-1 보조직업 4종
- * + F 커맨드 체인 입력(기본)/direct 모드 + 2차 대기 목록 5건(회오리 개선·f_chain 몹 클릭, 연쇄 파괴 토글,
- * 자동 묘목 개선, 빠른 나뭇잎 제거, 확률 발동 피드백).
+ * RoyRPG 0.4.0 — 0.3.0의 스킬 8종·특수 인챈트 20종·보조직업 4종·F 커맨드 체인 입력 위에
+ * /roy 통합 GUI 허브, 우측 3줄 사이드바, XP 보스바, 레벨업 타이틀 연출, 5번째 보조직업 농부,
+ * 벌목꾼 잎 드롭 묘목 가로채기, 관리자 플레이어 초기화(/royrpg reset, /roy 2단계 확인)를 더합니다.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
-     * 0.3.0 config-version 4. 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은
-     * config-v0.2.0.bak.yml, 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
+     * 0.4.0 config-version 5. 0.3.0(config-version 4)은 config-v0.3.0.bak.yml, 0.2.1(config-version 3)은
+     * config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml, 0.1.0(config-version 1)은
+     * config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 4;
+    public static final int CURRENT_CONFIG_VERSION = 5;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -92,8 +98,13 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private ArmorEnchantListener armorEnchantListener;
     private AlertService alertService;
     private com.roy.royrpg.job.LumberjackAbility lumberjackAbility;
+    private FarmerAbility farmerAbility;
     private JobPassiveTask jobPassiveTask;
     private SkillInputDispatcher inputDispatcher;
+    private XpBossBarService xpBossBar;
+    private SidebarHudService sidebarHud;
+    private PlayerToggleService toggles;
+    private RoyMenu royMenu;
     private BukkitTask cacheCleanupTask;
 
     public static RoyRPGPlugin getInstance() {
@@ -147,8 +158,13 @@ public final class RoyRPGPlugin extends JavaPlugin {
         armorEnchantListener = new ArmorEnchantListener(this);
         alertService = new AlertService(this);
         lumberjackAbility = new com.roy.royrpg.job.LumberjackAbility(this);
+        farmerAbility = new FarmerAbility(this);
         jobPassiveTask = new JobPassiveTask(this);
         inputDispatcher = new SkillInputDispatcher(this);
+        xpBossBar = new XpBossBarService(this);
+        sidebarHud = new SidebarHudService(this);
+        toggles = new PlayerToggleService(this);
+        royMenu = new RoyMenu(this);
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -161,12 +177,16 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new MinerAbility(this), this);
         getServer().getPluginManager().registerEvents(new ExcavatorAbility(this), this);
         getServer().getPluginManager().registerEvents(new FisherAbility(this), this);
+        getServer().getPluginManager().registerEvents(farmerAbility, this);
+        getServer().getPluginManager().registerEvents(royMenu, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
         registerCommand("job", new JobCommand(this));
+        registerCommand("roy", royMenu);
 
         skillHud.start();
+        sidebarHud.start();
         marks.start();
         armorEnchantTask.start();
         alertService.start();
@@ -182,11 +202,12 @@ public final class RoyRPGPlugin extends JavaPlugin {
         for (Player player : getServer().getOnlinePlayers()) {
             weaponProficiency.load(player);
             jobService.load(player);
+            toggles.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.3.0 (스킬 8·인챈트 20종[1차 10 + 2차 10]·보조직업 4종, 입력="
-                + rpgConfig.skillInputMode().id() + ", 견인 target-distance=" + rpgConfig.pullTargetDistance()
-                + ", 2차 allow-speed-with-double-jump=" + rpgConfig.allowSpeedWithDoubleJump() + ")"
+        getLogger().info("RoyRPG 활성화 완료 — 0.4.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함], 입력="
+                + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
+                + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -220,6 +241,15 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (jobPassiveTask != null) {
                 jobPassiveTask.stop();
+            }
+            if (farmerAbility != null) {
+                farmerAbility.stop();
+            }
+            if (sidebarHud != null) {
+                sidebarHud.stop();
+            }
+            if (xpBossBar != null) {
+                xpBossBar.stop();
             }
             if (cacheCleanupTask != null) {
                 cacheCleanupTask.cancel();
@@ -308,6 +338,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (skillHud != null) {
             skillHud.restartTask();
         }
+        if (sidebarHud != null) {
+            sidebarHud.restartTask();
+        }
         // 0.3.0: 주기 태스크 간격 설정(보호막 task-interval-ticks, 경보 poll-ticks)을 다시 읽습니다.
         if (armorEnchantTask != null) {
             armorEnchantTask.start();
@@ -318,10 +351,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
     }
 
     /**
-     * 0.2.1 이하 구버전 config.yml을 백업하고 0.3.0 기본 config로 교체합니다.
-     * (0.1.0 → config-v0.1.0.bak.yml, 0.2.0 → config-v0.2.0.bak.yml, 0.2.1 → config-v0.2.1.bak.yml)
-     * (새 키 enchants.<2차 인챈트>.*, allow-speed-with-double-jump, 회오리 damage-ratio/knockback,
-     *  jobs.*.chop-tree/vein-mine/auto-sapling/fast-leaf-decay/feedback 적용)
+     * 0.3.0 이하 구버전 config.yml을 백업하고 0.4.0 기본 config로 교체합니다.
+     * (0.1.0 → config-v0.1.0.bak.yml, 0.2.0 → config-v0.2.0.bak.yml, 0.2.1 → config-v0.2.1.bak.yml,
+     *  0.3.0 → config-v0.3.0.bak.yml)
+     * (새 키 jobs.farmer.*, jobs.xp.crop, sidebar.*, xp-bossbar.*, levelup.* 적용)
      * DB 데이터는 건드리지 않습니다.
      */
     private void migrateConfigIfNeeded() {
@@ -337,13 +370,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
         String backupName = version <= 1 ? "config-v0.1.0.bak.yml"
                 : version == 2 ? "config-v0.2.0.bak.yml"
                 : version == 3 ? "config-v0.2.1.bak.yml"
+                : version == 4 ? "config-v0.3.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.3.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.4.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -356,6 +390,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
             Player player = event.getPlayer();
             weaponProficiency.load(player);
             jobService.load(player);
+            toggles.load(player);
+            sidebarHud.refreshNow(player);
         }
 
         @EventHandler
@@ -364,6 +400,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             UUID id = player.getUniqueId();
             jobService.unload(player);
             weaponProficiency.unload(player);
+            toggles.unload(id);
+            xpBossBar.clearPlayer(player);
+            sidebarHud.clearPlayer(id);
             combatState.clearPlayer(id);
             skillCooldowns.clearPlayer(id);
             skillChain.clearPlayer(id);
@@ -447,6 +486,54 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.3.0 경보(투구) 서비스. */
     public AlertService alertService() {
         return alertService;
+    }
+
+    /** 0.4.0 농부(5번째 보조직업) 서비스. */
+    public FarmerAbility farmerAbility() {
+        return farmerAbility;
+    }
+
+    /** 0.4.0 XP 획득 상단 보스바 서비스. */
+    public XpBossBarService xpBossBar() {
+        return xpBossBar;
+    }
+
+    /** 0.4.0 우측 3줄 미니 사이드바 서비스. */
+    public SidebarHudService sidebarHud() {
+        return sidebarHud;
+    }
+
+    /** 0.4.0 개인별 ON/OFF 토글 저장소(사이드바·XP 보스바). */
+    public PlayerToggleService toggles() {
+        return toggles;
+    }
+
+    /** 0.4.0 /roy 통합 GUI 허브. */
+    public RoyMenu royMenu() {
+        return royMenu;
+    }
+
+    /**
+     * 0.4.0 관리자 초기화: RoyRPG 쪽(무기 숙련도·보조직업·활성 직업·쿨타임·일일 코인 캡)을 처음 상태로 되돌립니다.
+     * RoyCore의 출석·코인까지 함께 초기화하려면 {@link RoyCorePlugin#getAttendanceService()#resetAll(UUID)} 또는
+     * {@code /royrpg reset <플레이어> full}을 사용하세요. 인벤토리 아이템은 건드리지 않습니다.
+     */
+    public boolean resetAll(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        try {
+            jobService.resetAll(playerId);
+            Player online = getServer().getPlayer(playerId);
+            if (online != null && online.isOnline()) {
+                skillHud.refreshNow(online);
+                sidebarHud.refreshNow(online);
+            }
+            return true;
+        } catch (RuntimeException ex) {
+            getLogger().log(Level.SEVERE, "RoyRPG 초기화 실패: " + playerId, ex);
+            return false;
+        }
     }
 
     public RoyCorePlugin core() {

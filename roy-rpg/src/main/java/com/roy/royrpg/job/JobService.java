@@ -3,6 +3,7 @@ package com.roy.royrpg.job;
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.db.RoyRpgDatabase;
+import com.roy.royrpg.hud.LevelUpEffects;
 import com.roy.royrpg.util.Msg;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -105,6 +106,11 @@ public final class JobService {
         return data == null ? null : data.activeJob;
     }
 
+    /** 0.4.0: 이 플레이어의 보조직업 캐시가 메모리에 있는지 (온라인 접속 시 load). */
+    public boolean hasData(UUID playerId) {
+        return playerId != null && cache.containsKey(playerId);
+    }
+
     public int level(UUID playerId, JobType job) {
         return progress(playerId, job).level;
     }
@@ -180,13 +186,20 @@ public final class JobService {
         plugin.database().saveJob(player.getUniqueId(), job.id(), progress.level, progress.xp, progress.mastered);
         if (masteredNow) {
             Msg.send(player, plugin, "job-mastered", Map.of("job", job.displayName()));
-            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+            LevelUpEffects.jobLevelUp(plugin, player, job.displayName(), progress.level, "", true);
         } else if (leveled) {
+            String unlock = unlockDescription(job, progress.level);
             Msg.send(player, plugin, "job-level-up", Map.of(
                     "job", job.displayName(),
                     "level", String.valueOf(progress.level),
-                    "unlock", unlockDescription(job, progress.level)));
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
+                    "unlock", unlock));
+            LevelUpEffects.jobLevelUp(plugin, player, job.displayName(), progress.level, unlock, false);
+        }
+        // 0.4.0: XP 획득 보스바 (⛏ 광부 Lv.4 · 62% (+12 XP)) — duration-ticks 뒤 자동 숨김
+        if (plugin.xpBossBar() != null) {
+            int need = plugin.rpgConfig().jobXpToNext(progress.level);
+            double ratio = progress.mastered || need <= 0 ? 1.0 : Math.min(1.0, progress.xp / (double) need);
+            plugin.xpBossBar().showJobXp(player, job, progress.level, ratio, amount);
         }
     }
 
@@ -218,6 +231,13 @@ public final class JobService {
                 case 5 -> "이중 입질";
                 case 8 -> "보물 확률↑";
                 case 10 -> "희귀 어획";
+                default -> "";
+            };
+            case FARMER -> switch (level) {
+                case 3 -> "수확량 보너스 (다 자란 작물 +1 확률)";
+                case 5 -> "자동 다시 심기 (수확 시 씨앗 1개로 즉시 재파종)";
+                case 8 -> "3×3 넓은 범위 수확 (Shift+괭이)";
+                case 10 -> "희귀 수확 보너스";
                 default -> "";
             };
         };
@@ -340,8 +360,27 @@ public final class JobService {
     }
 
     public void adminReset(Player target) {
-        PlayerJobs data = data(target.getUniqueId());
+        if (target == null) {
+            return;
+        }
+        resetJobs(target.getUniqueId());
+    }
+
+    // ------------------------------------------------------------------
+    // 0.4.0 관리자 초기화 / 레벨 조정
+    // ------------------------------------------------------------------
+
+    /** 보조직업 전체 초기화: 모든 직업 Lv.1·XP 0·마스터 해제, 활성 직업/전환 쿨타임/전투락/일일 코인 캡 초기화. */
+    public void resetJobs(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        PlayerJobs data = cache.get(playerId);
         if (data == null) {
+            // 온라인 캐시가 없으면 DB 행을 지워 처음 접속한 상태와 같게 합니다.
+            plugin.database().deleteJobRows(playerId);
+            plugin.database().deletePlayerJob(playerId);
+            plugin.database().deleteDailyCoins(playerId);
             return;
         }
         for (JobType job : JobType.values()) {
@@ -349,11 +388,68 @@ public final class JobService {
             progress.level = 1;
             progress.xp = 0;
             progress.mastered = false;
-            plugin.database().saveJob(target.getUniqueId(), job.id(), 1, 0, false);
+            plugin.database().saveJob(playerId, job.id(), 1, 0, false);
         }
         data.activeJob = null;
         data.lastSwitchAt = 0;
-        saveAll(target.getUniqueId());
+        data.lastCombatAt = 0;
+        saveAll(playerId);
+        plugin.database().deleteDailyCoins(playerId);
+    }
+
+    /** 보조직업 레벨을 모든 직업에 delta만큼 더합니다 (최대 레벨에서 상한). */
+    public void adminAddLevels(UUID playerId, int delta) {
+        PlayerJobs data = cache.get(playerId);
+        if (data == null) {
+            return;
+        }
+        int maxLevel = plugin.rpgConfig().jobMaxLevel();
+        for (JobType job : JobType.values()) {
+            JobProgress progress = data.progress.get(job);
+            int next = Math.max(1, Math.min(maxLevel, progress.level + delta));
+            progress.level = next;
+            progress.xp = 0;
+            progress.mastered = next >= maxLevel;
+            plugin.database().saveJob(playerId, job.id(), progress.level, 0, progress.mastered);
+        }
+    }
+
+    /** 보조직업 레벨을 모든 직업에 level로 지정합니다 (Lv.10 최대 버튼). */
+    public void adminSetAllLevels(UUID playerId, int level) {
+        PlayerJobs data = cache.get(playerId);
+        if (data == null) {
+            return;
+        }
+        int maxLevel = plugin.rpgConfig().jobMaxLevel();
+        int clamped = Math.max(1, Math.min(maxLevel, level));
+        for (JobType job : JobType.values()) {
+            JobProgress progress = data.progress.get(job);
+            progress.level = clamped;
+            progress.xp = 0;
+            progress.mastered = clamped >= maxLevel;
+            plugin.database().saveJob(playerId, job.id(), progress.level, 0, progress.mastered);
+        }
+    }
+
+    /** 0.4.0 RoyRPG 전체 초기화: 보조직업 + 무기 숙련도 + 스킬 쿨타임/선택/스킬 모드/전투 상태. (인벤토리 유지) */
+    public void resetAll(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        resetJobs(playerId);
+        plugin.weaponProficiency().resetWeapons(playerId);
+        if (plugin.skillCooldowns() != null) {
+            plugin.skillCooldowns().clearPlayer(playerId);
+        }
+        if (plugin.skillSelection() != null) {
+            plugin.skillSelection().clearPlayer(playerId);
+        }
+        if (plugin.skillChain() != null) {
+            plugin.skillChain().clearPlayer(playerId);
+        }
+        if (plugin.combatState() != null) {
+            plugin.combatState().clearPlayer(playerId);
+        }
     }
 
     public void adminAddXp(Player target, JobType job, int amount) {

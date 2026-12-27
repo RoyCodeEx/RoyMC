@@ -1,10 +1,63 @@
-# roy-rpg — RoyRPG 0.3.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.4.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.2의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건(회오리 개선·f_chain 몹 클릭, 연쇄 파괴 토글, 자동 묘목 개선, 빠른 나뭇잎 제거, 확률 발동 피드백)** 입니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)** 입니다. RoyCore 1.3.0의 공개 API 위에 붙습니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
+
+---
+
+## 0. 0.4.0 변경 요약 (0.3.0 → 0.4.0)
+
+### 0-1. `/roy` 통합 GUI 허브 (별칭 `/roygui`, `/roymenu`)
+
+| 화면 | 내용 |
+|---|---|
+| **MAIN** (27칸) | `출석 달력` → RoyCore 달력 GUI 즉시 오픈 · `출석 상점` → RoyCore 상점 GUI 즉시 오픈 · `내 숙련도 / 스킬`(무기 4계열 Lv·XP·해금 스킬) · `보조직업 선택/전환`(5개 직업 아이콘 클릭 즉시 선택/전환, 현재 활성 표시) · `내 설정`(스킬 모드 ON/OFF · 사이드바 ON/OFF · XP 보스바 ON/OFF) · 권한자(`roycore.admin`/`royrpg.admin`/OP)에게만 우측 하단 **`관리자 메뉴`** |
+| **ADMIN** | `플레이어 관리 & 초기화` · `특수 인챈트 북 20종 지급` · `핵심 설정 토글` · `플러그인 리로드`(RoyCore+RoyRPG 즉시 리로드) |
+| **ADMIN_PLAYERS → ADMIN_PLAYER_ACTION** | 접속 중인 플레이어 머리 클릭 → 무기 4계열 / 보조직업 전체 **`+1` · `+5` · `Lv.10(최대)` · `초기화`** 버튼 + 빨간 **`전체 초기화 (코인·출석·레벨)`** → **2단계 확인 GUI(`[확인]` / `[취소]`)** → `RoyCore.resetAll` + `RoyRPG.resetAll` 동시 실행. **인벤토리 아이템은 절대 삭제하지 않음** |
+| **ADMIN_BOOKS** | 특수 인챈트 북 20종 아이콘 목록 — 클릭 시 즉시 본인 인벤토리에 1권 지급 |
+| **ADMIN_TOGGLES** | 클릭 즉시 ON/OFF + **`config.yml` 저장(주석 유지) + 리로드**: 입력 모드(`f_chain`↔`direct`) · `Chop Tree` · `VeinMine` · `FastLeafDecay` · `신속 ↔ 2단 점프 배타`(`allow-speed-with-double-jump`) · `사이드바` 전체 ON/OFF |
+
+### 0-2. 5번째 보조직업 농부 (`JobType.FARMER`, 괭이 `*_HOE`)
+
+| 레벨 | 효과 | 설정 |
+|---|---|---|
+| Lv.3 | **수확량 보너스** — 다 자란 작물 수확 시 확률로 +1개 + `JobFeedback`(액션바·소리·파티클) | `jobs.farmer.drop-bonus-chance: 0.20` |
+| Lv.5 | **자동 다시 심기(드롭 차감 방식)** — `block.getDrops(tool, player)`에서 **씨앗 1개만 차감**(밀→`WHEAT_SEEDS`, 비트→`BEETROOT_SEEDS`, 당근→`CARROT`, 감자→`POTATO`, 네더 사마귀→`NETHER_WART`)하고 `setDropItems(false)` 후 나머지만 직접 드롭 → 같은 자리에 `age=0` 즉시 재파종. **인벤 씨앗 0개여도 작동 · 복사 0건**, 드롭에 씨앗이 없으면 재파종 건너뜀 | `jobs.xp.crop: 6` |
+| Lv.8 | **3×3 넓은 범위 수확 (`Shift + 괭이`)** — **다 자란 작물만** 수확(덜 자란 작물 절대 보호) · 보호 구역 비활성 · 내구도는 실제 수확 칸수만큼 1씩(`per_crop`, 밑둥 포함 최대 9) 또는 1회당 1(`per_use`) · **내구도 1 자동 중단 보호**. Lv.5 자동 다시 심기가 해금돼 있으면 3×3 작물에도 동일 적용 | `jobs.farmer.area-radius: 1`, `jobs.farmer.area-durability-mode: "per_crop"`(`"per_use"`로 한 줄 전환) |
+| Lv.10 | **희귀 수확 보너스** — 황금 당근 / 추가 씨앗 ×2 / 코인 캡 연동(`grantJobCoins`) + `job-rare-found` 피드백 | `jobs.farmer.rare-chance: 0.03`, `jobs.farmer.rare-coin-chance: 0.30` |
+
+- XP: 다 자란 작물 수확 시 `jobs.xp.crop: 6`(칸마다). 미성숙 작물 0 XP·0 보너스.
+- 완성 상태로 플레이어가 직접 설치(`BlockPlaceEvent`)한 작물은 보상·재파종 대상에서 제외(설치/복사 악용 방지, 30분 TTL).
+
+### 0-3. 벌목꾼 자동 묘목 개선 (0.4.0)
+
+1. 밑둥을 캔 직후 인벤토리에 해당 묘목이 있으면 → **즉시 1개 소모해 심기**(기존 유지, `consume-item: true`).
+2. 인벤토리에 없으면 → **`FastLeafDecay`가 잎을 부수며 떨어지는 첫 번째 해당 묘목 1개를 가로채**(드롭에서 1개만 제거, `JobSupport.takeOneItem`) 비어 있는 밑둥 자리에 자동 심기(풀 심기 소리 + 파티클).
+3. 잎에서도 묘목이 나오지 않았을 때만 짧은 안내 액션바(`job-sapling-missing`) 1회.
+
+### 0-4. 가시성 개편 — XP 보스바 · 레벨업 타이틀 · 우측 3줄 사이드바
+
+- **XP 보스바** (`XpBossBarService`, adventure BossBar): 플레이어별 1개 재사용, XP 획득 시 `⛏ 광부 Lv.4 · 62% (+12 XP)` / `⚔ 검 Lv.5 · 34% (+15 XP)` 표시 후 `xp-bossbar.duration-ticks`(기본 60틱 = 3초) 뒤 자동 숨김. 액션바 스킬 HUD와 충돌 없음. 개인별 ON/OFF(`/roy` → 내 설정).
+- **레벨업 연출** (`LevelUpEffects`): 중앙 타이틀 `레벨 업!` / `{대상} Lv.{N} 달성! · [검기] 해금`(새 스킬·직업 능력 해금 시) + `ENTITY_PLAYER_LEVELUP`(마스터: 직업 Lv.10 / 무기 Lv.12는 `UI_TOAST_CHALLENGE_COMPLETE`) + `TOTEM_OF_UNDYING`·`FIREWORK` 파티클.
+- **사이드바** (`SidebarHudService`, A안): 제목 `✦ RoyMC`, 줄 1 `보조직업: 광부 Lv.4`(미선택 `없음`), 줄 2 `스킬 모드: ON`(OFF/`DIRECT`), 줄 3 `출석 코인: 45`(RoyCore 잔액). 기본 ON(`sidebar.enabled: true`), `sidebar.refresh-ticks: 20`, 개인별 ON/OFF는 `royrpg_player_settings` 테이블에 저장, 퇴장 시 정리, 다른 플러그인 스코어보드와 충돌하면 `sidebar.enabled: false`로 즉시 끄기.
+
+### 0-5. 관리자 초기화 명령어
+
+- `/royrpg reset <플레이어> [weapons|jobs|all|full]` (권한 `royrpg.admin`, 기본 `all`, 탭 완성)
+  - `weapons` = 무기 숙련도 4계열 Lv.1·XP 0 (`WeaponProficiencyService.resetWeapons`)
+  - `jobs` = 보조직업 5종 Lv.1·XP 0·마스터 해제·활성 직업 없음·전환 쿨타임/전투락·일일 코인 캡 초기화 (`JobService.resetJobs`)
+  - `all` = RoyRPG 전체(무기+보조직업+스킬 쿨타임/선택/스킬 모드/전투 상태) (`JobService.resetAll` / `RoyRPGPlugin.resetAll`)
+  - `full` = **RoyCore.resetAll(출석·코인) + RoyRPG.resetAll 를 함께 실행** — 처음 접속한 캐릭터 상태로 원샷 리셋
+- 인벤토리 아이템·대기 보관함은 어떤 초기화에서도 삭제하지 않습니다.
+
+### 0-6. 기타
+
+- `config-version: 5` — 0.3.0(`config-version: 4`) 설정은 `config-v0.3.0.bak.yml`로 자동 백업 후 교체(DB 유지).
+- 새 클래스: `FarmerAbility`, `XpBossBarService`, `LevelUpEffects`, `SidebarHudService`, `PlayerToggleService`(settings), `RoyMenu`(gui), `ConfigFileEditor`(util).
+- 새 SQLite 테이블: `royrpg_player_settings (player_uuid, sidebar, xp_bar, updated_at)` — 기존 4개 + 1 = 총 5개.
 
 ---
 
@@ -247,17 +300,19 @@
 | `/royrpg givebook <플레이어> <인챈트id\|이름> [수량]` | 특수 인챈트 북 지급 (admin). 수량만큼 ENCHANTED_BOOK 단품 지급 |
 | `/royrpg xp <플레이어> <weapon\|job> <계열\|직업> <수치>` | XP 지급 (admin) |
 | `/royrpg setlevel <플레이어> <weapon\|job> <계열\|직업> <레벨>` | 레벨 설정 (admin) — 스킬 해금 테스트에 사용 |
+| **`/royrpg reset <플레이어> [weapons\|jobs\|all\|full]`** | **0.4.0** 관리자 플레이어 초기화(기본 `all`). `full` = RoyCore 출석·코인 + RoyRPG 전체 원샷 리셋. 인벤토리 아이템은 유지 (admin) |
+| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 |
 | `/job status` | 보조직업 상태 |
 | `/job list` | 직업별 해금 목록 |
-| `/job choose <벌목꾼\|광부\|발굴가\|낚시꾼>` / `/job switch <직업>` | 직업 선택·전환 |
+| `/job choose <벌목꾼\|광부\|발굴가\|낚시꾼\|농부>` / `/job switch <직업>` | 직업 선택·전환 |
 
 - 권한: `royrpg.use`(기본 true), `royrpg.admin`(기본 op).
 - 인챈트 id: `lifesteal`, `lightning`, `ascend`, `mark`, `frost_arrow`, `pull`, `night_vision`, `health`, `jump`, `speed`.
-- 무기 계열 id: `sword`, `axe_mace`, `bow_crossbow`, `spear_trident`. 직업 id: `lumberjack`, `miner`, `excavator`, `fisher`.
+- 무기 계열 id: `sword`, `axe_mace`, `bow_crossbow`, `spear_trident`. 직업 id: `lumberjack`, `miner`, `excavator`, `fisher`, **`farmer`**(0.4.0).
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 4`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 5`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -286,6 +341,16 @@
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.3.0 → 0.4.0 config 변경 키
+
+- **값 변경**: `config-version` 4→5
+- **신규 농부**: `jobs.xp.crop: 6` · `jobs.farmer.drop-bonus-chance: 0.20` · `jobs.farmer.area-radius: 1` · `jobs.farmer.area-durability-mode: "per_crop"` · `jobs.farmer.rare-chance: 0.03` · `jobs.farmer.rare-coin-chance: 0.30`
+- **신규 사이드바**: `sidebar.enabled: true` · `sidebar.refresh-ticks: 20` · `sidebar.title` · `sidebar.line-1/2/3` · `sidebar.job-none` · `sidebar.mode-on/off/direct`
+- **신규 XP 보스바**: `xp-bossbar.enabled: true` · `xp-bossbar.duration-ticks: 60` · `xp-bossbar.color: "BLUE"` · `xp-bossbar.overlay: "SOLID"` · `xp-bossbar.format: "{icon} {name} Lv.{level} · {percent}% (+{xp} XP)"`
+- **신규 레벨업**: `levelup.enabled: true` · `levelup.title` · `levelup.subtitle` · `levelup.unlock-format` · `levelup.fade-in-ticks/stay-ticks/fade-out-ticks: 5/40/10`
+- **신규 메시지**: `job-feedback-crop-bonus`, `reset-usage`, `reset-success`, `reset-success-full`, `reset-failed` (`job-unknown` 문구에 농부 추가)
+- 마이그레이션: 0.3.0(`config-version: 4`) → `config-v0.3.0.bak.yml` 자동 백업 후 교체(DB 유지)
 
 ### 0.2.1 → 0.3.0 config 변경 키
 
@@ -322,6 +387,7 @@
 | `royrpg_jobs` | `(player_uuid, job)` → `level`, `xp`, `mastered`, `updated_at` |
 | `royrpg_player_job` | `player_uuid` → `active_job`, `last_switch_at` |
 | `royrpg_daily_coins` | `(player_uuid, day)` → `coins` (Asia/Seoul 날짜 기준) |
+| **`royrpg_player_settings`** | **0.4.0** `player_uuid` → `sidebar`, `xp_bar`(1=ON), `updated_at` — 개인별 UI 토글 |
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
 - 0.2.0·0.2.1에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯·F 체인 스킬 모드/대기 상태는 메모리 상태입니다(재접속 시 선택 슬롯 `FIRST`, 스킬 모드는 `skills.f-chain.default-enabled`).
@@ -340,6 +406,26 @@
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.4.0 `/roy` GUI · 농부 · 초기화 · 가시성
+- [ ] `/roy` → 27칸 통합 메뉴: 출석 달력/출석 상점 클릭 시 각각 RoyCore GUI가 바로 열림
+- [ ] `보조직업 선택/전환` → 5개 직업(**농부** 포함) 아이콘, 현재 활성 표시, 클릭 즉시 선택/전환(쿨타임·전투락 중엔 안내 메시지)
+- [ ] `내 설정` → 스킬 모드·사이드바·XP 보스바 클릭 토글(다시 열면 상태 아이콘 반영). 사이드바 끄면 우측 스코어보드 사라짐
+- [ ] 권한자에게만 MAIN 우측 하단 `관리자 메뉴` 표시(일반 플레이어는 안 보임)
+- [ ] 관리자 메뉴 → `플레이어 관리 & 초기화` → 플레이어 머리 → `+1/+5/Lv.10(최대)/초기화` 동작 확인 → `전체 초기화` → `[확인]` 시 코인·출석·무기·보조직업 모두 초기화되고 **인벤토리 아이템은 그대로**
+- [ ] `특수 인챈트 북 20종 지급` → 아이콘 클릭 시 인벤에 1권 지급(이름·로어 확인)
+- [ ] `핵심 설정 토글` → 각 버튼 클릭 시 안내 메시지 + `plugins/RoyRPG/config.yml` 값 변경(주석 유지) + 즉시 반영, `/royrpg reload`·`플러그인 리로드` 정상
+- [ ] **농부**: `/job choose farmer` → 다 자란 밀·당근·감자·비트·네더 사마귀 수확 시 XP 6, Lv.3에서 확률 +1(액션바 "농부 수확 보너스!")
+- [ ] 농부 Lv.5: 씨앗 없이 다 자란 작물 수확 → 같은 자리에 즉시 age 0 재파종, 드롭은 1개 줄어 있음(복사 없음)
+- [ ] 농부 Lv.8: Shift+괭이로 3×3 수확 — 덜 자란 작물은 그대로, 내구도는 수확 칸수만큼 감소(`area-durability-mode: "per_use"`로 바꾸면 1회당 1), 내구도 1에서 멈춤
+- [ ] 농부 Lv.10: 가끔 황금 당근/추가 씨앗/코인(일일 캡) 보상 + "희귀 발견!" 표시
+- [ ] 벌목꾼 Lv.8: 인벤에 묘목 있으면 1개 소모해 심음 → 없으면 잎(빠른 나뭇잎 제거)에서 떨어진 첫 묘목을 밑둥에 자동 심기(묘목 드롭 1개 줄어듦) → 잎에서도 없을 때만 "묘목이 부족해…" 안내 1회
+- [ ] XP를 얻으면 상단 보스바 `⛏ 광부 Lv.4 · 62% (+12 XP)` / `⚔ 검 Lv.5 · 34% (+15 XP)`가 3초간 뜨고 사라짐(액션바 스킬 HUD와 안 겹침)
+- [ ] 레벨업 시 중앙 타이틀 `레벨 업!` / `{대상} Lv.{N} 달성! · [스킬] 해금` + 축하음 + 파티클(직업 Lv.10·무기 Lv.12는 더 화려한 소리)
+- [ ] 우측 3줄 사이드바: `✦ RoyMC` / `보조직업: …` / `스킬 모드: ON|OFF|DIRECT` / `출석 코인: N` — 직업·코인 변경 시 1초 내 갱신, 재접속 후 개인 토글 유지
+- [ ] `/royrpg reset <닉> weapons|jobs|all|full` 각각 동작, `full`은 출석·코인까지 초기화(달력 새 1일차)
+- [ ] 업데이트 후 확인 (0.3.0 → 0.4.0): 첫 기동 로그에 `구버전(config-version=4) config.yml을 config-v0.3.0.bak.yml(으)로 백업...` + `RoyRPG 활성화 완료 — 0.4.0 (... 보조직업 5종...)` 확인
+
 
 ### 0.2.1 F 커맨드 체인 (기본값 `skills.input-mode: "f_chain"`)
 - [ ] 검을 들면 액션바 `✦ 스킬 모드 ON · [F] 선택 | 검기 / 발도` (기본 `default-enabled: true`)

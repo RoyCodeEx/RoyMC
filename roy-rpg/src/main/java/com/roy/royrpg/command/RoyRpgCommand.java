@@ -1,5 +1,6 @@
 package com.roy.royrpg.command;
 
+import com.roy.roycore.RoyCorePlugin;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
@@ -11,7 +12,9 @@ import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -82,6 +85,12 @@ public final class RoyRpgCommand implements TabExecutor {
                     return true;
                 }
                 handleSetLevel(sender, args);
+            }
+            case "reset" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                handleReset(sender, args);
             }
             default -> Msg.send(sender, plugin, "unknown-command", Map.of());
         }
@@ -180,15 +189,16 @@ public final class RoyRpgCommand implements TabExecutor {
     }
 
     private void sendInfo(CommandSender sender) {
-        int tables = 4;
+        int tables = 5;
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
-                        + "<newline><gray>0.3.0: 2차 인챈트 10종(빙결·검기 증폭·파쇄·화염폭·급소·2단 점프·착지 충격파·보호막·허기 절약·경보) — PvE 전용 기본, 신속↔2단 점프/착지 배타(allow-speed-with-double-jump)</gray>"
-                        + "<newline><gray>0.3.0 대기 5건: 회오리 피해·넉백 1.3(1틱 지연) + f_chain 몹 좌클릭 2번 스킬 / 연쇄 파괴 토글 / 자동 묘목 개선 / 빠른 나뭇잎 제거 / 확률 발동 피드백</gray>"
-                        + "<newline><gray>스킬 8종 · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 4종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
-                        + "<newline><gray>10초 되돌리기(undo): 미구현(확정 제외) · 자동 제련/자석/추가 직업: 미구현</gray>"
-                        + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins (" + tables + "개)</gray>"
+                        + "<newline><gray>0.4.0: /roy 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 농부(5번째 보조직업)</gray>"
+                        + "<newline><gray>농부: Lv.3 수확 보너스 / Lv.5 드롭 차감 자동 다시 심기 / Lv.8 3×3 수확(Shift+괭이) / Lv.10 희귀 보너스</gray>"
+                        + "<newline><gray>벌목꾼 자동 묘목: 인벤 우선 → FastLeafDecay 잎 드롭 첫 묘목 1개 자동 심기</gray>"
+                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|all|full] · /roy 관리자 메뉴(2단계 초기화)</gray>"
+                        + "<newline><gray>스킬 8종 · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
+                        + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
                 Map.of());
     }
@@ -278,6 +288,73 @@ public final class RoyRpgCommand implements TabExecutor {
         }
     }
 
+    /**
+     * 0.4.0: /royrpg reset &lt;플레이어&gt; [weapons|jobs|all|full] — 관리자 플레이어 초기화.
+     * full = RoyCore.resetAll(출석·코인) + RoyRPG.resetAll(무기·보조직업·쿨타임) 원샷 리셋. (인벤토리 유지)
+     */
+    private void handleReset(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            Msg.send(sender, plugin, "reset-usage", Map.of());
+            return;
+        }
+        UUID targetId = resolveTargetUuid(args[1]);
+        if (targetId == null) {
+            Msg.sendRaw(sender, plugin, "<red>플레이어를 찾을 수 없습니다: " + args[1] + "</red>", Map.of());
+            return;
+        }
+        String targetName = displayName(args[1]);
+        String mode = args.length >= 3 ? args[2].toLowerCase(java.util.Locale.ROOT) : "all";
+        switch (mode) {
+            case "weapons", "weapon", "무기" -> plugin.weaponProficiency().resetWeapons(targetId);
+            case "jobs", "job", "직업" -> plugin.jobService().resetJobs(targetId);
+            case "all", "전체" -> plugin.resetAll(targetId);
+            case "full", "전체초기화", "풀" -> {
+                RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+                boolean coreOk = core == null || core.getAttendanceService() == null
+                        || core.getAttendanceService().resetAll(targetId);
+                plugin.resetAll(targetId);
+                Msg.send(sender, plugin, coreOk ? "reset-success-full" : "reset-failed",
+                        Map.of("player", targetName, "type", mode));
+                notifyResetTarget(targetId);
+                return;
+            }
+            default -> {
+                Msg.send(sender, plugin, "reset-usage", Map.of());
+                return;
+            }
+        }
+        Msg.send(sender, plugin, "reset-success", Map.of("player", targetName, "type", mode));
+        notifyResetTarget(targetId);
+    }
+
+    private void notifyResetTarget(UUID targetId) {
+        Player target = Bukkit.getPlayer(targetId);
+        if (target != null) {
+            Msg.sendRaw(target, plugin,
+                    "<yellow>관리자에 의해 캐릭터가 초기화되었습니다.</yellow> <gray>(인벤토리 아이템은 유지)</gray>", Map.of());
+            plugin.skillHud().refreshNow(target);
+            plugin.sidebarHud().refreshNow(target);
+        }
+    }
+
+    private static UUID resolveTargetUuid(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getUniqueId();
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
+        return cached == null ? null : cached.getUniqueId();
+    }
+
+    private static String displayName(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getName();
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
+        return cached != null && cached.getName() != null ? cached.getName() : name;
+    }
+
     private void handleSetLevel(CommandSender sender, String[] args) {
         // /royrpg setlevel <player> <weapon|job> <key> <level>
         if (args.length < 5) {
@@ -321,9 +398,22 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
+                }
+            }
+            return result;
+        }
+        if (args[0].equalsIgnoreCase("reset")) {
+            if (args.length == 2) {
+                return matchingPlayers(args[1]);
+            }
+            if (args.length == 3) {
+                for (String opt : new String[]{"weapons", "jobs", "all", "full"}) {
+                    if (opt.startsWith(args[2].toLowerCase(java.util.Locale.ROOT))) {
+                        result.add(opt);
+                    }
                 }
             }
             return result;

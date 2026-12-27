@@ -3,6 +3,8 @@ package com.roy.royrpg.weapon;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.db.RoyRpgDatabase;
+import com.roy.royrpg.hud.LevelUpEffects;
+import com.roy.royrpg.skill.SkillService;
 import com.roy.royrpg.util.Msg;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -95,6 +97,7 @@ public final class WeaponProficiencyService {
         int maxLevel = cfg.weaponMaxLevel();
         Progress current = get(player.getUniqueId(), category);
         int level = current.level();
+        int startLevel = level;
         double xp = current.xp() + amount;
         boolean leveled = false;
         while (level < maxLevel) {
@@ -118,16 +121,30 @@ public final class WeaponProficiencyService {
         } else {
             dirty.add(player.getUniqueId() + ":" + category.id());
         }
-        if (leveled) {
-            Map<String, String> ph = Map.of(
-                    "category", category.displayName(),
-                    "level", String.valueOf(level));
-            Msg.actionBarRaw(player,
-                    "<gold><bold>" + category.displayName() + " 숙련도 Lv." + level + " 달성!</bold></gold>"
-                            + (level >= 5 && level < 12 ? " <gray>새 스킬이 해금되었습니다.</gray>" : ""),
-                    ph);
-            player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
+        // 0.4.0: XP 획득 상단 보스바 — ⚔ 검 Lv.5 · 34% (+15 XP) → duration-ticks 뒤 자동 숨김
+        if (plugin.xpBossBar() != null) {
+            double need = level >= maxLevel ? 0.0 : RpgConfig.weaponXpToNext(level);
+            double ratio = need <= 0.0 ? 1.0 : Math.min(1.0, updated.xp() / need);
+            plugin.xpBossBar().showWeaponXp(player, category, level, ratio, amount);
         }
+        if (leveled) {
+            // 0.4.0: 중앙 타이틀 + 축하 사운드 + 파티클 (Lv.5 / Lv.12 새 스킬 해금 표기)
+            String unlockName = unlockedSkillName(cfg, category, startLevel, level);
+            boolean grand = level >= maxLevel || level == cfg.skillUnlockLevel(2);
+            LevelUpEffects.weaponLevelUp(plugin, player, category.displayName(), level, unlockName, grand);
+        }
+    }
+
+    private static String unlockedSkillName(RpgConfig cfg, WeaponCategory category, int fromLevel, int toLevel) {
+        int unlock1 = cfg.skillUnlockLevel(1);
+        int unlock2 = cfg.skillUnlockLevel(2);
+        if (fromLevel < unlock2 && toLevel >= unlock2) {
+            return SkillService.skillDisplayName(SkillService.skillId(category, SkillService.SkillSlot.SECOND));
+        }
+        if (fromLevel < unlock1 && toLevel >= unlock1) {
+            return SkillService.skillDisplayName(SkillService.skillId(category, SkillService.SkillSlot.FIRST));
+        }
+        return "";
     }
 
     public void addCombatXp(Player player, WeaponCategory category, double finalDamage) {
@@ -164,5 +181,45 @@ public final class WeaponProficiencyService {
     public void setProgress(UUID playerId, WeaponCategory category, int level, int xp) {
         map(playerId).put(category, new Progress(level, xp));
         plugin.database().saveWeapon(playerId, category.id(), level, xp);
+    }
+
+    // ------------------------------------------------------------------
+    // 0.4.0 관리자 초기화 / 레벨 조정
+    // ------------------------------------------------------------------
+
+    /** 무기 숙련도 전체 초기화: 4계열 모두 Lv.1·XP 0, 연속 처치 감쇠 기록도 삭제. */
+    public void resetWeapons(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        EnumMap<WeaponCategory, Progress> map = map(playerId);
+        for (WeaponCategory category : WeaponCategory.values()) {
+            map.put(category, new Progress(1, 0));
+            dirty.remove(playerId + ":" + category.id());
+            plugin.database().saveWeapon(playerId, category.id(), 1, 0);
+        }
+        killStreaks.remove(playerId);
+    }
+
+    /** 4계열 모두 레벨을 delta만큼 더합니다 (최대 레벨 상한, XP 0). */
+    public void addLevelsToAll(UUID playerId, int delta) {
+        if (playerId == null) {
+            return;
+        }
+        int maxLevel = plugin.rpgConfig().weaponMaxLevel();
+        for (WeaponCategory category : WeaponCategory.values()) {
+            int next = Math.max(1, Math.min(maxLevel, level(playerId, category) + delta));
+            setLevel(playerId, category, next);
+        }
+    }
+
+    /** 4계열 모두 레벨을 level로 지정합니다 (Lv.10 최대 버튼, XP 0). */
+    public void setLevelForAll(UUID playerId, int level) {
+        if (playerId == null) {
+            return;
+        }
+        for (WeaponCategory category : WeaponCategory.values()) {
+            setLevel(playerId, category, level);
+        }
     }
 }

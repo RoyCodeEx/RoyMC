@@ -370,6 +370,10 @@ public final class RpgConfig {
         return getBoolean("jobs." + jobId + "." + key, def);
     }
 
+    public String jobString(String jobId, String key, String def) {
+        return getString("jobs." + jobId + "." + key, def);
+    }
+
     public List<String> jobStringList(String jobId, String key) {
         return getStringList("jobs." + jobId + "." + key);
     }
@@ -393,5 +397,52 @@ public final class RpgConfig {
         double raw = jobXpCurveBase() * Math.pow(Math.max(1, level), jobXpCurveExponent());
         int roundTo = jobXpRoundTo();
         return (int) (Math.round(raw / roundTo) * roundTo);
+    }
+
+    // --- 0.4.0 sidebar (우측 3줄 미니 사이드바) ---
+    public boolean sidebarEnabled() {
+        return getBoolean("sidebar.enabled", true);
+    }
+
+    public int sidebarRefreshTicks() {
+        return Math.max(5, Math.min(200, getInt("sidebar.refresh-ticks", 20)));
+    }
+
+    // --- 0.4.0 xp-bossbar (XP 획득 상단 보스바) ---
+    public boolean xpBossBarEnabled() {
+        return getBoolean("xp-bossbar.enabled", true);
+    }
+
+    public int xpBossBarDurationTicks() {
+        return Math.max(10, Math.min(600, getInt("xp-bossbar.duration-ticks", 60)));
+    }
+
+    public String xpBossBarFormat() {
+        return getString("xp-bossbar.format", "{icon} {name} Lv.{level} · {percent}% (+{xp} XP)");
+    }
+
+    public net.kyori.adventure.bossbar.BossBar.Color xpBossBarColor() {
+        return com.roy.royrpg.hud.XpBossBarService.parseColor(getString("xp-bossbar.color", "BLUE"));
+    }
+
+    public net.kyori.adventure.bossbar.BossBar.Overlay xpBossBarOverlay() {
+        return com.roy.royrpg.hud.XpBossBarService.parseOverlay(getString("xp-bossbar.overlay", "SOLID"));
+    }
+
+    // --- 0.4.0 levelup (레벨업 중앙 타이틀 + 축하 연출) ---
+    public boolean levelUpEnabled() {
+        return getBoolean("levelup.enabled", true);
+    }
+
+    public int levelUpFadeInTicks() {
+        return Math.max(0, Math.min(100, getInt("levelup.fade-in-ticks", 5)));
+    }
+
+    public int levelUpStayTicks() {
+        return Math.max(1, Math.min(400, getInt("levelup.stay-ticks", 40)));
+    }
+
+    public int levelUpFadeOutTicks() {
+        return Math.max(0, Math.min(100, getInt("levelup.fade-out-ticks", 10)));
     }
 }

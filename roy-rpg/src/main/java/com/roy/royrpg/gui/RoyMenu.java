@@ -1,0 +1,961 @@
+package com.roy.royrpg.gui;
+
+import com.roy.roycore.RoyCorePlugin;
+import com.roy.roycore.util.ItemUtil;
+import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.config.RpgConfig;
+import com.roy.royrpg.enchants.SpecialEnchant;
+import com.roy.royrpg.job.JobService;
+import com.roy.royrpg.job.JobType;
+import com.roy.royrpg.skill.SkillInputMode;
+import com.roy.royrpg.skill.SkillService;
+import com.roy.royrpg.util.ConfigFileEditor;
+import com.roy.royrpg.util.Msg;
+import com.roy.royrpg.weapon.WeaponCategory;
+import com.roy.royrpg.weapon.WeaponProficiencyService;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+
+/**
+ * 0.4.0 통합 GUI 허브 <b>/roy</b> (별칭 /roygui, /roymenu) — 일반 유저 메뉴 + 관리자 전용 메뉴.
+ *
+ * <pre>
+ * MAIN (27칸) : 출석 달력 · 출석 상점 · 내 숙련도/스킬 · 보조직업 선택/전환 · 내 설정 · [관리자 메뉴]
+ * SKILLS      : 무기 4계열 Lv·XP·해금 스킬
+ * JOBS        : 5개 직업(벌목꾼·광부·발굴가·낚시꾼·농부) 클릭 즉시 선택/전환
+ * SETTINGS    : 스킬 모드 ON/OFF · 사이드바 ON/OFF · XP 보스바 ON/OFF
+ * ADMIN       : 플레이어 관리 & 초기화 · 특수 인챈트 북 20종 지급 · 핵심 설정 토글 · 플러그인 리로드
+ * ADMIN_PLAYERS → ADMIN_PLAYER_ACTION: +1 / +5 / Lv.10(최대) / 초기화 + [전체 초기화] → ADMIN_CONFIRM 2단계
+ * ADMIN_BOOKS : 20종 인챈트 북 클릭 즉시 지급
+ * ADMIN_TOGGLES: 입력 모드 · Chop Tree · VeinMine · FastLeafDecay · 신속↔2단 점프 배타 · 사이드바 전체
+ * </pre>
+ */
+public final class RoyMenu implements Listener, TabExecutor {
+    public enum Screen {
+        MAIN, SKILLS, JOBS, SETTINGS, ADMIN, ADMIN_PLAYERS, ADMIN_PLAYER_ACTION,
+        ADMIN_CONFIRM, ADMIN_BOOKS, ADMIN_TOGGLES
+    }
+
+    /** GUI 홀더 — 화면 종류와 대상 플레이어를 기억합니다. */
+    public static final class MenuHolder implements InventoryHolder {
+        private final Screen screen;
+        private final UUID target;
+        private final String targetName;
+        private Inventory inventory;
+
+        public MenuHolder(Screen screen, UUID target, String targetName) {
+            this.screen = screen;
+            this.target = target;
+            this.targetName = targetName;
+        }
+
+        public Screen screen() {
+            return screen;
+        }
+
+        public UUID target() {
+            return target;
+        }
+
+        public String targetName() {
+            return targetName;
+        }
+
+        public void setInventory(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    public static final int SIZE = 27;
+    // MAIN
+    public static final int SLOT_CALENDAR = 10;
+    public static final int SLOT_SHOP = 11;
+    public static final int SLOT_SKILLS = 12;
+    public static final int SLOT_JOBS = 13;
+    public static final int SLOT_SETTINGS = 14;
+    public static final int SLOT_ADMIN = 26;
+    public static final int SLOT_BACK = 22;
+    // SKILLS
+    public static final int SKILLS_FIRST_SLOT = 10;
+    // JOBS
+    public static final int JOBS_FIRST_SLOT = 10;
+    // SETTINGS
+    public static final int SLOT_SETTING_SKILL_MODE = 10;
+    public static final int SLOT_SETTING_SIDEBAR = 12;
+    public static final int SLOT_SETTING_XP_BAR = 14;
+    // ADMIN
+    public static final int SLOT_ADMIN_PLAYERS = 10;
+    public static final int SLOT_ADMIN_BOOKS = 12;
+    public static final int SLOT_ADMIN_TOGGLES = 14;
+    public static final int SLOT_ADMIN_RELOAD = 16;
+    // ADMIN_PLAYERS: slots 0..17 online players
+    public static final int ADMIN_PLAYER_SLOTS = 18;
+    // ADMIN_PLAYER_ACTION
+    public static final int SLOT_ACTION_TARGET = 4;
+    public static final int SLOT_WEAPON_PLUS1 = 9;
+    public static final int SLOT_WEAPON_PLUS5 = 10;
+    public static final int SLOT_WEAPON_MAX10 = 11;
+    public static final int SLOT_WEAPON_RESET = 12;
+    public static final int SLOT_JOB_PLUS1 = 14;
+    public static final int SLOT_JOB_PLUS5 = 15;
+    public static final int SLOT_JOB_MAX10 = 16;
+    public static final int SLOT_JOB_RESET = 17;
+    public static final int SLOT_ACTION_BACK = 18;
+    public static final int SLOT_FULL_RESET = 22;
+    // ADMIN_CONFIRM
+    public static final int SLOT_CONFIRM_YES = 11;
+    public static final int SLOT_CONFIRM_NO = 15;
+    // ADMIN_BOOKS: slots 0..(20-1) enchant books
+    public static final int BOOKS_SLOTS = 20;
+    // ADMIN_TOGGLES
+    public static final int SLOT_TOGGLE_INPUT = 10;
+    public static final int SLOT_TOGGLE_CHOP = 11;
+    public static final int SLOT_TOGGLE_VEIN = 12;
+    public static final int SLOT_TOGGLE_LEAF = 13;
+    public static final int SLOT_TOGGLE_SPEED_JUMP = 14;
+    public static final int SLOT_TOGGLE_SIDEBAR = 15;
+
+    private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
+    private static final String MSG_NO_PERM = "<red>권한이 없습니다.</red>";
+
+    private final RoyRPGPlugin plugin;
+
+    public RoyMenu(RoyRPGPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    // ------------------------------------------------------------------
+    // /roy command
+    // ------------------------------------------------------------------
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            Msg.send(sender, plugin, "player-only", Map.of());
+            return true;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("admin")) {
+            if (!hasAdmin(player)) {
+                Msg.send(player, plugin, "no-permission", Map.of());
+                return true;
+            }
+            openAdmin(player);
+            return true;
+        }
+        openMain(player);
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> result = new ArrayList<>();
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase(Locale.ROOT);
+            if ("admin".startsWith(prefix) && sender.hasPermission("royrpg.admin")) {
+                result.add("admin");
+            }
+        }
+        return result;
+    }
+
+    // ------------------------------------------------------------------
+    // open methods
+    // ------------------------------------------------------------------
+
+    public void openMain(Player player) {
+        open(player, new MenuHolder(Screen.MAIN, null, null));
+    }
+
+    public void openSkills(Player player) {
+        open(player, new MenuHolder(Screen.SKILLS, null, null));
+    }
+
+    public void openJobs(Player player) {
+        open(player, new MenuHolder(Screen.JOBS, null, null));
+    }
+
+    public void openSettings(Player player) {
+        open(player, new MenuHolder(Screen.SETTINGS, null, null));
+    }
+
+    public void openAdmin(Player player) {
+        open(player, new MenuHolder(Screen.ADMIN, null, null));
+    }
+
+    public void openAdminPlayers(Player player) {
+        open(player, new MenuHolder(Screen.ADMIN_PLAYERS, null, null));
+    }
+
+    public void openAdminPlayerAction(Player admin, UUID target, String targetName) {
+        open(admin, new MenuHolder(Screen.ADMIN_PLAYER_ACTION, target, targetName));
+    }
+
+    public void openAdminConfirm(Player admin, UUID target, String targetName) {
+        open(admin, new MenuHolder(Screen.ADMIN_CONFIRM, target, targetName));
+    }
+
+    public void openAdminBooks(Player admin) {
+        open(admin, new MenuHolder(Screen.ADMIN_BOOKS, null, null));
+    }
+
+    public void openAdminToggles(Player admin) {
+        open(admin, new MenuHolder(Screen.ADMIN_TOGGLES, null, null));
+    }
+
+    private void open(Player player, MenuHolder holder) {
+        if (player == null) {
+            return;
+        }
+        Inventory inventory = createInventory(player, holder);
+        holder.setInventory(inventory);
+        player.openInventory(inventory);
+    }
+
+    /** 화면별 27칸 인벤토리를 만듭니다(열지 않고 반환 — 자동 검증용으로도 사용). */
+    public Inventory createInventory(Player viewer, MenuHolder holder) {
+        Inventory inventory = Bukkit.createInventory(holder, SIZE, Msg.parse(titleFor(holder), Map.of(
+                "player", holder.targetName() == null ? "?" : holder.targetName())));
+        holder.setInventory(inventory);
+        fillFiller(inventory);
+        switch (holder.screen()) {
+            case MAIN -> buildMain(inventory, viewer);
+            case SKILLS -> buildSkills(inventory, viewer);
+            case JOBS -> buildJobs(inventory, viewer);
+            case SETTINGS -> buildSettings(inventory, viewer);
+            case ADMIN -> buildAdmin(inventory);
+            case ADMIN_PLAYERS -> buildAdminPlayers(inventory);
+            case ADMIN_PLAYER_ACTION -> buildAdminPlayerAction(inventory, holder);
+            case ADMIN_CONFIRM -> buildAdminConfirm(inventory, holder);
+            case ADMIN_BOOKS -> buildAdminBooks(inventory);
+            case ADMIN_TOGGLES -> buildAdminToggles(inventory);
+        }
+        return inventory;
+    }
+
+    private String titleFor(MenuHolder holder) {
+        return switch (holder.screen()) {
+            case MAIN -> "<dark_aqua><bold>✦ RoyMC</bold></dark_aqua> <gray>· 통합 메뉴</gray>";
+            case SKILLS -> "<dark_aqua><bold>내 숙련도 / 스킬</bold></dark_aqua>";
+            case JOBS -> "<dark_aqua><bold>보조직업 선택 / 전환</bold></dark_aqua>";
+            case SETTINGS -> "<dark_aqua><bold>내 설정</bold></dark_aqua>";
+            case ADMIN -> "<red><bold>관리자 메뉴</bold></red>";
+            case ADMIN_PLAYERS -> "<red><bold>플레이어 관리 & 초기화</bold></red>";
+            case ADMIN_PLAYER_ACTION -> "<red><bold>플레이어 관리</bold></red> <gray>· {player}</gray>";
+            case ADMIN_CONFIRM -> "<dark_red><bold>정말 초기화할까요?</bold></dark_red>";
+            case ADMIN_BOOKS -> "<dark_purple><bold>특수 인챈트 북 20종 지급</bold></dark_purple>";
+            case ADMIN_TOGGLES -> "<gold><bold>핵심 설정 토글</bold></gold>";
+        };
+    }
+
+    private void fillFiller(Inventory inventory) {
+        ItemStack filler = ItemUtil.create(FILLER, 1, " ", List.of(), false, -1, false, Map.of());
+        for (int i = 0; i < SIZE; i++) {
+            inventory.setItem(i, filler);
+        }
+    }
+
+    private static ItemStack icon(Material material, String name, List<String> lore, boolean glow) {
+        return ItemUtil.create(material, 1, name, lore, glow, -1, false, Map.of());
+    }
+
+    private static ItemStack backButton() {
+        return icon(Material.ARROW, "<gray>뒤로</gray>", List.of("<dark_gray>이전 메뉴로 돌아갑니다.</dark_gray>"), false);
+    }
+
+    // ------------------------------------------------------------------
+    // Screen builders
+    // ------------------------------------------------------------------
+
+    private void buildMain(Inventory inventory, Player viewer) {
+        inventory.setItem(SLOT_CALENDAR, icon(Material.CLOCK, "<aqua><bold>출석 달력</bold></aqua>",
+                List.of("<gray>RoyCore 출석 달력 GUI를 엽니다.</gray>"), true));
+        inventory.setItem(SLOT_SHOP, icon(Material.EMERALD, "<green><bold>출석 상점</bold></green>",
+                List.of("<gray>출석 코인으로 아이템을 삽니다.</gray>"), true));
+        inventory.setItem(SLOT_SKILLS, icon(Material.DIAMOND_SWORD, "<gold><bold>내 숙련도 / 스킬</bold></gold>",
+                List.of("<gray>무기 4계열 Lv·XP·해금 스킬을 한눈에 확인합니다.</gray>"), true));
+        inventory.setItem(SLOT_JOBS, icon(Material.IRON_PICKAXE, "<yellow><bold>보조직업 선택 / 전환</bold></yellow>",
+                List.of("<gray>벌목꾼·광부·발굴가·낚시꾼·농부 중 하나를 고릅니다.</gray>"), true));
+        inventory.setItem(SLOT_SETTINGS, icon(Material.COMPARATOR, "<light_purple><bold>내 설정</bold></light_purple>",
+                List.of("<gray>스킬 모드 · 사이드바 · XP 보스바 ON/OFF</gray>"), true));
+        if (hasAdmin(viewer)) {
+            inventory.setItem(SLOT_ADMIN, icon(Material.REDSTONE_BLOCK, "<red><bold>관리자 메뉴</bold></red>",
+                    List.of("<gray>플레이어 관리 & 초기화 · 특수 인챈트 북 20종</gray>",
+                            "<gray>핵심 설정 토글 · 플러그인 리로드</gray>"), true));
+        }
+    }
+
+    private void buildSkills(Inventory inventory, Player viewer) {
+        UUID id = viewer.getUniqueId();
+        RpgConfig cfg = plugin.rpgConfig();
+        int slot = SKILLS_FIRST_SLOT;
+        for (WeaponCategory category : WeaponCategory.values()) {
+            WeaponProficiencyService.Progress progress = plugin.weaponProficiency().get(id, category);
+            int maxLevel = cfg.weaponMaxLevel();
+            int need = (int) Math.round(RpgConfig.weaponXpToNext(progress.level()));
+            String firstSkill = SkillService.skillDisplayName(SkillService.skillId(category, SkillService.SkillSlot.FIRST));
+            String secondSkill = SkillService.skillDisplayName(SkillService.skillId(category, SkillService.SkillSlot.SECOND));
+            int u1 = cfg.skillUnlockLevel(1);
+            int u2 = cfg.skillUnlockLevel(2);
+            List<String> lore = new ArrayList<>();
+            lore.add(progress.level() >= maxLevel
+                    ? "<gold>Lv." + progress.level() + " (최대)</gold>"
+                    : "<white>Lv." + progress.level() + "</white> <gray>· XP " + progress.xp() + " / " + need + "</gray>");
+            lore.add((progress.level() >= u1 ? "<green>✔</green> " : "<dark_gray>✖</dark_gray> ")
+                    + "<gray>Lv." + u1 + " " + firstSkill + "</gray>");
+            lore.add((progress.level() >= u2 ? "<green>✔</green> " : "<dark_gray>✖</dark_gray> ")
+                    + "<gray>Lv." + u2 + " " + secondSkill + "</gray>");
+            inventory.setItem(slot++, icon(weaponIconMaterial(category),
+                    "<aqua><bold>" + category.displayName() + "</bold></aqua>", lore, progress.level() >= u1));
+        }
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private static Material weaponIconMaterial(WeaponCategory category) {
+        return switch (category) {
+            case SWORD -> Material.IRON_SWORD;
+            case AXE_MACE -> Material.IRON_AXE;
+            case BOW_CROSSBOW -> Material.BOW;
+            case SPEAR_TRIDENT -> Material.TRIDENT;
+        };
+    }
+
+    private void buildJobs(Inventory inventory, Player viewer) {
+        UUID id = viewer.getUniqueId();
+        JobService jobs = plugin.jobService();
+        JobType active = jobs.activeJob(id);
+        int slot = JOBS_FIRST_SLOT;
+        for (JobType job : JobType.values()) {
+            JobService.JobProgress progress = jobs.progress(id, job);
+            boolean isActive = active == job;
+            int need = plugin.rpgConfig().jobXpToNext(progress.level);
+            List<String> lore = new ArrayList<>();
+            lore.add(isActive ? "<green><bold>● 현재 활성 직업</bold></green>" : "<gray>클릭 → 선택/전환</gray>");
+            lore.add(progress.mastered
+                    ? "<gold>Lv." + progress.level + " ★ 마스터</gold>"
+                    : "<white>Lv." + progress.level + "</white> <gray>· XP " + progress.xp + " / " + need + "</gray>");
+            for (int lv : new int[]{3, 5, 8, 10}) {
+                String unlock = JobService.unlockDescription(job, lv);
+                if (!unlock.isEmpty()) {
+                    lore.add("<dark_gray>Lv." + lv + "</dark_gray> <gray>" + unlock + "</gray>");
+                }
+            }
+            inventory.setItem(slot++, icon(job.icon(),
+                    (isActive ? "<green><bold>" : "<yellow><bold>") + job.displayName() + " (" + job.toolName() + ")"
+                            + (isActive ? "</bold></green>" : "</bold></yellow>"),
+                    lore, isActive));
+        }
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private void buildSettings(Inventory inventory, Player viewer) {
+        UUID id = viewer.getUniqueId();
+        boolean fChain = plugin.rpgConfig().skillInputMode() == SkillInputMode.F_CHAIN;
+        boolean skillModeOn = fChain && plugin.skillChain().isEnabled(id);
+        String skillModeLabel = fChain ? (skillModeOn ? "ON" : "OFF") : "DIRECT 모드";
+        inventory.setItem(SLOT_SETTING_SKILL_MODE, icon(skillModeOn ? Material.LIME_DYE : Material.GRAY_DYE,
+                "<aqua><bold>스킬 모드: " + skillModeLabel + "</bold></aqua>",
+                List.of("<gray>클릭 → ON/OFF 전환 (F 커맨드 체인)</gray>",
+                        fChain ? "<dark_gray>Shift+F 2번 또는 /royrpg toggle 과 같습니다.</dark_gray>"
+                                : "<dark_gray>현재 skills.input-mode=direct 라서 직접 입력 모드입니다.</dark_gray>"),
+                skillModeOn));
+        boolean sidebarOn = plugin.toggles().sidebarEnabled(id);
+        inventory.setItem(SLOT_SETTING_SIDEBAR, icon(sidebarOn ? Material.LIME_DYE : Material.GRAY_DYE,
+                "<yellow><bold>사이드바: " + (sidebarOn ? "ON" : "OFF") + "</bold></yellow>",
+                List.of("<gray>우측 3줄 미니 사이드바 표시</gray>", "<gray>클릭 → 개인 ON/OFF 전환</gray>"), sidebarOn));
+        boolean xpBarOn = plugin.toggles().xpBarEnabled(id);
+        inventory.setItem(SLOT_SETTING_XP_BAR, icon(xpBarOn ? Material.LIME_DYE : Material.GRAY_DYE,
+                "<gold><bold>XP 보스바: " + (xpBarOn ? "ON" : "OFF") + "</bold></gold>",
+                List.of("<gray>XP 획득 시 상단 보스바 3초 표시</gray>", "<gray>클릭 → 개인 ON/OFF 전환</gray>"), xpBarOn));
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private void buildAdmin(Inventory inventory) {
+        inventory.setItem(SLOT_ADMIN_PLAYERS, icon(Material.PLAYER_HEAD, "<red><bold>플레이어 관리 & 초기화</bold></red>",
+                List.of("<gray>접속 중인 플레이어의 레벨 조정 · 전체 초기화</gray>"), true));
+        inventory.setItem(SLOT_ADMIN_BOOKS, icon(Material.ENCHANTED_BOOK, "<light_purple><bold>특수 인챈트 북 20종 지급</bold></light_purple>",
+                List.of("<gray>20종 아이콘 목록 → 클릭 시 즉시 1권 지급</gray>"), true));
+        inventory.setItem(SLOT_ADMIN_TOGGLES, icon(Material.LEVER, "<gold><bold>핵심 설정 토글</bold></gold>",
+                List.of("<gray>입력 모드 · Chop Tree · VeinMine · FastLeafDecay</gray>",
+                        "<gray>신속↔2단 점프 배타 · 사이드바 전체 ON/OFF</gray>",
+                        "<dark_gray>클릭 즉시 config.yml 저장 + 리로드</dark_gray>"), true));
+        inventory.setItem(SLOT_ADMIN_RELOAD, icon(Material.BEACON, "<green><bold>플러그인 리로드</bold></green>",
+                List.of("<gray>RoyCore + RoyRPG 설정을 즉시 다시 불러옵니다.</gray>"), true));
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private void buildAdminPlayers(Inventory inventory) {
+        List<Player> online = onlinePlayersSorted();
+        for (int i = 0; i < Math.min(online.size(), ADMIN_PLAYER_SLOTS); i++) {
+            Player target = online.get(i);
+            inventory.setItem(i, playerHead(target, "<white><bold>" + target.getName() + "</bold></white>",
+                    List.of("<gray>클릭 → 레벨/초기화 관리</gray>"), false));
+        }
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private void buildAdminPlayerAction(Inventory inventory, MenuHolder holder) {
+        UUID targetId = holder.target();
+        Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+        boolean loaded = targetId != null && plugin.jobService().hasData(targetId);
+        String name = holder.targetName() == null ? "?" : holder.targetName();
+        List<String> headLore = new ArrayList<>();
+        if (targetId != null) {
+            WeaponProficiencyService wp = plugin.weaponProficiency();
+            int wLevel = Math.min(wp.level(targetId, WeaponCategory.SWORD), wp.level(targetId, WeaponCategory.AXE_MACE));
+            headLore.add("<gray>무기 숙련도(최저 계열) <white>Lv." + wp.level(targetId, WeaponCategory.SWORD) + "</white> / "
+                    + "<white>Lv." + wp.level(targetId, WeaponCategory.AXE_MACE) + "</white> / "
+                    + "<white>Lv." + wp.level(targetId, WeaponCategory.BOW_CROSSBOW) + "</white> / "
+                    + "<white>Lv." + wp.level(targetId, WeaponCategory.SPEAR_TRIDENT) + "</white></gray>");
+            var active = plugin.jobService().activeJob(targetId);
+            headLore.add("<gray>보조직업: <white>" + (active == null ? "없음" : active.displayName()) + "</white></gray>");
+            headLore.add("<gray>출석 코인: <gold>" + plugin.core().getBalance(targetId) + "</gold></gray>");
+            headLore.add("<dark_gray>" + (target != null || loaded ? "온라인" : "오프라인(명령어 초기화만 가능)") + "</dark_gray>");
+        }
+        ItemStack head = target != null
+                ? playerHead(target, "<white><bold>" + name + "</bold></white>", headLore, false)
+                : icon(Material.PLAYER_HEAD, "<white><bold>" + name + "</bold></white>", headLore, false);
+        inventory.setItem(SLOT_ACTION_TARGET, head);
+
+        inventory.setItem(SLOT_WEAPON_PLUS1, icon(Material.EXPERIENCE_BOTTLE, "<aqua><bold>무기 4계열 +1</bold></aqua>",
+                List.of("<gray>모든 무기 숙련도 레벨 +1</gray>"), false));
+        inventory.setItem(SLOT_WEAPON_PLUS5, icon(Material.EXPERIENCE_BOTTLE, "<aqua><bold>무기 4계열 +5</bold></aqua>",
+                List.of("<gray>모든 무기 숙련도 레벨 +5</gray>"), false));
+        inventory.setItem(SLOT_WEAPON_MAX10, icon(Material.NETHER_STAR, "<gold><bold>무기 4계열 Lv.10(최대)</bold></gold>",
+                List.of("<gray>모든 무기 숙련도를 Lv.10으로 설정</gray>"), true));
+        inventory.setItem(SLOT_WEAPON_RESET, icon(Material.BARRIER, "<red><bold>무기 숙련도 초기화</bold></red>",
+                List.of("<gray>무기 4계열 Lv.1 · XP 0</gray>"), false));
+        inventory.setItem(SLOT_JOB_PLUS1, icon(Material.EXPERIENCE_BOTTLE, "<yellow><bold>보조직업 전체 +1</bold></yellow>",
+                List.of("<gray>5개 직업 레벨 +1</gray>"), false));
+        inventory.setItem(SLOT_JOB_PLUS5, icon(Material.EXPERIENCE_BOTTLE, "<yellow><bold>보조직업 전체 +5</bold></yellow>",
+                List.of("<gray>5개 직업 레벨 +5</gray>"), false));
+        inventory.setItem(SLOT_JOB_MAX10, icon(Material.NETHER_STAR, "<gold><bold>보조직업 전체 Lv.10(최대)</bold></gold>",
+                List.of("<gray>5개 직업을 Lv.10(마스터)으로 설정</gray>"), true));
+        inventory.setItem(SLOT_JOB_RESET, icon(Material.BARRIER, "<red><bold>보조직업 초기화</bold></red>",
+                List.of("<gray>직업 Lv.1 · XP 0 · 활성 직업 없음 · 일일 코인 캡 초기화</gray>"), false));
+
+        inventory.setItem(SLOT_ACTION_BACK, backButton());
+        inventory.setItem(SLOT_FULL_RESET, icon(Material.RED_CONCRETE, "<dark_red><bold>전체 초기화 (코인·출석·레벨)</bold></dark_red>",
+                List.of("<red>처음 접속한 캐릭터 상태로 되돌립니다.</red>",
+                        "<gray>코인 잔액 · 출석 달력/연속/누적 · 무기 숙련도 · 보조직업/활성 직업/쿨타임</gray>",
+                        "<yellow>인벤토리 아이템은 절대 삭제하지 않습니다.</yellow>",
+                        "<dark_gray>클릭 → 2단계 확인 화면</dark_gray>"), true));
+    }
+
+    private void buildAdminConfirm(Inventory inventory, MenuHolder holder) {
+        String name = holder.targetName() == null ? "?" : holder.targetName();
+        inventory.setItem(SLOT_CONFIRM_YES, icon(Material.LIME_CONCRETE, "<green><bold>[확인]</bold></green>",
+                List.of("<gray>" + name + "의 코인·출석·레벨을 처음 상태로 되돌립니다.</gray>",
+                        "<yellow>인벤토리 아이템은 유지됩니다.</yellow>"), true));
+        inventory.setItem(SLOT_CONFIRM_NO, icon(Material.RED_CONCRETE, "<red><bold>[취소]</bold></red>",
+                List.of("<gray>돌아갑니다. 아무것도 바뀌지 않습니다.</gray>"), false));
+    }
+
+    private void buildAdminBooks(Inventory inventory) {
+        SpecialEnchant[] values = SpecialEnchant.values();
+        for (int i = 0; i < Math.min(values.length, BOOKS_SLOTS); i++) {
+            SpecialEnchant enchant = values[i];
+            List<String> lore = new ArrayList<>();
+            lore.add("<gray>" + enchant.description() + "</gray>");
+            lore.add("<dark_gray>적용 대상: " + enchant.slots() + (enchant.isTrigger() ? " · 발동형" : "") + "</dark_gray>");
+            lore.add("<yellow>클릭 → 즉시 1권 지급</yellow>");
+            inventory.setItem(i, icon(Material.ENCHANTED_BOOK,
+                    "<gradient:#2cb67d:#7f5af0><bold>" + enchant.displayName() + "</bold></gradient> <dark_gray>(" + enchant.id() + ")</dark_gray>",
+                    lore, true));
+        }
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private void buildAdminToggles(Inventory inventory) {
+        boolean fChain = plugin.rpgConfig().skillInputMode() == SkillInputMode.F_CHAIN;
+        inventory.setItem(SLOT_TOGGLE_INPUT, icon(fChain ? Material.REDSTONE_TORCH : Material.LEVER,
+                "<aqua><bold>입력 모드: " + (fChain ? "f_chain" : "direct") + "</bold></aqua>",
+                List.of("<gray>클릭 → " + (fChain ? "direct" : "f_chain") + "로 전환</gray>"), fChain));
+        boolean chop = plugin.getConfig().getBoolean("jobs.lumberjack.chop-tree.enabled", true);
+        inventory.setItem(SLOT_TOGGLE_CHOP, icon(Material.IRON_AXE,
+                "<yellow><bold>Chop Tree: " + onOff(chop) + "</bold></yellow>",
+                List.of("<gray>jobs.lumberjack.chop-tree.enabled</gray>"), chop));
+        boolean vein = plugin.getConfig().getBoolean("jobs.miner.vein-mine.enabled", true);
+        inventory.setItem(SLOT_TOGGLE_VEIN, icon(Material.IRON_PICKAXE,
+                "<yellow><bold>VeinMine: " + onOff(vein) + "</bold></yellow>",
+                List.of("<gray>jobs.miner.vein-mine.enabled</gray>"), vein));
+        boolean leaf = plugin.getConfig().getBoolean("jobs.lumberjack.fast-leaf-decay.enabled", true);
+        inventory.setItem(SLOT_TOGGLE_LEAF, icon(Material.OAK_LEAVES,
+                "<yellow><bold>FastLeafDecay: " + onOff(leaf) + "</bold></yellow>",
+                List.of("<gray>jobs.lumberjack.fast-leaf-decay.enabled</gray>"), leaf));
+        boolean allowBoth = plugin.getConfig().getBoolean("enchants.allow-speed-with-double-jump", false);
+        inventory.setItem(SLOT_TOGGLE_SPEED_JUMP, icon(Material.IRON_BOOTS,
+                "<light_purple><bold>신속 ↔ 2단 점프 배타: " + (allowBoth ? "OFF(함께 부착 가능)" : "ON(함께 부착 불가)") + "</bold></light_purple>",
+                List.of("<gray>enchants.allow-speed-with-double-jump = " + allowBoth + "</gray>",
+                        "<gray>클릭 → " + (allowBoth ? "배타 ON" : "배타 OFF") + "로 전환</gray>"), !allowBoth));
+        boolean sidebar = plugin.rpgConfig().sidebarEnabled();
+        inventory.setItem(SLOT_TOGGLE_SIDEBAR, icon(Material.ITEM_FRAME,
+                "<gold><bold>사이드바 전체: " + onOff(sidebar) + "</bold></gold>",
+                List.of("<gray>sidebar.enabled (모든 플레이어 공통)</gray>"), sidebar));
+        inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    private static String onOff(boolean value) {
+        return value ? "ON" : "OFF";
+    }
+
+    private ItemStack playerHead(Player player, String name, List<String> lore, boolean glow) {
+        ItemStack head = icon(Material.PLAYER_HEAD, name, lore, glow);
+        ItemMeta meta = head.getItemMeta();
+        if (meta instanceof SkullMeta skull) {
+            try {
+                skull.setOwningPlayer(player);
+                head.setItemMeta(skull);
+            } catch (RuntimeException ignored) {
+                // 테스트 프록시 등 실제 CraftPlayer가 아니면 기본 머리로 둡니다.
+            }
+        }
+        return head;
+    }
+
+    // ------------------------------------------------------------------
+    // Click handling
+    // ------------------------------------------------------------------
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof MenuHolder holder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        int rawSlot = event.getRawSlot();
+        if (rawSlot < 0 || rawSlot >= top.getSize()) {
+            return;
+        }
+        handleClick(player, holder, rawSlot);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof MenuHolder) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 슬롯 클릭 처리 — 반환값은 무언가 동작했는지 여부. (자동 검증에서 직접 호출) */
+    public boolean handleClick(Player player, MenuHolder holder, int slot) {
+        if (player == null || holder == null || slot < 0 || slot >= SIZE) {
+            return false;
+        }
+        switch (holder.screen()) {
+            case MAIN -> {
+                return handleMainClick(player, slot);
+            }
+            case SKILLS -> {
+                if (slot == SLOT_BACK) {
+                    openMain(player);
+                    return true;
+                }
+            }
+            case JOBS -> {
+                return handleJobsClick(player, slot);
+            }
+            case SETTINGS -> {
+                return handleSettingsClick(player, slot);
+            }
+            case ADMIN -> {
+                return handleAdminClick(player, slot);
+            }
+            case ADMIN_PLAYERS -> {
+                return handleAdminPlayersClick(player, slot);
+            }
+            case ADMIN_PLAYER_ACTION -> {
+                return handleAdminPlayerActionClick(player, holder, slot);
+            }
+            case ADMIN_CONFIRM -> {
+                return handleAdminConfirmClick(player, holder, slot);
+            }
+            case ADMIN_BOOKS -> {
+                return handleAdminBooksClick(player, slot);
+            }
+            case ADMIN_TOGGLES -> {
+                return handleAdminTogglesClick(player, slot);
+            }
+            default -> {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private boolean handleMainClick(Player player, int slot) {
+        if (slot == SLOT_CALENDAR) {
+            core().openCalendar(player);
+            return true;
+        }
+        if (slot == SLOT_SHOP) {
+            core().openShop(player);
+            return true;
+        }
+        if (slot == SLOT_SKILLS) {
+            openSkills(player);
+            return true;
+        }
+        if (slot == SLOT_JOBS) {
+            openJobs(player);
+            return true;
+        }
+        if (slot == SLOT_SETTINGS) {
+            openSettings(player);
+            return true;
+        }
+        if (slot == SLOT_ADMIN) {
+            if (!hasAdmin(player)) {
+                Msg.send(player, plugin, "no-permission", Map.of());
+                return true;
+            }
+            openAdmin(player);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleJobsClick(Player player, int slot) {
+        if (slot == SLOT_BACK) {
+            openMain(player);
+            return true;
+        }
+        int index = slot - JOBS_FIRST_SLOT;
+        JobType[] values = JobType.values();
+        if (index >= 0 && index < values.length) {
+            JobType job = values[index];
+            plugin.jobService().chooseOrSwitch(player, job);
+            plugin.sidebarHud().refreshNow(player);
+            openJobs(player);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleSettingsClick(Player player, int slot) {
+        if (slot == SLOT_BACK) {
+            openMain(player);
+            return true;
+        }
+        if (slot == SLOT_SETTING_SKILL_MODE) {
+            if (plugin.rpgConfig().skillInputMode() != SkillInputMode.F_CHAIN) {
+                Msg.send(player, plugin, "skill-chain-direct-mode", Map.of());
+                return true;
+            }
+            boolean on = plugin.skillChain().toggle(player);
+            Msg.send(player, plugin, on ? "skill-chain-on" : "skill-chain-off", Map.of());
+            if (plugin.rpgConfig().skillHudActionbarEnabled()) {
+                plugin.skillHud().refreshNow(player);
+            }
+            plugin.sidebarHud().refreshNow(player);
+            openSettings(player);
+            return true;
+        }
+        if (slot == SLOT_SETTING_SIDEBAR) {
+            boolean on = plugin.toggles().toggleSidebar(player);
+            plugin.sidebarHud().refreshNow(player);
+            Msg.sendRaw(player, plugin, on
+                    ? "<green>사이드바를 켰습니다.</green>"
+                    : "<gray>사이드바를 껐습니다.</gray>", Map.of());
+            openSettings(player);
+            return true;
+        }
+        if (slot == SLOT_SETTING_XP_BAR) {
+            boolean on = plugin.toggles().toggleXpBar(player);
+            if (!on) {
+                plugin.xpBossBar().hide(player);
+            }
+            Msg.sendRaw(player, plugin, on
+                    ? "<green>XP 보스바를 켰습니다.</green>"
+                    : "<gray>XP 보스바를 껐습니다.</gray>", Map.of());
+            openSettings(player);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleAdminClick(Player player, int slot) {
+        if (!hasAdmin(player)) {
+            Msg.send(player, plugin, "no-permission", Map.of());
+            return true;
+        }
+        if (slot == SLOT_BACK) {
+            openMain(player);
+            return true;
+        }
+        if (slot == SLOT_ADMIN_PLAYERS) {
+            openAdminPlayers(player);
+            return true;
+        }
+        if (slot == SLOT_ADMIN_BOOKS) {
+            openAdminBooks(player);
+            return true;
+        }
+        if (slot == SLOT_ADMIN_TOGGLES) {
+            openAdminToggles(player);
+            return true;
+        }
+        if (slot == SLOT_ADMIN_RELOAD) {
+            reloadPlugins(player);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleAdminPlayersClick(Player player, int slot) {
+        if (!hasAdmin(player)) {
+            Msg.send(player, plugin, "no-permission", Map.of());
+            return true;
+        }
+        if (slot == SLOT_BACK) {
+            openAdmin(player);
+            return true;
+        }
+        if (slot < ADMIN_PLAYER_SLOTS) {
+            List<Player> online = onlinePlayersSorted();
+            if (slot < online.size()) {
+                Player target = online.get(slot);
+                openAdminPlayerAction(player, target.getUniqueId(), target.getName());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean handleAdminPlayerActionClick(Player admin, MenuHolder holder, int slot) {
+        if (!hasAdmin(admin)) {
+            Msg.send(admin, plugin, "no-permission", Map.of());
+            return true;
+        }
+        UUID targetId = holder.target();
+        String targetName = holder.targetName() == null ? "?" : holder.targetName();
+        if (targetId == null) {
+            return false;
+        }
+        if (slot == SLOT_ACTION_BACK) {
+            openAdminPlayers(admin);
+            return true;
+        }
+        if (slot == SLOT_FULL_RESET) {
+            openAdminConfirm(admin, targetId, targetName);
+            return true;
+        }
+        Player target = Bukkit.getPlayer(targetId);
+        if (slot == SLOT_WEAPON_PLUS1 || slot == SLOT_WEAPON_PLUS5 || slot == SLOT_WEAPON_MAX10 || slot == SLOT_WEAPON_RESET) {
+            switch (slot) {
+                case SLOT_WEAPON_PLUS1 -> plugin.weaponProficiency().addLevelsToAll(targetId, 1);
+                case SLOT_WEAPON_PLUS5 -> plugin.weaponProficiency().addLevelsToAll(targetId, 5);
+                case SLOT_WEAPON_MAX10 -> plugin.weaponProficiency().setLevelForAll(targetId,
+                        Math.min(10, plugin.rpgConfig().weaponMaxLevel()));
+                default -> plugin.weaponProficiency().resetWeapons(targetId);
+            }
+            refreshTarget(target);
+            Msg.sendRaw(admin, plugin, "<green>" + targetName + " 무기 숙련도 설정을 적용했습니다.</green>", Map.of());
+            openAdminPlayerAction(admin, targetId, targetName);
+            return true;
+        }
+        if (slot == SLOT_JOB_PLUS1 || slot == SLOT_JOB_PLUS5 || slot == SLOT_JOB_MAX10 || slot == SLOT_JOB_RESET) {
+            if (!plugin.jobService().hasData(targetId)) {
+                Msg.sendRaw(admin, plugin, "<red>" + targetName + "님은 현재 접속 중이 아닙니다. /royrpg reset " + targetName
+                        + " jobs 로 초기화할 수 있습니다.</red>", Map.of());
+                return true;
+            }
+            switch (slot) {
+                case SLOT_JOB_PLUS1 -> plugin.jobService().adminAddLevels(targetId, 1);
+                case SLOT_JOB_PLUS5 -> plugin.jobService().adminAddLevels(targetId, 5);
+                case SLOT_JOB_MAX10 -> plugin.jobService().adminSetAllLevels(targetId, plugin.rpgConfig().jobMaxLevel());
+                default -> plugin.jobService().resetJobs(targetId);
+            }
+            refreshTarget(target);
+            Msg.sendRaw(admin, plugin, "<green>" + targetName + " 보조직업 설정을 적용했습니다.</green>", Map.of());
+            openAdminPlayerAction(admin, targetId, targetName);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleAdminConfirmClick(Player admin, MenuHolder holder, int slot) {
+        if (!hasAdmin(admin)) {
+            Msg.send(admin, plugin, "no-permission", Map.of());
+            return true;
+        }
+        UUID targetId = holder.target();
+        String targetName = holder.targetName() == null ? "?" : holder.targetName();
+        if (targetId == null) {
+            return false;
+        }
+        if (slot == SLOT_CONFIRM_NO) {
+            openAdminPlayerAction(admin, targetId, targetName);
+            return true;
+        }
+        if (slot == SLOT_CONFIRM_YES) {
+            // 0.4.0 전체 초기화: RoyCore(출석·코인) + RoyRPG(무기·보조직업·쿨타임) — 인벤토리 아이템은 그대로 둡니다.
+            boolean coreOk = core().getAttendanceService().resetAll(targetId);
+            plugin.resetAll(targetId);
+            Msg.send(admin, plugin, coreOk ? "reset-success-full" : "reset-failed",
+                    Map.of("player", targetName, "type", "all"));
+            Player target = Bukkit.getPlayer(targetId);
+            if (target != null) {
+                Msg.sendRaw(target, plugin, "<yellow>관리자에 의해 캐릭터가 초기화되었습니다.</yellow> <gray>(인벤토리 아이템은 유지)</gray>", Map.of());
+                refreshTarget(target);
+            }
+            openAdminPlayerAction(admin, targetId, targetName);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleAdminBooksClick(Player admin, int slot) {
+        if (!hasAdmin(admin)) {
+            Msg.send(admin, plugin, "no-permission", Map.of());
+            return true;
+        }
+        if (slot == SLOT_BACK) {
+            openAdmin(admin);
+            return true;
+        }
+        SpecialEnchant[] values = SpecialEnchant.values();
+        if (slot >= 0 && slot < Math.min(values.length, BOOKS_SLOTS)) {
+            SpecialEnchant enchant = values[slot];
+            ItemStack book = plugin.enchantBooks().createBook(enchant);
+            boolean ok = core().getAttendanceService().grantItemsSafely(admin, List.of(book), "roygui:book");
+            if (ok) {
+                Msg.send(admin, plugin, "enchant-book-received", Map.of("enchant", enchant.displayName()));
+            } else {
+                Msg.sendRaw(admin, plugin, "<red>인챈트 북 지급에 실패했습니다.</red>", Map.of());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleAdminTogglesClick(Player admin, int slot) {
+        if (!hasAdmin(admin)) {
+            Msg.send(admin, plugin, "no-permission", Map.of());
+            return true;
+        }
+        if (slot == SLOT_BACK) {
+            openAdmin(admin);
+            return true;
+        }
+        switch (slot) {
+            case SLOT_TOGGLE_INPUT -> {
+                boolean fChain = plugin.rpgConfig().skillInputMode() == SkillInputMode.F_CHAIN;
+                String next = fChain ? "direct" : "f_chain";
+                saveConfigValue("skills.input-mode", next);
+                plugin.reloadRpg();
+                Msg.sendRaw(admin, plugin, "<green>입력 모드를 <white>" + next + "</white>(으)로 바꿨습니다.</green> <gray>(config.yml 저장)</gray>", Map.of());
+            }
+            case SLOT_TOGGLE_CHOP -> toggleBoolean(admin, "jobs.lumberjack.chop-tree.enabled", "Chop Tree");
+            case SLOT_TOGGLE_VEIN -> toggleBoolean(admin, "jobs.miner.vein-mine.enabled", "VeinMine");
+            case SLOT_TOGGLE_LEAF -> toggleBoolean(admin, "jobs.lumberjack.fast-leaf-decay.enabled", "FastLeafDecay");
+            case SLOT_TOGGLE_SPEED_JUMP -> toggleBoolean(admin, "enchants.allow-speed-with-double-jump", "신속↔2단 점프 허용(배타 OFF)");
+            case SLOT_TOGGLE_SIDEBAR -> {
+                boolean next = !plugin.rpgConfig().sidebarEnabled();
+                saveConfigValue("sidebar.enabled", next);
+                plugin.reloadRpg();
+                plugin.sidebarHud().refreshAll();
+                Msg.sendRaw(admin, plugin, "<green>사이드바 전체를 <white>" + onOff(next) + "</white>(으)로 바꿨습니다.</green> <gray>(config.yml 저장)</gray>", Map.of());
+            }
+            default -> {
+                return false;
+            }
+        }
+        openAdminToggles(admin);
+        return true;
+    }
+
+    private void toggleBoolean(Player admin, String path, String label) {
+        boolean current = plugin.getConfig().getBoolean(path, path.equals("enchants.allow-speed-with-double-jump") ? false : true);
+        boolean next = !current;
+        saveConfigValue(path, next);
+        plugin.reloadRpg();
+        Msg.sendRaw(admin, plugin, "<green>" + label + " → <white>" + onOff(next) + "</white></green> <gray>(config.yml 저장)</gray>", Map.of());
+    }
+
+    /** config.yml의 해당 키를 주석을 살린 채 한 줄만 바꿉니다. 실패하면 YamlConfiguration으로 저장합니다. */
+    public boolean saveConfigValue(String path, Object value) {
+        File file = new File(plugin.getDataFolder(), "config.yml");
+        boolean saved = ConfigFileEditor.setValue(file, path, value);
+        if (!saved) {
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+            yaml.set(path, value);
+            try {
+                yaml.save(file);
+                saved = true;
+            } catch (IOException ex) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "config.yml 저장 실패: " + path, ex);
+            }
+        }
+        return saved;
+    }
+
+    private void reloadPlugins(Player admin) {
+        try {
+            core().reloadAll();
+            plugin.reloadRpg();
+            Msg.sendRaw(admin, plugin, "<green>RoyCore + RoyRPG 설정을 다시 불러왔습니다.</green>", Map.of());
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "GUI 플러그인 리로드 실패", ex);
+            Msg.sendRaw(admin, plugin, "<red>리로드에 실패했습니다. 콘솔 로그를 확인하세요.</red>", Map.of());
+        }
+        openAdmin(admin);
+    }
+
+    private void refreshTarget(Player target) {
+        if (target != null && target.isOnline()) {
+            plugin.skillHud().refreshNow(target);
+            plugin.sidebarHud().refreshNow(target);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // helpers
+    // ------------------------------------------------------------------
+
+    public static boolean hasAdmin(Player player) {
+        return player != null && (player.isOp()
+                || player.hasPermission("royrpg.admin")
+                || player.hasPermission("roycore.admin"));
+    }
+
+    private static List<Player> onlinePlayersSorted() {
+        List<Player> list = new ArrayList<>(Bukkit.getOnlinePlayers());
+        list.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        return list;
+    }
+
+    private static RoyCorePlugin core() {
+        return RoyCorePlugin.getInstance();
+    }
+}

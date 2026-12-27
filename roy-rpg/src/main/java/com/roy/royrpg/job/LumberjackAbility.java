@@ -274,15 +274,24 @@ public final class LumberjackAbility implements Listener {
                         Sound.ENTITY_ITEM_PICKUP, 1.2f, base.getLocation().add(0.5, 0.5, 0.5));
             }
         }
-        // 6) Lv.8 자동 묘목 심기 (편의 패시브)
-        if (plugin.jobService().passiveUnlocked(player, JobType.LUMBERJACK, 8)) {
+        // 6) Lv.8 자동 묘목 심기 (편의 패시브) — 0.4.0: ① 인벤에 묘목이 있으면 즉시 1개 소모해 심기
+        //    ② 없으면 FastLeafDecay 잎 드롭의 첫 해당 묘목 1개를 가로채 같은 자리에 심기
+        //    ③ 둘 다 못 찾으면 안내 액션바
+        SaplingPlan saplingPlan = null;
+        if (plugin.jobService().passiveUnlocked(player, JobType.LUMBERJACK, 8)
+                && plugin.rpgConfig().jobBoolean("lumberjack", "auto-sapling.enabled", true)) {
             Material sapling = saplingFor(logType);
             if (sapling != null) {
-                scheduleSapling(player, base, sapling);
+                boolean consume = plugin.rpgConfig().jobBoolean("lumberjack", "auto-sapling.consume-item", true);
+                if (!consume || JobSupport.countItem(player, sapling) > 0) {
+                    scheduleSapling(player, base, sapling);
+                } else {
+                    saplingPlan = new SaplingPlan(player, base, sapling);
+                }
             }
         }
-        // 7) 0.3.0 빠른 나뭇잎 제거(FastLeafDecay) — 이 나무에 인접했던 자연 나뭇잎만
-        scheduleFastLeafDecay(player, logs, base, tool);
+        // 7) 0.3.0/0.4.0 빠른 나뭇잎 제거(FastLeafDecay) — 이 나무에 인접했던 자연 나뭇잎만
+        scheduleFastLeafDecay(player, logs, base, tool, saplingPlan);
         if (!toolAlive) {
             player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ITEM_BREAK, 0.8f, 1.0f);
         }
@@ -293,7 +302,7 @@ public final class LumberjackAbility implements Listener {
      * {@code interval-ticks}마다 {@code blocks-per-tick}개씩 breakNaturally로 제거합니다(드롭 정상 지급 → 묘목 보충 시너지).
      * 장식용 잎(persistent == true)과 다른 살아 있는 나무의 원목에 닿은 잎은 건드리지 않습니다.
      */
-    private void scheduleFastLeafDecay(Player player, List<Block> logs, Block base, ItemStack tool) {
+    private void scheduleFastLeafDecay(Player player, List<Block> logs, Block base, ItemStack tool, SaplingPlan saplingPlan) {
         if (!plugin.rpgConfig().jobBoolean("lumberjack", "fast-leaf-decay.enabled", true)) {
             return;
         }
@@ -341,6 +350,9 @@ public final class LumberjackAbility implements Listener {
                 }
             }
             if (leaves.isEmpty()) {
+                if (saplingPlan != null) {
+                    saplingPlan.showMissingHintOnce(plugin);
+                }
                 return;
             }
             BukkitTask task = new BukkitRunnable() {
@@ -350,6 +362,9 @@ public final class LumberjackAbility implements Listener {
                 public void run() {
                     if (index >= leaves.size()) {
                         cancel();
+                        if (saplingPlan != null) {
+                            saplingPlan.showMissingHintOnce(plugin);
+                        }
                         return;
                     }
                     int broken = 0;
@@ -361,6 +376,17 @@ public final class LumberjackAbility implements Listener {
                         }
                         if (com.roy.royrpg.protection.ProtectionGuard.isProtected(plugin, block)) {
                             continue;
+                        }
+                        // 0.4.0: 인벤에 묘목이 없을 때 잎 드롭의 첫 해당 묘목 1개를 가로채 밑둥에 자동 심기 (복사 0건)
+                        if (saplingPlan != null && saplingPlan.needsCapture()) {
+                            List<ItemStack> drops = FarmerAbility.computeDrops(block, toolCopy, player);
+                            if (JobSupport.takeOneItem(drops, saplingPlan.sapling) && saplingPlan.capture()) {
+                                block.setType(Material.AIR, false);
+                                FarmerAbility.dropAll(block, drops);
+                                saplingPlan.plant();
+                                broken++;
+                                continue;
+                            }
                         }
                         if (toolCopy == null) {
                             block.breakNaturally();
@@ -547,5 +573,69 @@ public final class LumberjackAbility implements Listener {
         return (((long) block.getX() & 0x3FFFFFFL) << 38)
                 ^ (((long) block.getZ() & 0x3FFFFFFL) << 12)
                 ^ ((long) block.getY() & 0xFFFL);
+    }
+
+    /**
+     * 0.4.0 자동 묘목 계획 — 인벤에 묘목이 없을 때 FastLeafDecay 잎 드롭에서 첫 해당 묘목 1개를 가로채
+     * 밑둥 자리에 심습니다. 잎에서도 못 찾았을 때만 안내 액션바를 1회 보여 줍니다.
+     */
+    static final class SaplingPlan {
+        final Player player;
+        final Block base;
+        final Material sapling;
+        private boolean captured;
+        private boolean planted;
+        private boolean hintShown;
+
+        SaplingPlan(Player player, Block base, Material sapling) {
+            this.player = player;
+            this.base = base;
+            this.sapling = sapling;
+        }
+
+        synchronized boolean needsCapture() {
+            return !captured && !planted;
+        }
+
+        synchronized boolean isCaptured() {
+            return captured;
+        }
+
+        synchronized boolean capture() {
+            if (captured || planted) {
+                return false;
+            }
+            captured = true;
+            return true;
+        }
+
+        /** 밑둥 자리가 비어 있고 토양이 맞으면 묘목을 심고(효과음·파티클), 막혀 있으면 아이템으로 보전합니다. */
+        synchronized void plant() {
+            if (planted) {
+                return;
+            }
+            planted = true;
+            if (base.getType().isAir() && SOIL.contains(base.getRelative(BlockFace.DOWN).getType())) {
+                base.setType(sapling);
+                Location at = base.getLocation().add(0.5, 0.5, 0.5);
+                base.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, at, 8, 0.25, 0.25, 0.25, 0);
+                base.getWorld().spawnParticle(Particle.END_ROD, at, 6, 0.2, 0.3, 0.2, 0.01);
+                if (player != null && player.isOnline()) {
+                    player.playSound(player.getLocation(), Sound.BLOCK_GRASS_PLACE, 0.8f, 1.2f);
+                }
+            } else {
+                base.getWorld().dropItemNaturally(base.getLocation().add(0.5, 0.5, 0.5), new ItemStack(sapling));
+            }
+        }
+
+        synchronized void showMissingHintOnce(RoyRPGPlugin plugin) {
+            if (captured || planted || hintShown) {
+                return;
+            }
+            hintShown = true;
+            if (player != null && player.isOnline()) {
+                Msg.actionBar(player, plugin, "job-sapling-missing", java.util.Map.of());
+            }
+        }
     }
 }

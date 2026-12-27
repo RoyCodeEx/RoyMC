@@ -54,6 +54,15 @@ public final class RoyRpgDatabase {
                 coins INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (player_uuid, day)
             )
+            """,
+            // 0.4.0: 개인별 UI 토글 (사이드바·XP 보스바, 기본 모두 1=ON)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_player_settings (
+                player_uuid TEXT PRIMARY KEY,
+                sidebar INTEGER NOT NULL DEFAULT 1,
+                xp_bar INTEGER NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL
+            )
             """
     };
 
@@ -64,6 +73,10 @@ public final class RoyRpgDatabase {
     }
 
     public record PlayerJobRow(String activeJob, long lastSwitchAt) {
+    }
+
+    /** 0.4.0 개인별 UI 토글 행. */
+    public record PlayerSettingsRow(boolean sidebar, boolean xpBar) {
     }
 
     private final Plugin plugin;
@@ -257,6 +270,82 @@ public final class RoyRpgDatabase {
             });
         } catch (SQLException ex) {
             plugin.getLogger().log(Level.WARNING, "일일 코인 저장 실패: " + playerId, ex);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 0.4.0 개인별 UI 토글 (사이드바·XP 보스바)
+    // ------------------------------------------------------------------
+
+    public PlayerSettingsRow loadSettings(UUID playerId) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT sidebar, xp_bar FROM royrpg_player_settings WHERE player_uuid = ?")) {
+                    ps.setString(1, playerId.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            return new PlayerSettingsRow(rs.getInt("sidebar") != 0, rs.getInt("xp_bar") != 0);
+                        }
+                    }
+                }
+                return null;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "UI 토글 불러오기 실패: " + playerId, ex);
+            return null;
+        }
+    }
+
+    public void saveSettings(UUID playerId, boolean sidebar, boolean xpBar) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, updated_at) VALUES(?, ?, ?, ?) "
+                                + "ON CONFLICT(player_uuid) DO UPDATE SET sidebar = excluded.sidebar, "
+                                + "xp_bar = excluded.xp_bar, updated_at = excluded.updated_at")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setInt(2, sidebar ? 1 : 0);
+                    ps.setInt(3, xpBar ? 1 : 0);
+                    ps.setLong(4, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "UI 토글 저장 실패: " + playerId, ex);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 0.4.0 관리자 초기화 (처음 접속한 캐릭터 상태로 — 인벤토리 아이템은 건드리지 않음)
+    // ------------------------------------------------------------------
+
+    public void deleteWeaponRows(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_weapon_proficiency WHERE player_uuid = ?", playerId);
+    }
+
+    public void deleteJobRows(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_jobs WHERE player_uuid = ?", playerId);
+    }
+
+    public void deletePlayerJob(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_player_job WHERE player_uuid = ?", playerId);
+    }
+
+    public void deleteDailyCoins(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_daily_coins WHERE player_uuid = ?", playerId);
+    }
+
+    private void deleteByPlayer(String sql, UUID playerId) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, playerId.toString());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "초기화 행 삭제 실패: " + playerId, ex);
         }
     }
 }

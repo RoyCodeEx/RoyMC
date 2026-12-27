@@ -4,7 +4,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
 - 루트 프로젝트 이름: `RoyMC`
-- 현재 빌드 대상: `roy-core` (RoyCore 1.2.2) + `roy-rpg` (RoyRPG 0.3.0)
+- 현재 빌드 대상: `roy-core` (RoyCore 1.3.0) + `roy-rpg` (RoyRPG 0.4.0)
 - 예정 모듈: `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
 
 ---
@@ -13,8 +13,8 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 | 단계 | 모듈 폴더 | 플러그인 (`plugin.yml` name) | 상태 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|---|
-| 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.2.2 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점(귀환 주문서 아이콘 FILLED_MAP 그림), 포탈(귀환 주문서 FILLED_MAP 그림·마을 포탈·복귀 영역) | 없음 |
-| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.3.0 | 무기 스킬 8종(F 커맨드 체인 기본·선택 슬롯·HUD), 특수 인챈트 20종(1차 10 + 2차 10, ENCHANTED_BOOK 북), 보조직업 4종(연쇄 파괴 토글·빠른 나뭇잎 제거·발동 피드백) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
+| 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.3.0 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점, 포탈(귀환 주문서 FILLED_MAP 그림·마을 포탈·복귀 영역), **관리자 플레이어 초기화(`/roycore reset`·`resetAttendance/resetCoins/resetAll`)**·`/roy` 연동 공개 헬퍼 | 없음 |
+| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.4.0 | 무기 스킬 8종(F 커맨드 체인 기본·HUD), 특수 인챈트 20종, 보조직업 5종(**농부** 추가), **`/roy` 통합 GUI 허브(관리자 메뉴·2단계 초기화·인챈트 북 20종·핵심 설정 토글)**, 우측 3줄 사이드바, XP 보스바, 레벨업 타이틀, 잎 드롭 묘목 가로채기, `/royrpg reset` | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 예정 (README만 있음) | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
 ### 저장소 구조
@@ -28,14 +28,14 @@ RoyMC/
 ├─ build.sh / build.bat       # 루트에서 한 번에 빌드
 ├─ .gitignore                 # build/, .gradle/, *.jar(wrapper 제외) 등
 ├─ README.md                  # 이 문서
-├─ roy-core/                  # 1차 코어 모듈 (RoyCore 1.2.2)
-│  ├─ build.gradle.kts        # group com.roy.roycore, version 1.2.2, archivesName RoyCore, Paper API 26.3 의존성
+├─ roy-core/                  # 1차 코어 모듈 (RoyCore 1.3.0)
+│  ├─ build.gradle.kts        # group com.roy.roycore, version 1.3.0, archivesName RoyCore, Paper API 26.3 의존성
 │  ├─ README.md               # RoyCore 상세 문서 (기능·명령어·config·public API·체크리스트)
 │  └─ src/main/
 │     ├─ java/com/roy/roycore/...
 │     └─ resources/{plugin.yml, config.yml}
-├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.3.0)
-│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.3.0, archivesName RoyRPG
+├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.4.0)
+│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.4.0, archivesName RoyRPG
 │  ├─ README.md               # RoyRPG 구현 범위·명령어·config·테스트 체크리스트
 │  └─ src/main/
 │     ├─ java/com/roy/royrpg/...
@@ -80,15 +80,15 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 ### 빌드 결과물
-- `roy-core/build/libs/RoyCore-1.2.2.jar`, `roy-rpg/build/libs/RoyRPG-0.3.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
+- `roy-core/build/libs/RoyCore-1.3.0.jar`, `roy-rpg/build/libs/RoyRPG-0.4.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
 - jar 파일은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외).
-- 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.2.2.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
+- 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.3.0.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
 
 ---
 
 ## 4. 모듈 구성 (`roy-rpg` 활성화됨 · `roy-visual` 예정)
 
-`roy-rpg`는 0.3.0으로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
+`roy-rpg`는 0.4.0으로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
 
 ### 1) `settings.gradle.kts`에서 include 주석 해제
 
@@ -140,11 +140,14 @@ api-version: '26.3'
 ./gradlew :roy-rpg:build
 ```
 
-→ `roy-rpg/build/libs/RoyRPG-0.3.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.2.2.jar`와 함께 넣고 서버를 재시작하세요.
+→ `roy-rpg/build/libs/RoyRPG-0.4.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.3.0.jar`와 함께 넣고 서버를 재시작하세요.
 
 ---
 
 ## 5. 변경 이력
+
+- **2026-12-27 (RoyRPG 0.4.0)** — `/roy` 통합 GUI 허브 · 가시성 개편 · 농부 · 관리자 초기화: ① **`/roy`**(별칭 `/roygui`·`/roymenu`) 27칸 상자 GUI — 일반 메뉴(출석 달력·출석 상점·내 숙련도/스킬·보조직업 선택/전환·내 설정) + 권한자 전용 **관리자 메뉴**(플레이어 관리 & 초기화 · 특수 인챈트 북 20종 지급 · 핵심 설정 토글 6종 · 플러그인 리로드) ② **5번째 보조직업 농부**(`farmer`·괭이 `*_HOE`, Lv.3 수확량 보너스 0.20 · Lv.5 **드롭 차감 자동 다시 심기**(인벤 씨앗 0개여도 작동·복사 0건) · Lv.8 **3×3 넓은 범위 수확**(Shift+괭이, 미성숙 보호·보호 구역 비활성·내구도 `per_crop`/`per_use`·내구도 1 자동 중단) · Lv.10 희귀 수확 보너스 0.03, `jobs.xp.crop: 6`) ③ **벌목꾼 자동 묘목 개선** — 인벤 우선 → 없으면 `FastLeafDecay` 잎 드롭의 첫 해당 묘목 1개를 가로채 밑둥에 자동 심기 → 둘 다 없을 때만 안내 ④ **XP 획득 상단 보스바**(`⛏ 광부 Lv.4 · 62% (+12 XP)`, 60틱 뒤 자동 숨김) · **레벨업 중앙 타이틀**(`레벨 업!` / `{대상} Lv.{N} 달성! · [검기] 해금`, 마스터는 `UI_TOAST_CHALLENGE_COMPLETE`) · 파티클 ⑤ **우측 3줄 미니 사이드바**(`✦ RoyMC` / 보조직업 / 스킬 모드 / 출석 코인, `sidebar.refresh-ticks: 20`, 개인별 ON/OFF는 `royrpg_player_settings` 테이블에 저장) ⑥ **관리자 초기화** — `/royrpg reset <플레이어> [weapons|jobs|all|full]`(full = RoyCore+RoyRPG 원샷), `/roy` 2단계 확인 GUI(`[확인]/[취소]`) — 코인·출석·무기 숙련도·보조직업/활성 직업/쿨타임 초기화, **인벤토리 아이템은 절대 삭제하지 않음** ⑦ `config-version: 5`(0.3.0 설정은 `config-v0.3.0.bak.yml` 자동 백업, DB 유지). Paper 26.3 build 278 자동 검증 173건(신규)·179건(마이그레이션, 마이그레이션 6건 포함) ALL PASS. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
+- **2026-12-27 (RoyCore 1.3.0)** — 관리자 플레이어 초기화 API/명령 + `/roy` 연결용 공개 헬퍼: ① **`AttendanceService.resetAttendance(UUID)`** — 출석 기록·달력 시즌 시작일·연속/누적 출석·오늘 수령 기록을 '오늘 처음 접속한 캐릭터'처럼 초기화(재조회 시 새 1시즌 1일차) · **`resetCoins(UUID)`** — 출석 코인 잔액 0 · **`resetAll(UUID)`** — 둘 다 실행. **대기 보관함·인벤토리 아이템은 건드리지 않음** ② **`/roycore reset <플레이어> [attendance|coins|all]`**(기본 all, `roycore.admin`, 탭 완성, 온라인·오프라인 캐시 플레이어 지원) ③ **`RoyCorePlugin.openCalendar(Player)` · `openShop(Player)` · `getBalance(UUID)`** 공개 헬퍼(RoyRPG `/roy` 허브에서 사용) ④ `config-version: 6`(1.2.2 설정은 `config-v1.2.2.bak.yml` 자동 백업, DB 유지), 메시지 `reset-usage`/`reset-success`/`reset-failed`/`roycore-help-7` 추가. 자세한 내용은 [`roy-core/README.md`](roy-core/README.md).
 
 - **2026-12-27 (RoyRPG 0.3.0)** — 2차 인챈트 10종 + 대기 목록 5건: ① **2차 특수 인챈트 10종 추가(총 20종)** — 무기 `빙결`·`검기 증폭`·`파쇄`·`화염폭`(석궁, 지형 파괴 없음, 다중 사격은 가운데 1발만)·`급소`(견인과 상호 배타), 방어구 `2단 점프`·`착지 충격파`(신속과 상호 배타 — `enchants.allow-speed-with-double-jump: false`, `true`로 허용)·`보호막`(30초마다 흡수 하트 2개)·`허기 절약`(소모 ×0.65)·`경보`(개인 전용 파티클·소리, 15초 침묵). 2차 인챈트는 **PvE 전용 기본**(각 `allow-pvp: false`) ② **대기 5건** — 창 `회오리` 소량 피해(공격력×0.4)+넉백 1.3+1틱 지연, `f_chain` 대기 중 몹 직접 좌클릭으로 2번 스킬, 보조직업 연쇄 파괴 개별 ON/OFF(`chop-tree.enabled`·`vein-mine.enabled`), 자동 묘목 개선(묘목 1개 소모 유지·부족 안내·효과음), 빠른 나뭇잎 제거(`fast-leaf-decay`, 자연 잎만·장식 잎/옆 나무 보호), 확률/패시브 발동 피드백(`jobs.feedback.enabled`) ③ 출석 상점 특수 인챈트 북·`/royrpg givebook` 20종 전체 지원, `config-version: 4`(0.2.1 설정은 `config-v0.2.1.bak.yml` 자동 백업, DB 유지). Paper 26.3 build 278 자동 검증 160건(마이그레이션)·158건(신규) 통과. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyCore 1.2.2)** — 출석 상점의 귀환 주문서 진열 아이콘 수정: ① `attendance.shop.items.scroll.material` `PAPER` → **`FILLED_MAP`**, 상점 GUI에서도 `portal.scroll.custom-map: true`면 실제 그려진 귀환 주문서 그림(`ReturnScrollMapManager`의 `MapView`)이 붙은 맵 아이콘으로 표시 ② 특수 인챈트 북 안내 문구 20종 기준 ③ `config-version: 5`(1.2.1 설정은 `config-v1.2.1.bak.yml` 자동 백업, DB·기존 주문서 유지). 자세한 내용은 [`roy-core/README.md`](roy-core/README.md).
