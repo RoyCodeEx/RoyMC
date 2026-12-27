@@ -1,15 +1,7 @@
 package com.roy.roycore.attendance;
 
 import com.roy.roycore.RoyCorePlugin;
-import com.roy.roycore.util.Text;
-import java.time.Duration;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
-import net.kyori.adventure.title.Title;
-import org.bukkit.Bukkit;
-import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -22,10 +14,13 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
-/** Daily login attendance (chat + centered title/sound) and right-click attendance coin deposit. */
+/**
+ * 접속 시 출석 달력 상태 준비 + 자동 오픈 예약, 그리고 출석 코인 우클릭 입금 처리.
+ *
+ * <p>1.2.0부터 일일 보상은 접속 시 자동 적립되지 않고 달력 GUI에서 클릭해 받습니다.
+ * (중복 지급 금지 — 접속 시에는 상태만 준비합니다)</p>
+ */
 public final class AttendanceListener implements Listener {
-    private static volatile Map<String, Sound> soundLookup;
-
     private final RoyCorePlugin plugin;
     private final AttendanceService attendanceService;
 
@@ -37,114 +32,29 @@ public final class AttendanceListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        AttendanceResult result = attendanceService.processDailyLogin(player);
-        if (result.awarded()) {
-            long totalCoins = result.dailyCoins() + result.milestoneCoins();
-            plugin.configManager().send(player, "attendance-login-reward", Map.of(
-                    "coins", String.valueOf(totalCoins),
-                    "streak", String.valueOf(result.streak())
-            ));
-            if (result.hasMilestone()) {
-                MilestoneReward milestone = result.milestone();
-                if (!milestone.message().isBlank()) {
-                    Map<String, String> placeholders = new LinkedHashMap<>();
-                    placeholders.put("day", String.valueOf(milestone.day()));
-                    placeholders.put("coins", String.valueOf(milestone.bonusCoins()));
-                    placeholders.put("streak", String.valueOf(result.streak()));
-                    player.sendMessage(plugin.configManager().prefix().append(Text.parse(milestone.message(), placeholders)));
-                }
-            }
-            if (result.autoConvertedGifts() > 0) {
-                plugin.configManager().send(player, "attendance-auto-converted", Map.of(
-                        "gifts", String.valueOf(result.autoConvertedGifts()),
-                        "threshold", String.valueOf(plugin.configManager().getLong("attendance.auto-convert.coins-per-gift", 100L))
-                ));
-            }
-            scheduleAttendanceTitle(player, result);
-        }
+        // 첫 접속일(KST) 기준 30일 시즌을 준비하고, 지나간 미수령일은 X(MISSED)로 기록합니다.
+        CalendarSnapshot snapshot = attendanceService.getCalendar(player);
+
         int claimed = attendanceService.claimPendingRewards(player);
         if (claimed > 0) {
             plugin.configManager().send(player, "attendance-pending-claimed", Map.of("count", String.valueOf(claimed)));
         }
+
+        // 리소스팩 최종 로딩(또는 폴백/지연) 뒤, 오늘 아직 안 받았을 때만 달력 GUI를 한 번 엽니다.
+        plugin.getAttendanceAutoOpen().onJoin(player, snapshot.todayClaimed());
     }
 
     /**
-     * 1초(20틱) 지연 후 화면 중앙에 대형 출석 완료 타이틀과 효과음을 보여 줍니다.
-     * (접속 직후 로딩 중에는 화면이 가려질 수 있어 약간 늦춰 재생)
+     * 출석 코인 우클릭 입금.
+     *
+     * <p>Paper에서 GOLD_NUGGET 같은 비사용 아이템의 RIGHT_CLICK_AIR 이벤트는 '이미 취소된 상태'로
+     * 들어오기 때문에 {@code ignoreCancelled = false}로 받아야 합니다. 주 손(HAND)과 보조 손(OFF_HAND)
+     * 모두에서 그 손의 실제 아이템을 차감합니다.</p>
      */
-    private void scheduleAttendanceTitle(Player player, AttendanceResult result) {
-        var cfg = plugin.configManager();
-        if (!cfg.getBoolean("attendance.login-title.enabled", true)) {
-            return;
-        }
-        int delayTicks = Math.max(0, Math.min(200, cfg.getInt("attendance.login-title.delay-ticks", 20)));
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!player.isOnline()) {
-                return;
-            }
-            long totalCoins = result.dailyCoins() + result.milestoneCoins();
-            Map<String, String> placeholders = new LinkedHashMap<>();
-            placeholders.put("coins", String.valueOf(result.dailyCoins()));
-            placeholders.put("totalCoins", String.valueOf(totalCoins));
-            placeholders.put("streak", String.valueOf(result.streak()));
-            placeholders.put("balance", String.valueOf(result.balance()));
-            if (result.hasMilestone()) {
-                placeholders.put("day", String.valueOf(result.milestone().day()));
-                placeholders.put("bonusCoins", String.valueOf(result.milestone().bonusCoins()));
-            }
-
-            String titleRaw = cfg.getString("attendance.login-title.title", "<gold><bold>출석 완료!</bold></gold>");
-            String subtitleRaw = cfg.getString("attendance.login-title.subtitle",
-                    "<yellow>+{totalCoins} 코인 지급</yellow> <gray>· 연속 {streak}일째</gray>");
-            if (result.hasMilestone()) {
-                String suffix = cfg.getString("attendance.login-title.milestone-suffix",
-                        " <gold>· {day}일 연속 보너스 +{bonusCoins} 코인!</gold>");
-                subtitleRaw = subtitleRaw + suffix;
-            }
-            int fadeIn = Math.max(0, cfg.getInt("attendance.login-title.fade-in-ms", 300));
-            int stay = Math.max(0, cfg.getInt("attendance.login-title.stay-ms", 3000));
-            int fadeOut = Math.max(0, cfg.getInt("attendance.login-title.fade-out-ms", 700));
-            Title title = Title.title(
-                    Text.parse(titleRaw, placeholders),
-                    Text.parse(subtitleRaw, placeholders),
-                    Title.Times.times(Duration.ofMillis(fadeIn), Duration.ofMillis(stay), Duration.ofMillis(fadeOut))
-            );
-            player.showTitle(title);
-
-            String soundName = result.hasMilestone()
-                    ? cfg.getString("attendance.login-title.milestone-sound", "ENTITY_PLAYER_LEVELUP")
-                    : cfg.getString("attendance.login-title.sound", "ENTITY_EXPERIENCE_ORB_PICKUP");
-            Sound fallback = result.hasMilestone() ? Sound.ENTITY_PLAYER_LEVELUP : Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
-            Sound sound = resolveSound(soundName, fallback);
-            float volume = (float) cfg.getDouble("attendance.login-title.volume", 1.0D);
-            float pitch = (float) cfg.getDouble("attendance.login-title.pitch", 1.0D);
-            player.playSound(player.getLocation(), sound, volume, pitch);
-        }, delayTicks);
-    }
-
-    private Sound resolveSound(String name, Sound fallback) {
-        if (name == null || name.isBlank()) {
-            return fallback;
-        }
-        Map<String, Sound> lookup = soundLookup;
-        if (lookup == null) {
-            lookup = new HashMap<>();
-            for (Sound value : Registry.SOUNDS) {
-                lookup.putIfAbsent(value.key().value().toUpperCase(Locale.ROOT).replace('.', '_'), value);
-            }
-            soundLookup = lookup;
-        }
-        Sound sound = lookup.get(name.trim().toUpperCase(Locale.ROOT).replace('.', '_'));
-        if (sound != null) {
-            return sound;
-        }
-        plugin.getLogger().warning("알 수 없는 효과음 이름 '" + name + "' — 기본값 " + fallback + " 사용.");
-        return fallback;
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
     public void onPlayerInteract(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) {
+        EquipmentSlot slot = event.getHand();
+        if (slot != EquipmentSlot.HAND && slot != EquipmentSlot.OFF_HAND) {
             return;
         }
         Action action = event.getAction();
@@ -159,7 +69,7 @@ public final class AttendanceListener implements Listener {
         event.setUseInteractedBlock(Event.Result.DENY);
         event.setUseItemInHand(Event.Result.DENY);
         Player player = event.getPlayer();
-        int deposited = attendanceService.depositHeldCoin(player, held);
+        int deposited = attendanceService.depositHeldCoin(player, held, slot);
         if (deposited > 0) {
             plugin.configManager().send(player, "attendance-deposited", Map.of("amount", String.valueOf(deposited)));
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1.3F);

@@ -17,8 +17,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
-    /** Bumped to 2 in RoyCore 1.1.0 (new scroll/town-portal/return-region keys). */
-    public static final int CURRENT_CONFIG_VERSION = 2;
+    /** 1.2.0에서 3으로 올림 (attendance.calendar.* — 1~30일 달력 GUI·자동 오픈 설정 추가). */
+    public static final int CURRENT_CONFIG_VERSION = 3;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -100,7 +100,8 @@ public final class ConfigManager {
             Map.entry("portal-command-usage", "<yellow>/portal back</yellow> <dark_gray>-</dark_gray> <gray>마지막 출발 위치로 복귀</gray>"),
             Map.entry("attendance-login-reward", "<green>오늘의 출석 보상 <yellow>{coins} 코인</yellow>을 적립했습니다.</green> <gray>(연속 {streak}일)</gray>"),
             Map.entry("attendance-already", "<gray>오늘 출석은 이미 완료했습니다.</gray>"),
-            Map.entry("attendance-info", "<gray>연속 출석 <yellow>{streak}일</yellow> · 최고 <yellow>{best}일</yellow> · 누적 <yellow>{total}일</yellow> · 잔액 <gold>{balance} 코인</gold></gray>"),
+            Map.entry("attendance-info", "<gray>{cycle}시즌 <yellow>{day}일차</yellow> ({todayClaimed}) · 연속 출석 <yellow>{streak}일</yellow> · 최고 <yellow>{best}일</yellow> · 누적 <yellow>{total}일</yellow> · 잔액 <gold>{balance} 코인</gold></gray>"),
+            Map.entry("attendance-claimed", "<green>제 {day}일차 출석 보상 <yellow>+{coins} 코인</yellow>을 받았습니다.</green> <gray>(연속 {streak}일 · 잔액 {balance} 코인)</gray>"),
             Map.entry("attendance-auto-converted", "<gold>보유 코인이 {threshold}개 이상이라 선물 {gifts}개로 자동 교환했습니다.</gold>"),
             Map.entry("attendance-pending-claimed", "<green>대기 보관함에서 아이템 {count}건을 수령했습니다.</green>"),
             Map.entry("attendance-pending-none", "<gray>수령할 대기 보관함 아이템이 없습니다.</gray>"),
@@ -120,7 +121,7 @@ public final class ConfigManager {
             Map.entry("attendance-give-success", "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"),
             Map.entry("attendance-give-received", "<gold>출석 코인 {amount}개를 받았습니다.</gold>"),
             Map.entry("attendance-give-usage", "<yellow>/attendance give [플레이어] [수량]</yellow>"),
-            Map.entry("attendance-command-usage", "<yellow>/attendance [shop|withdraw [수량]|claim|give [플레이어] [수량]]</yellow>"),
+            Map.entry("attendance-command-usage", "<yellow>/attendance [calendar|status|shop|withdraw <수량>|claim|give <플레이어> <수량>]</yellow>"),
             Map.entry("attendance-error", "<red>처리 중 오류가 발생했습니다. 콘솔 로그를 확인하세요.</red>")
     );
 
@@ -139,9 +140,9 @@ public final class ConfigManager {
     }
 
     /**
-     * 1.0.0 config.yml has no "config-version" key. Its portal section still describes the
-     * removed block-portal item and the shop has no Town Portal entry, so the old file is
-     * backed up and replaced with the 1.1.0 default config. The database is untouched.
+     * 1.1.0 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.2.0 기본 config로 교체합니다.
+     * (config-version 1 = 1.0.0 → config-v1.0.0.bak.yml, 2 = 1.1.0 → config-v1.1.0.bak.yml)
+     * DB 데이터는 건드리지 않습니다.
      */
     private void migrateIfNeeded() {
         File file = new File(plugin.getDataFolder(), "config.yml");
@@ -153,12 +154,15 @@ public final class ConfigManager {
         if (version >= CURRENT_CONFIG_VERSION) {
             return;
         }
-        File backup = new File(plugin.getDataFolder(), "config-v1.0.0.bak.yml");
+        String backupName = version <= 1 ? "config-v1.0.0.bak.yml"
+                : version == 2 ? "config-v1.1.0.bak.yml"
+                : "config-v" + version + ".bak.yml";
+        File backup = new File(plugin.getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.1.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore 1.2.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

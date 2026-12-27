@@ -4,7 +4,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
 - 루트 프로젝트 이름: `RoyMC`
-- 현재 빌드 대상: `roy-core` (RoyCore 1.1.0) + `roy-rpg` (RoyRPG 0.1.0)
+- 현재 빌드 대상: `roy-core` (RoyCore 1.2.0) + `roy-rpg` (RoyRPG 0.1.0)
 - 예정 모듈: `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
 
 ---
@@ -13,7 +13,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 | 단계 | 모듈 폴더 | 플러그인 (`plugin.yml` name) | 상태 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|---|
-| 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.1.0 | 공통 PDC·SQLite API, 출석부, 포탈(귀환 주문서·마을 포탈·복귀 영역) | 없음 |
+| 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.2.0 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점, 포탈(귀환 주문서·마을 포탈·복귀 영역) | 없음 |
 | 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.1.0 (1차 범위) | 무기 스킬 8종, 특수 인챈트 북 10종, 보조직업 4종 | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 예정 (README만 있음) | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
@@ -28,8 +28,8 @@ RoyMC/
 ├─ build.sh / build.bat       # 루트에서 한 번에 빌드
 ├─ .gitignore                 # build/, .gradle/, *.jar(wrapper 제외) 등
 ├─ README.md                  # 이 문서
-├─ roy-core/                  # 1차 코어 모듈 (RoyCore 1.1.0)
-│  ├─ build.gradle.kts        # group com.roy.roycore, version 1.1.0, archivesName RoyCore, Paper API 26.3 의존성
+├─ roy-core/                  # 1차 코어 모듈 (RoyCore 1.2.0)
+│  ├─ build.gradle.kts        # group com.roy.roycore, version 1.2.0, archivesName RoyCore, Paper API 26.3 의존성
 │  ├─ README.md               # RoyCore 상세 문서 (기능·명령어·config·public API·체크리스트)
 │  └─ src/main/
 │     ├─ java/com/roy/roycore/...
@@ -80,9 +80,9 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 ### 빌드 결과물
-- `roy-core/build/libs/RoyCore-1.1.0.jar`, `roy-rpg/build/libs/RoyRPG-0.1.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
+- `roy-core/build/libs/RoyCore-1.2.0.jar`, `roy-rpg/build/libs/RoyRPG-0.1.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
 - jar 파일은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외).
-- 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.1.0.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
+- 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.2.0.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
 
 ---
 
@@ -140,11 +140,12 @@ api-version: '26.3'
 ./gradlew :roy-rpg:build
 ```
 
-→ `roy-rpg/build/libs/RoyRPG-0.1.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.1.0.jar`와 함께 넣고 서버를 재시작하세요.
+→ `roy-rpg/build/libs/RoyRPG-0.1.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.2.0.jar`와 함께 넣고 서버를 재시작하세요.
 
 ---
 
 ## 5. 변경 이력
 
+- **2026-12-27 (RoyCore 1.2.0)** — 1차 실전 테스트 피드백 반영: ① **1~30일 모바일게임식 출석 달력 GUI**(개인 첫 접속일 KST 기준 시즌, 30일 롤오버, 놓친 날 X 자동 기록, 클릭 수령 + 중복 지급 차단, 마일스톤 `milestone-require-no-missed` 옵션, `PlayerResourcePackStatusEvent` 기반 첫 접속 자동 오픈 + 폴백/delay/off 모드, `/attendance` 기본 = 달력 GUI) ② 출석 코인 허공 우클릭 무반응 수정(`ignoreCancelled = false`, 주 손/보조 손 입금) ③ Multiverse-Inventories 환경에서 귀환 주문서가 소모되지 않던 문제 수정(텔레포트 전 차감 + 실패 시 롤백). `config-version: 3`(1.1.0 설정은 `config-v1.1.0.bak.yml` 자동 백업), `roy-rpg/` 변경 없음(RoyRPG 0.1.0 호환 유지). 자세한 내용은 [`roy-core/README.md`](roy-core/README.md).
 - **2026-12-26 (RoyRPG 0.1.0)** — `roy-rpg` 1차 구현 완료: 007 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4) + 008-1 보조직업 4종(Lv.1~10). `settings.gradle.kts`에 `roy-rpg` include 활성화, `roy-core` 기본 config의 `attendance.shop.skill_book_example`을 `enabled: true`(60코인, action `royrpg:skill_book`)로 변경. 10초 되돌리기(undo)는 미구현(제외), 2차 보류 목록은 `roy-rpg/README.md` 참고.
 - **2026-12-26** — 저장소 이름 `RoyMC-Core` → **`RoyMC`** 변경. 소스를 `roy-core/` 모듈로 이동(`git mv`, 이전 커밋 `5e2f9cd` 히스토리 유지)하고 Gradle 멀티 모듈 레이아웃(`roy-core`, `roy-rpg`, `roy-visual`)으로 전환. `RoyCore 1.1.0` 소스·동작·패키지·public API 변경 없음(재빌드 jar가 기존 1.1.0 산출물과 동일).

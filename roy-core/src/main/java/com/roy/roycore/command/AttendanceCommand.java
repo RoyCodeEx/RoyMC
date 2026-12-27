@@ -3,6 +3,7 @@ package com.roy.roycore.command;
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.attendance.AttendanceRecord;
 import com.roy.roycore.attendance.AttendanceService;
+import com.roy.roycore.attendance.CalendarSnapshot;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +15,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
-/** /attendance [shop|withdraw <amount>|claim|give <player> <amount>] */
+/** /attendance [calendar|status|shop|withdraw <amount>|claim|give <player> <amount>] */
 public final class AttendanceCommand implements TabExecutor {
     private final RoyCorePlugin plugin;
 
@@ -25,25 +26,14 @@ public final class AttendanceCommand implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            Player player = requirePlayer(sender);
-            if (player == null) {
-                return true;
-            }
-            if (!player.hasPermission("roycore.attendance.use")) {
-                plugin.configManager().send(player, "no-permission", Map.of());
-                return true;
-            }
-            AttendanceRecord record = plugin.getAttendanceService().getRecord(player.getUniqueId());
-            Map<String, String> placeholders = new LinkedHashMap<>();
-            placeholders.put("streak", String.valueOf(record.streak()));
-            placeholders.put("best", String.valueOf(record.bestStreak()));
-            placeholders.put("total", String.valueOf(record.totalDays()));
-            placeholders.put("balance", String.valueOf(record.balance()));
-            plugin.configManager().send(player, "attendance-info", placeholders);
+            // 1.2.0: 기본 실행은 출석 달력 GUI 오픈 (기존 연속/누적 정보는 /attendance status)
+            handleCalendar(sender);
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "calendar" -> handleCalendar(sender);
+            case "status", "info" -> handleStatus(sender);
             case "shop" -> handleShop(sender);
             case "withdraw" -> handleWithdraw(sender, args);
             case "claim" -> handleClaim(sender);
@@ -51,6 +41,40 @@ public final class AttendanceCommand implements TabExecutor {
             default -> plugin.configManager().send(sender, "attendance-command-usage", Map.of());
         }
         return true;
+    }
+
+    private void handleCalendar(CommandSender sender) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return;
+        }
+        if (!player.hasPermission("roycore.attendance.use")) {
+            plugin.configManager().send(player, "no-permission", Map.of());
+            return;
+        }
+        plugin.getAttendanceCalendar().open(player);
+    }
+
+    private void handleStatus(CommandSender sender) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return;
+        }
+        if (!player.hasPermission("roycore.attendance.use")) {
+            plugin.configManager().send(player, "no-permission", Map.of());
+            return;
+        }
+        AttendanceRecord record = plugin.getAttendanceService().getRecord(player.getUniqueId());
+        CalendarSnapshot snapshot = plugin.getAttendanceService().getCalendar(player);
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        placeholders.put("cycle", String.valueOf(snapshot.cycleNumber()));
+        placeholders.put("day", String.valueOf(snapshot.dayNum()));
+        placeholders.put("streak", String.valueOf(record.streak()));
+        placeholders.put("best", String.valueOf(record.bestStreak()));
+        placeholders.put("total", String.valueOf(record.totalDays()));
+        placeholders.put("balance", String.valueOf(record.balance()));
+        placeholders.put("todayClaimed", snapshot.todayClaimed() ? "수령 완료" : "미수령");
+        plugin.configManager().send(player, "attendance-info", placeholders);
     }
 
     private Player requirePlayer(CommandSender sender) {
@@ -168,7 +192,7 @@ public final class AttendanceCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            List<String> options = new ArrayList<>(List.of("shop", "withdraw", "claim"));
+            List<String> options = new ArrayList<>(List.of("calendar", "status", "shop", "withdraw", "claim"));
             if (sender.hasPermission("roycore.attendance.admin")) {
                 options.add("give");
             }

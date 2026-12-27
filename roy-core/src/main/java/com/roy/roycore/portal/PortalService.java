@@ -490,27 +490,41 @@ public final class PortalService {
             return;
         }
         Location origin = session.startLocation.clone();
+
+        // Multiverse-Inventories 같은 월드별 인벤토리 플러그인은 teleport(월드 이동) 시점의
+        // 인벤토리를 저장하고 로비 인벤토리로 바꿔 버립니다. 그래서 반드시 텔레포트 전에
+        // 주문서 1장을 손에서 차감하고, 텔레포트가 실패하면 차감 전 스택을 그대로 되돌립니다.
+        ItemStack consumedSnapshot = null;
+        if (scrollConsumeOnUse && player.getGameMode() != GameMode.CREATIVE) {
+            consumedSnapshot = consumeScrollInHand(player);
+        }
+
         player.setFallDistance(0.0F);
         if (!player.teleport(target, PlayerTeleportEvent.TeleportCause.PLUGIN)) {
+            if (consumedSnapshot != null) {
+                restoreScrollInHand(player, consumedSnapshot);
+            }
             plugin.configManager().send(player, "portal-teleport-failed", Map.of());
             return;
         }
         // 도착 성공 후 출발 위치를 월드별로 저장합니다. (복귀 영역 · /portal back 용)
         saveReturnPoint(player.getUniqueId(), origin);
         saveLastOrigin(player.getUniqueId(), origin.getWorld().getName());
-        if (scrollConsumeOnUse && player.getGameMode() != GameMode.CREATIVE) {
-            consumeScrollInHand(player);
-        }
         spawnTeleportBurst(player.getLocation());
         player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1.0F, 1.15F);
         plugin.configManager().send(player, "portal-teleported", Map.of());
     }
 
-    private void consumeScrollInHand(Player player) {
+    /**
+     * 주 손의 귀환 주문서를 1장 차감하고, 차감 전 원래 스택의 복사본을 돌려줍니다.
+     * 주문서가 아니면 null. 텔레포트 실패 시 되돌리기(rollback)용 스냅샷입니다.
+     */
+    private ItemStack consumeScrollInHand(Player player) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (!itemFactory.isScroll(hand)) {
-            return;
+            return null;
         }
+        ItemStack snapshot = hand.clone();
         int next = hand.getAmount() - 1;
         if (next <= 0) {
             player.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
@@ -519,6 +533,14 @@ public final class PortalService {
             copy.setAmount(next);
             player.getInventory().setItemInMainHand(copy);
         }
+        return snapshot;
+    }
+
+    private void restoreScrollInHand(Player player, ItemStack snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        player.getInventory().setItemInMainHand(snapshot.clone());
     }
 
     // ------------------------------------------------------------------

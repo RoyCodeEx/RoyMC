@@ -1,5 +1,7 @@
 package com.roy.roycore;
 
+import com.roy.roycore.attendance.AttendanceCalendar;
+import com.roy.roycore.attendance.AttendanceCalendarAutoOpen;
 import com.roy.roycore.attendance.AttendanceListener;
 import com.roy.roycore.attendance.AttendanceService;
 import com.roy.roycore.attendance.AttendanceShop;
@@ -34,6 +36,8 @@ public final class RoyCorePlugin extends JavaPlugin {
     private PortalService portalService;
     private AttendanceService attendanceService;
     private AttendanceShop attendanceShop;
+    private AttendanceCalendar attendanceCalendar;
+    private AttendanceCalendarAutoOpen attendanceAutoOpen;
 
     public static RoyCorePlugin getInstance() {
         RoyCorePlugin current = instance;
@@ -74,6 +78,11 @@ public final class RoyCorePlugin extends JavaPlugin {
         attendanceShop = new AttendanceShop(this, attendanceService, portalItemFactory);
         attendanceShop.reload();
 
+        attendanceCalendar = new AttendanceCalendar(this, attendanceService);
+        attendanceCalendar.reload();
+        attendanceAutoOpen = new AttendanceCalendarAutoOpen(this, attendanceService);
+        attendanceAutoOpen.reload();
+
         portalService = new PortalService(this, databaseManager, portalItemFactory);
         portalService.start();
 
@@ -84,16 +93,25 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PortalListener(this, portalService, portalItemFactory), this);
         getServer().getPluginManager().registerEvents(new AttendanceListener(this, attendanceService), this);
         getServer().getPluginManager().registerEvents(attendanceShop, this);
+        getServer().getPluginManager().registerEvents(attendanceCalendar, this);
+        getServer().getPluginManager().registerEvents(attendanceAutoOpen, this);
 
         portalItemFactory.registerRecipes();
         getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피, 활성 마을 포탈 "
-                + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, DB="
+                + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, 출석 달력 자동오픈="
+                + attendanceAutoOpen.mode() + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
 
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
+        if (attendanceAutoOpen != null) {
+            attendanceAutoOpen.cancelAll();
+        }
+        if (attendanceCalendar != null) {
+            attendanceCalendar.closeAll();
+        }
         if (attendanceShop != null) {
             attendanceShop.closeAll();
         }
@@ -115,6 +133,8 @@ public final class RoyCorePlugin extends JavaPlugin {
         portalItemFactory.reloadSettings();
         attendanceService.reloadSettings();
         attendanceShop.reload();
+        attendanceCalendar.reload();
+        attendanceAutoOpen.reload();
         portalService.reloadSettings();
         portalItemFactory.registerRecipes();
     }
@@ -167,5 +187,13 @@ public final class RoyCorePlugin extends JavaPlugin {
 
     public AttendanceShop getAttendanceShop() {
         return attendanceShop;
+    }
+
+    public AttendanceCalendar getAttendanceCalendar() {
+        return attendanceCalendar;
+    }
+
+    public AttendanceCalendarAutoOpen getAttendanceAutoOpen() {
+        return attendanceAutoOpen;
     }
 }

@@ -1,7 +1,7 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: Paper 26.3 RoyCore - return scroll, Diablo-style town portal, lobby return region, attendance and shared SQLite/PDC API
+description: Paper 26.3 RoyCore - return scroll, Diablo-style town portal, lobby return region, attendance calendar and shared SQLite/PDC API
 author: Roy
 api-version: '26.3'
 
@@ -13,8 +13,8 @@ commands:
     description: RoyCore 포탈 보조 명령어
     usage: /portal back
   attendance:
-    description: RoyCore 출석부 명령어
-    usage: /attendance [shop|withdraw <amount>|claim|give <player> <amount>]
+    description: RoyCore 출석 달력·상점 명령어
+    usage: /attendance [calendar|status|shop|withdraw <amount>|claim|give <player> <amount>]
 
 permissions:
   roycore.admin:
@@ -29,7 +29,7 @@ permissions:
     description: 귀환 주문서·마을 포탈·복귀 영역 이용 및 /portal back
     default: true
   roycore.attendance.use:
-    description: 출석 확인, 코인 출금, 대기 보상 수령
+    description: 출석 달력 GUI 열기·오늘 보상 수령, 코인 출금, 대기 보상 수령
     default: true
   roycore.attendance.shop:
     description: 출석 상점 GUI 사용

@@ -50,6 +50,24 @@ public final class DatabaseManager {
             """,
             "CREATE INDEX IF NOT EXISTS idx_roycore_pending_player ON roycore_pending_rewards(player_uuid)",
             """
+            CREATE TABLE IF NOT EXISTS roycore_attendance_calendar_state (
+                player_uuid TEXT PRIMARY KEY,
+                first_join_date TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS roycore_attendance_calendar (
+                player_uuid TEXT NOT NULL,
+                cycle_start_date TEXT NOT NULL,
+                day_num INTEGER NOT NULL CHECK (day_num BETWEEN 1 AND 30),
+                status TEXT NOT NULL CHECK (status IN ('CLAIMED', 'MISSED')),
+                claimed_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, cycle_start_date, day_num)
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_roycore_attendance_calendar_cycle ON roycore_attendance_calendar(player_uuid, cycle_start_date)",
+            """
             CREATE TABLE IF NOT EXISTS roycore_portal_returns (
                 player_uuid TEXT NOT NULL,
                 world TEXT NOT NULL,

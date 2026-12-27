@@ -1,26 +1,35 @@
-# RoyCore — Paper 26.3 포탈 + 출석부 코어 플러그인 (v1.1.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.2.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
-포탈과 출석부를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
+포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
 
 > **소속 모듈**: 이 문서는 `RoyMC` 모노레포의 1차 코어 모듈 **`roy-core/`** 문서입니다. 저장소 전체 구조·공통 빌드·새 모듈 활성화 방법은 루트 [`README.md`](../README.md)를 참고하세요.
 
 ---
 
-## 1. 1.1.0 변경 요약 (1.0.0 → 1.1.0)
+## 1. 1.2.0 변경 요약 (1.1.0 → 1.2.0)
 
-| 항목 | 1.0.0 | 1.1.0 |
+1차 실전 테스트에서 나온 피드백 3건(출석 달력, 출석 코인 우클릭 무반응, Multiverse-Inventories 귀환 주문서 미소모)을 반영한 버전입니다.
+
+| 항목 | 1.1.0 | 1.2.0 |
 |---|---|---|
-| 포탈 아이템 | `ENDER_EYE` 블록 설치형(흑요석 설치) 영구 포탈 1종 | **귀환 주문서**(`PAPER`, 1회용) + **마을 포탈**(`ENDER_EYE`, 1인 1개 재사용) 2종 |
-| 블록 설치 | `CRYING_OBSIDIAN` 블록 설치·캐기 드롭 | **없음** — 블록을 설치/파괴하지 않고 Display 엔티티 + 파티클로만 연출 |
-| 양방향 이동 | 설치한 블록끼리 | **마을 포탈**이 현장 ↔ 마을 슬롯을 잇는 양방향 포탈을 180초간 개방 (누구나 이용 가능) |
-| 로비 복귀 | 없음 | **고정 복귀 포탈 영역**(`/roycore portal setreturn pos1/pos2`)에 들어가면 마지막 출발 위치로 자동 복귀 |
-| 출석 완료 | 채팅 메시지 + 7일 마일스톤 효과음 | 채팅 + **1초 뒤 화면 중앙 대형 타이틀** + 효과음(일반/마일스톤) |
-| 명령어 | `/roycore setspawn`, `/roycore portal give` | `/roycore portal setdest`, `/roycore portal settownspot`, `/roycore portal setreturn`, `/roycore portal list|closeall`, `/roycore give scroll|townportal` (구 명령어는 호환 별칭으로 유지) |
-| 상점 | 마을 포탈 30코인 | **마을 포탈 15코인**, **귀환 주문서 10코인** (금액·슬롯·enabled 모두 config) |
-| config.yml | `config-version` 없음 | `config-version: 2` — **1.0.0 config는 자동 백업(`config-v1.0.0.bak.yml`) 후 1.1.0 기본값으로 교체** |
+| 출석 보상 | 하루 첫 접속 시 **자동 적립** + 1초 뒤 타이틀 | **1~30일 달력 GUI에서 오늘 칸을 클릭해 수령** (중복 지급 없음). 타이틀·효과음은 **수령 클릭 후** 표시 |
+| 출석 달력 | 없음 | **6줄 상자 GUI** — 1~30일차(5줄×6칸 가운데 정렬) + 하단 정보바(잔액·연속·시즌 진행도, 출석 상점 바로가기, 시즌 기간) |
+| 칸 상태 아이콘 | 없음 | **수령 완료**(초록 유리판) · **놓친 날 X**(배리어, 클릭 불가) · **오늘 받을 수 있는 날**(금괴, 클릭 수령) · **아직 안 온 날**(회색 유리판, 클릭 불가) — 모두 config로 변경 가능 |
+| 시즌 기준 | 없음 | 개인 **첫 접속일(KST)** 기준 1일차, 30일 시즌. 30일이 지나면 다음 시즌 1일차로 **자동 롤오버** |
+| 자정 처리 | 없음 | 지나간 미수령일은 자동으로 **MISSED(X)** 로 DB에 기록 |
+| 마일스톤(7·30일) 보너스 | 연속 출석 일수 도달 시 | **시즌 일차(7·30일차)** 기준. `attendance.calendar.milestone-require-no-missed: true`(기본)면 **1일차~오늘 사이 X가 없을 때만** 지급, `false`면 X가 있어도 지급 |
+| 첫 접속 자동 오픈 | 없음 | `PlayerResourcePackStatusEvent` 최종 상태 확정 뒤 `after-pack-delay-ticks`(기본 20틱) 후 오픈. 리소스팩 이벤트가 없으면 `fallback-delay-ticks`(기본 200틱) 폴백. `mode: delay`/`off` 지원 |
+| `/attendance` | 내 출석 정보 출력 | **달력 GUI 오픈** (`/attendance calendar` 동일). `/attendance status`가 기존 정보 출력. `shop`·`withdraw`·`claim`·`give` 유지 |
+| 출석 코인 우클릭 | 허공 우클릭 무반응 (`ignoreCancelled = true` + 주 손만) | `ignoreCancelled = false` + **주 손/보조 손 모두** 입금. 일반 우클릭 1개 / 쉬프트+우클릭 전부 |
+| 귀환 주문서 소모 | 텔레포트 **후** 차감 → Multiverse-Inventories 월드별 인벤에서 미소모 | 텔레포트 **전** 차감, 텔레포트 실패 시 **즉시 롤백** |
+| `config-version` | 2 | **3** — 1.1.0 설정은 `config-v1.1.0.bak.yml`로 자동 백업 후 새 기본값으로 교체 (DB 유지) |
 
-> **업그레이드 참고**: 1.0.0 서버에 설치된 `CRYING_OBSIDIAN` 포탈 블록은 일반 흑요석처럼 남습니다(이제 캐도 아이템이 나오지 않으며, 엔티티 연출은 서버 시작 시 고아 정리 루틴이 지웁니다). 기존 복귀 좌표(`roycore_portal_returns`, `roycore_portal_last_origin`)와 출석 데이터는 그대로 이어집니다.
+> **업그레이드 참고 (1.1.0 → 1.2.0)**
+> - 기존 `config.yml`(`config-version: 2`)은 `plugins/RoyCore/config-v1.1.0.bak.yml`로 백업되고 1.2.0 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 새 기본 config에서도 `attendance.shop.items.skill_book_example.enabled: true`(RoyRPG 0.1.0 특수 인챈트 북, 60코인)와 `portal.scroll.consume-on-use: true`가 그대로 유지됩니다.
+> - 기존 `roycore_attendance`(잔액·연속·누적)·대기 보관함·포탈 좌표는 그대로 이어집니다.
+> - **달력 첫 접속일**: 기존 플레이어는 서버 기록의 **첫 접속 시각**(`Player#getFirstPlayed()`, KST 날짜)이 1일차로 계산됩니다. 1.2.0 이전 날짜는 수령 기록이 없으므로 그 시즌의 지난 날들은 X(놓침)로 표시될 수 있습니다. (신규 플레이어는 첫 접속일이 1일차)
 
 ---
 
@@ -28,7 +37,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 | 단계 | 모듈 폴더 | 플러그인 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|
-| 1차 | `roy-core` | **RoyCore** | 공통 PDC·SQLite, 출석부, 포탈(귀환 주문서·마을 포탈·복귀 영역) | 없음 |
+| 1차 | `roy-core` | **RoyCore** | 공통 PDC·SQLite, 출석 달력·상점, 포탈(귀환 주문서·마을 포탈·복귀 영역) | 없음 |
 | 2차 | `roy-rpg` | **RoyRPG** | 보조 직업, 스킬, 특수 인챈트 북 | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
@@ -39,7 +48,7 @@ depend: [RoyCore]
 api-version: '26.3'
 ```
 
-각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.1.0.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md` 4장을 참고하세요.
+각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.2.0.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md` 4장을 참고하세요.
 
 ---
 
@@ -51,7 +60,7 @@ api-version: '26.3'
 - 공통 저장소(mavenCentral·PaperMC)와 Java 25 툴체인·UTF-8 인코딩은 루트 `build.gradle.kts`의 `subprojects` 블록에서 상속됩니다.
 
 ### Windows에서 한 번에 빌드
-저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.1.0.jar`.
+저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.2.0.jar`.
 
 ### 명령줄에서 빌드 (저장소 루트에서 실행)
 ```bat
@@ -66,20 +75,20 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build       # 이 모듈만 빌드
 ./gradlew clean build           # settings.gradle.kts에 include된 모든 모듈을 clean 후 빌드
 ```
-성공하면 **`roy-core/build/libs/RoyCore-1.1.0.jar`** 가 생성됩니다.
+성공하면 **`roy-core/build/libs/RoyCore-1.2.0.jar`** 가 생성됩니다.
 
-> 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외). 이 모듈의 jar는 JDK 25.0.5.1 + Paper 26.3 build 278 테스트 서버에 로드해 검증한 1.1.0 산출물과 동일합니다.
+> 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외).
 
-> **이 저장소에서 확인한 것**: JDK 25.0.5.1 + Gradle 9.8.1 컴파일·jar 빌드 성공, Paper 26.3 build 278 테스트 서버에 로드 성공. 서버 실기에서 플러그인 활성화, 신규 SQLite 테이블 생성, `/roycore info`, `/roycore reload`, 콘솔 명령, 두 조합법 등록, 상점 상품 로드, 공개 API(출석 잔액/상점 핸들러) 연동, 마을 포탈 Display/Interaction/TextDisplay 생성·제거·청크 재로드 정리까지 확인했습니다.
-> 게임 클라이언트 접속이 필요한 부분(채널링·전투 쿨타임·걷기 판정·우클릭·GUI 구매·타이틀 표시)은 아래 10장 체크리스트로 직접 확인해 주세요.
+> **이 저장소에서 확인한 것**: JDK 25.0.5.1 + Gradle 9.8.1 오프라인 컴파일·jar 빌드 성공(경고 0), Paper 26.3 build 278 테스트 서버에 `RoyCore-1.2.0.jar` + `RoyRPG-0.1.0.jar` 동시 로드 성공(예외 0). 자동 검증 37건 통과 — 시즌/일차/롤오버 계산, 놓침(X) 기록, 중복 수령 차단, 마일스톤 `require-no-missed` true/false 분기, 30일 개근 보너스, GUI 아이콘·하단바·마일스톤 문구, `PlayerResourcePackStatusEvent` 중복 없는 1회 오픈·폴백·delay/off 모드, `ignoreCancelled=false`, 귀환 주문서 선차감 API. 게임 클라이언트 접속이 필요한 부분(GUI 클릭, 타이틀 표시, 우클릭 입금, Multiverse 월드 이동)은 아래 10장 체크리스트로 직접 확인해 주세요.
 
 ---
 
 ## 4. 서버 적용 & 첫 설정
 
-1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.1.0.jar`를 복사하고 서버를 재시작합니다.
+1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.2.0.jar`를 복사하고 서버를 재시작합니다.
 2. `plugins/RoyCore/config.yml`과 `roycore.db`가 자동 생성됩니다.
-   - 1.0.0에서 올라오면 기존 `config.yml`은 `config-v1.0.0.bak.yml`로 백업되고 새 1.1.0 기본 설정이 생성됩니다. (DB 유지)
+   - 1.1.0에서 올라오면 기존 `config.yml`은 `config-v1.1.0.bak.yml`로 백업되고 새 1.2.0 기본 설정이 생성됩니다. (DB 유지)
+   - 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
 3. 서버 안에서 OP가 아래를 차례로 실행합니다.
 
 ```text
@@ -92,6 +101,7 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 4. `/roycore portal setreturn status`로 복귀 영역이 `활성화됨`으로 표시되는지 확인합니다.
+5. 서버에 접속해 달력이 자동으로 열리는지, 오늘 칸을 클릭해 보상이 한 번만 지급되는지 확인합니다.
 
 ---
 
@@ -105,9 +115,11 @@ export JAVA_HOME=/path/to/jdk-25
   - 전투 쿨타임(10초) 중에는 시작 불가.
   - 채널링 중 손에서 주문서가 사라져도 취소.
 - 완료 시:
-  1. 출발 위치를 월드별로 SQLite에 저장 (`roycore_portal_returns` + `roycore_portal_last_origin`)
+  1. **텔레포트 전에 주문서 1장을 먼저 손에서 차감** (크리에이티브 제외, `portal.scroll.consume-on-use: true`)
+     - `Multiverse-Inventories`처럼 월드 이동 시점의 인벤토리를 저장·교체하는 플러그인에서도 주문서가 확실히 소모됩니다.
+     - 텔레포트가 `false`를 반환하면 차감했던 1장을 **즉시 원래대로 되돌립니다(롤백)**.
   2. `/roycore portal setdest` 목적지로 텔레포트
-  3. **주문서 1장 소모** (크리에이티브 모드 제외, `portal.scroll.consume-on-use: true`)
+  3. 출발 위치를 월드별로 SQLite에 저장 (`roycore_portal_returns` + `roycore_portal_last_origin`)
 - **블록 설치 없음** — 우클릭해도 블록을 설치/파괴하지 않습니다.
 - 조합법(기본): `PEP / EOE / PEP` (P=엔더 진주, E=자수정 조각, O=엔더의 눈) → config `portal.scroll.recipe.*`에서 변경/비활성화 가능.
 - 출석 상점에서 `10 코인`으로 구매 가능 (`attendance.shop.items.scroll`).
@@ -128,7 +140,7 @@ export JAVA_HOME=/path/to/jdk-25
       - 슬롯마다 지면(서 있을 수 있는 자리)을 세로로 탐색하며, 모든 슬롯이 차 있으면 “빈 자리 없음” 안내
   - **1인 1포탈**: 새로 열면 같은 플레이어의 이전 포탈은 양쪽 끝 모두 깔끔하게 닫힙니다.
   - **유지 시간**: 기본 `180초` (`portal.town-portal.duration-seconds`). 만료 시 양쪽 끝 자동 정리 + 주인에게 안내.
-  - **소모 여부**: 기본 **소모되지 않음**(재사용, `portal.town-portal.consume-on-use: false`). `true`로 바꾸면 열 때 1개가 소모됩니다.
+  - **소모 여부**: 기본 **소모되지 않음**(재사용, `portal.town-portal.consume-on-use: false`). `true`로 바꾸면 **포탈을 여는 순간(텔레포트 전)** 주 손의 아이템 1개가 소모되므로, 월드별 인벤토리 플러그인과 무관하게 안전하게 차감됩니다.
   - **양방향 · 파티 공용**: 주인이 들어가기 전에도 **아무 플레이어**나 양쪽 끝 반경(`trigger-radius`, 기본 1.0블록) 안으로 걸어 들어오거나 우클릭(`Interaction` 히트박스)하면 반대쪽으로 이동합니다.
     - 전투 쿨타임(10초) 적용
     - 텔레포트 직후 **2초 재진입 쿨타임**(`reentry-cooldown-seconds`)으로 연속 왕복 방지
@@ -156,14 +168,44 @@ export JAVA_HOME=/path/to/jdk-25
 
 - 목적지/영역과 관계없이 마지막 출발 위치로 즉시 복귀합니다. 전투 쿨타임은 동일하게 적용됩니다.
 
-### 5.5 출석 완료 타이틀 + 효과음
+### 5.5 출석 달력 (1~30일, 모바일게임식 GUI) — 1.2.0 신규
 
-- 하루 첫 접속으로 출석이 적립(`result.awarded()`)되면 채팅 메시지와 함께 **20틱(1초) 뒤** 화면 중앙에 타이틀을 띄웁니다.
-  - Title: `<gold><bold>출석 완료!</bold></gold>`
-  - Subtitle: `+{totalCoins} 코인 지급 · 연속 {streak}일째` (마일스톤이면 `milestone-suffix`가 뒤에 붙음)
-  - 표시 시간: fadeIn 300ms / stay 3000ms / fadeOut 700ms (모두 config)
-  - 효과음: 일반 `ENTITY_EXPERIENCE_ORB_PICKUP`, 마일스톤 `ENTITY_PLAYER_LEVELUP`
-- 모두 `attendance.login-title.*`에서 수정/비활성화할 수 있습니다. 접속 직후 `player.isOnline()`을 확인한 뒤 표시합니다.
+- **시즌 계산**: 개인 **첫 접속일(KST `Asia/Seoul`)** = 1시즌 1일차. `경과일 = 오늘 − 첫 접속일`, `시즌번호 = floor(경과일 / 30) + 1`, `일차 = 경과일 % 30 + 1`(1~30). 30일차 다음 날은 자동으로 2시즌 1일차입니다.
+- **화면**: 6줄(54칸) 상자 GUI
+  - 1~30일차: 5줄 × 6칸 **가운데 정렬** (각 줄의 1~6번 열, 슬롯 1~6 / 10~15 / 19~24 / 28~33 / 37~42)
+  - 하단 줄(45~53): `45` 내 출석 현황(잔액·연속·최고·누적·시즌 진행·놓침), `49` **출석 상점 바로가기**(클릭 시 상점 GUI), `53` 시즌 기간 안내
+  - 나머지 칸은 `filler-material`(기본 검은 유리판)
+- **4가지 상태 아이콘** (`attendance.calendar.icons.*`, 모두 config로 변경 가능)
+  - **수령 완료** `CLAIMED` — `LIME_STAINED_GLASS_PANE`(반짝임), 클릭 불가(무반응)
+  - **놓친 날 X** `MISSED` — `BARRIER`(빨간 X 아이콘), 클릭 불가(실패음만)
+  - **오늘 받을 수 있는 날** `TODAY` — `GOLD_INGOT`(반짝임), **클릭 시 당일 보상 수령**
+  - **아직 안 온 날** `UPCOMING` — `GRAY_STAINED_GLASS_PANE`, 클릭 불가(무반응)
+  - 7일차·30일차처럼 마일스톤이 있는 날은 `milestone-lore` 줄이 아이콘 설명에 자동으로 붙습니다.
+- **지나간 미수령일 = X**: 접속/달력 열기/수령 시, 오늘 이전(1~dayNum-1)의 수령 행이 없는 날을 DB에 `MISSED`로 기록합니다. 자정이 지나면 전날 미수령은 자동으로 X가 됩니다.
+- **오늘 보상 클릭 수령**: 같은 트랜잭션 안에서
+  1. 오늘 일차 달력 행을 `CLAIMED`로 저장 (이미 `CLAIMED`면 `ALREADY_CLAIMED` — **지급 없음**)
+  2. `attendance.daily-coins`(기본 5) + 마일스톤 조건을 만족하면 `bonus-coins`를 잔액에 적립
+  3. 마일스톤 `bonus-items`는 대기 보관함에 넣고 즉시 인벤토리로 수령 시도 (`/attendance claim`으로 나중에 받을 수도 있음)
+  4. `roycore_attendance`의 `last_attendance_date`·`streak`·`best_streak`·`total_days` 갱신 (어제 수령했으면 streak+1, 아니면 1)
+  5. GUI 즉시 갱신 + 채팅 메시지 + 효과음 + `login-title` 타이틀(기본 60틱 뒤)
+- **재오픈**: `/attendance`(기본) 또는 `/attendance calendar` — 당일 미수령이면 자정 전까지 다시 열어 클릭 수령 가능. 당일 이미 받았으면 초록 체크 상태로 보기만 됩니다.
+- **연속 출석 마일스톤 조건** (`attendance.calendar.milestone-require-no-missed`)
+  - `true` (기본): 이번 시즌 **1일차~오늘 사이에 X(놓침)가 없을 때만** 해당 일차(7일차·30일차) 보너스 지급 (예: 3일차를 놓쳤으면 7일차에 보너스 없음)
+  - `false`: X가 있어도 **7일차·30일차 도달 시** 보너스 지급
+- **접속 시 자동 오픈** (`attendance.calendar.auto-open`)
+  - `mode: resource_pack` (기본): `PlayerResourcePackStatusEvent`의 **최종 상태**(`SUCCESSFULLY_LOADED` / `DECLINED` / `FAILED_DOWNLOAD` / `INVALID_URL` / `DISCARDED` / `FAILED_RELOAD` — 중간 상태 `ACCEPTED`·`DOWNLOADED`는 무시)가 처음 확정되면 `after-pack-delay-ticks`(기본 20틱 = 1초) 뒤 오픈. 같은 접속에서 상태 이벤트가 여러 번/뒤늦게 와도 **한 번만** 오픈합니다. 이벤트가 끝내 오지 않으면 `fallback-delay-ticks`(기본 200틱 = 10초) 뒤 오픈(`0`이면 폴백 없음).
+  - `mode: delay`: 접속 후 `delay-ticks`(기본 80틱 = 4초) 뒤 오픈
+  - `mode: off`: 자동 오픈 안 함
+  - **당일 이미 받은 플레이어**에게는 자동 오픈하지 않으며, 퇴장·다른 화면(상자 등)을 보고 있을 때는 열지 않습니다.
+- **출석 완료 타이틀** (`attendance.login-title.*`): 이제 **수령 클릭 후** `delay-ticks`(기본 60틱 = 3초) 뒤 표시됩니다. 리소스팩 강제 로딩으로 화면이 새로고침된 뒤 클릭하므로 타이틀이 지워지지 않습니다. `enabled: false`면 타이틀·효과음 없음(채팅·GUI 갱신은 유지).
+
+### 5.6 출석 코인 (실물 아이템 ↔ 잔액)
+
+- `/attendance withdraw <수량>`으로 꺼낸 `GOLD_NUGGET` PDC 태그 코인을 **우클릭(공중·블록 모두)** 하면 잔액에 입금됩니다.
+  - 일반 우클릭: **1개**, 쉬프트+우클릭: **들고 있는 전부**
+  - **주 손·보조 손 모두** 지원 — 보조 손에 들고 우클릭해도 그 손에서 정확히 차감됩니다.
+  - Paper에서 `GOLD_NUGGET`의 공중 우클릭은 기본 취소 상태로 들어오기 때문에 `ignoreCancelled = false`로 처리합니다(1.2.0 수정).
+  - 입금에 실패하면 차감했던 아이템을 원래 손에 그대로 되돌립니다.
 
 ---
 
@@ -171,6 +213,12 @@ export JAVA_HOME=/path/to/jdk-25
 
 | 명령어 | 설명 | 권한 |
 |---|---|---|
+| `/attendance` · `/attendance calendar` | **출석 달력 GUI 열기** (1.2.0부터 기본) | `roycore.attendance.use` |
+| `/attendance status` (`info`) | 시즌/일차·오늘 수령 여부·연속·최고·누적·잔액 출력 | `roycore.attendance.use` |
+| `/attendance shop` | 출석 상점 GUI (귀환 주문서·마을 포탈·황금 사과·특수 인챈트 북) | `roycore.attendance.shop` |
+| `/attendance withdraw <수량>` | 잔액을 실물 출석 코인으로 출금 | `roycore.attendance.use` |
+| `/attendance claim` | 대기 보관함 수령 | `roycore.attendance.use` |
+| `/attendance give <플레이어> <수량>` | (관리자) 출석 코인 잔액 지급 | `roycore.attendance.admin` |
 | `/roycore portal setdest` | 현재 위치를 포탈 목적지로 저장 | `roycore.admin` |
 | `/roycore portal settownspot` | 현재 위치를 마을 포탈 슬롯 중심으로 저장 | `roycore.admin` |
 | `/roycore portal setreturn pos1\|pos2\|clear\|status` | 로비 복귀 영역 관리 | `roycore.admin` |
@@ -183,11 +231,6 @@ export JAVA_HOME=/path/to/jdk-25
 | `/roycore reload` | `config.yml` 다시 불러오기(활성 마을 포탈은 닫힘) | `roycore.admin` |
 | `/roycore info` | 목적지·마을 중심·활성 포탈 수·복귀 영역·DB 상태 확인 | `roycore.admin` |
 | `/portal back` | 마지막 출발 위치로 복귀 | `roycore.portal.use` |
-| `/attendance` | 내 출석·연속일수·잔액 확인 | `roycore.attendance.use` |
-| `/attendance shop` | 출석 상점 GUI (귀환 주문서·마을 포탈·황금 사과) | `roycore.attendance.shop` |
-| `/attendance withdraw <수량>` | 잔액을 실물 출석 코인으로 출금 | `roycore.attendance.use` |
-| `/attendance claim` | 대기 보관함 수령 | `roycore.attendance.use` |
-| `/attendance give <플레이어> <수량>` | (관리자) 출석 코인 잔액 지급 | `roycore.attendance.admin` |
 
 기본 권한: `roycore.admin`, `roycore.attendance.admin` = OP / `roycore.portal.use`, `roycore.attendance.use`, `roycore.attendance.shop` = 모든 플레이어(true).
 
@@ -195,17 +238,28 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: 2 (1.0.0 파일은 자동 백업 후 교체)
+- `config-version`: **3** (1.1.0 파일은 `config-v1.1.0.bak.yml`로 자동 백업 후 교체, 1.0.0은 `config-v1.0.0.bak.yml`)
 - `database.file-name`: SQLite 파일명 (기본 `roycore.db`)
-- `portal.combat-cooldown-seconds`: 전투 후 포탈 차단 시간(초, 기본 10)
-- `portal.channel-seconds` / `portal.channel-move-tolerance`: 귀환 주문서 채널링 시간·이동 취소 거리
-- `portal.scroll.*`: 귀환 주문서 재질·이름·로어·스택·`consume-on-use`·조합법
-- `portal.town-portal.*`: 마을 포탈 재질·이름·로어·스택·`consume-on-use`(기본 false)·`max-per-player`·조합법·`duration-seconds`(180)·`reentry-cooldown-seconds`(2)·`trigger-radius`(1.0)·`slots.*`·`label`·`label-timer`·`show-timer`
-- `portal.return-region.*`: `enabled`, `entry-cooldown-seconds`(3), `particle-interval-ticks`(10), `particle-count`(4), `particle-proximity-radius`(32), `particle-types`
-- `portal.visuals.*`: Display 엔티티 연출 (`enabled`, `block-material`, `item-material`, `block-scale-width/height/depth`, `block-height-offset`, `item-scale`, `item-height-offset`, `text-height-offset`, `interaction-width/height`, `particles.*`)
-- `attendance.login-title.*`: 출석 타이틀 (`enabled`, `delay-ticks`, `title`, `subtitle`, `milestone-suffix`, `fade-in-ms`, `stay-ms`, `fade-out-ms`, `sound`, `milestone-sound`, `volume`, `pitch`)
-- `attendance.daily-coins`, `attendance.withdraw.*`, `attendance.coin.*`, `attendance.milestones.*`, `attendance.auto-convert.*`, `attendance.shop.*` (기존과 동일 + 상품 `town_portal`, `scroll`; `action: portal_item`은 귀환 주문서 호환 별칭)
-- `messages.*`: 모든 안내 메시지 (MiniMessage)
+- `portal.*`: 아래 항목 모두 1.1.0과 동일
+  - `combat-cooldown-seconds`(10), `channel-seconds`(3), `channel-move-tolerance`(0.25)
+  - `scroll.*`: 재질·이름·로어·스택·`consume-on-use`(true)·조합법
+  - `town-portal.*`: 재질·이름·로어·스택·`consume-on-use`(false)·`max-per-player`(1)·조합법·`duration-seconds`(180)·`reentry-cooldown-seconds`(2)·`trigger-radius`(1.0)·`slots.*`·`label`·`label-timer`·`show-timer`
+  - `return-region.*`: `enabled`, `entry-cooldown-seconds`(3), `particle-interval-ticks`(10), `particle-count`(4), `particle-proximity-radius`(32), `particle-types`
+  - `visuals.*`: Display 엔티티 연출
+- `attendance.daily-coins`: 달력에서 오늘 보상을 클릭 수령할 때 적립되는 기본 코인 (기본 5)
+- `attendance.calendar.*` (1.2.0 신규)
+  - `title` — `{cycle}`, `{day}` 사용 가능
+  - `filler-material` — 빈 칸 재질 (기본 `BLACK_STAINED_GLASS_PANE`)
+  - `milestone-require-no-missed` — `true`(기본): 시즌 1일차~오늘 X 없을 때만 마일스톤 지급 / `false`: X 있어도 일차 도달 시 지급
+  - `milestone-lore` — 마일스톤 날 설명에 붙는 줄 (`{milestoneBonus}`)
+  - `auto-open.mode` — `resource_pack`(기본) | `delay` | `off`
+  - `auto-open.after-pack-delay-ticks`(20) · `delay-ticks`(80) · `fallback-delay-ticks`(200, 0=폴백 없음)
+  - `icons.claimed` / `icons.missed` / `icons.today` / `icons.upcoming` — `material`, `glow`, `name`, `lore`, `custom-model-data`
+  - `info` / `shop-button` / `season-info` — 하단 줄 3개 아이템 (`slot` 기본 45/49/53, `material`, `glow`, `name`, `lore`, `custom-model-data`)
+  - 자리표시자: `{day}` `{date}` `{cycle}` `{cycleStart}` `{cycleEnd}` `{today}` `{balance}` `{streak}` `{best}` `{total}` `{claimed}` `{missed}` `{progress}` `{dailyCoins}` `{milestoneBonus}` `{player}`
+- `attendance.login-title.*`: `enabled`, `delay-ticks`(**60** — 수령 클릭 후 지연), `title`, `subtitle`(`{totalCoins}`, `{day}`, `{streak}`), `milestone-suffix`(`{day}`, `{bonusCoins}`), `fade-in-ms`/`stay-ms`/`fade-out-ms`, `sound`, `milestone-sound`, `volume`, `pitch`
+- `attendance.withdraw.*`, `attendance.coin.*`, `attendance.milestones.*`(7일·30일 — 이제 **시즌 일차 기준**), `attendance.auto-convert.*`, `attendance.shop.*` (상품 `town_portal`, `scroll`, `golden_apple`, `skill_book_example`)
+- `messages.*`: 모든 안내 메시지 (MiniMessage) — 1.2.0 추가: `attendance-claimed`. 변경: `attendance-info`, `attendance-command-usage`
 
 > 텍스트는 모두 MiniMessage 문법입니다. 예: `<gold>가격: {cost} 코인</gold>`
 
@@ -217,49 +271,59 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 
 | 테이블 | 용도 |
 |---|---|
-| `roycore_attendance` | 플레이어별 마지막 출석일(KST), 연속/최고/누적 일수, 코인 잔액 |
+| `roycore_attendance` | 플레이어별 마지막 출석일(KST), 연속/최고/누적 일수, 코인 잔액 (기존 데이터 유지) |
 | `roycore_pending_rewards` | 인벤토리 부족으로 보류된 아이템(직렬화 바이트) |
+| `roycore_attendance_calendar_state` | **(1.2.0 신규)** 플레이어별 첫 접속일(`first_join_date`, KST 날짜) — 달력 1시즌 1일차 기준 |
+| `roycore_attendance_calendar` | **(1.2.0 신규)** 시즌별 일차 수령 기록 — `(player_uuid, cycle_start_date, day_num)` PK, `status` ∈ `CLAIMED`/`MISSED`, `claimed_at`. `day_num`은 1~30 CHECK |
 | `roycore_portal_returns` | 플레이어별·출발 월드별 복귀 좌표 (귀환 주문서가 저장) |
 | `roycore_portal_last_origin` | 플레이어별 마지막 출발 월드 |
 | `roycore_portal_destination` | `/roycore portal setdest` 목적지 좌표 |
-| `roycore_portal_town_spot` | `/roycore portal settownspot` 마을 슬롯 중심 좌표 (1.1.0 신규) |
-| `roycore_portal_return_region` | `/roycore portal setreturn` 모서리 1·2 좌표 (1.1.0 신규) |
+| `roycore_portal_town_spot` | `/roycore portal settownspot` 마을 슬롯 중심 좌표 |
+| `roycore_portal_return_region` | `/roycore portal setreturn` 모서리 1·2 좌표 |
 
-- 1.0.0의 `roycore_portals`(설치 블록 기록) 테이블은 더 이상 사용하지 않습니다(기존 DB에 남아 있어도 무해).
+- 두 달력 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가되므로 1.1.0 DB에 그대로 붙습니다. 기존 테이블·행은 수정하지 않습니다.
+- 1.0.0의 `roycore_portals` 테이블은 더 이상 사용하지 않습니다(기존 DB에 남아 있어도 무해).
 - DB 파일이 손상된 경우 `.corrupt-YYYYMMDD-HHmmss.bak`으로 백업하고 새 파일로 재시도합니다. 새 파일도 열 수 없으면 메모리 SQLite로 임시 전환하고 콘솔에 경고합니다.
 
 ---
 
 ## 9. RoyRPG · RoyVisual을 위한 public API
 
-`com.roy.roycore.RoyCorePlugin`은 다음 public API를 제공합니다. (1.0.0 API 유지)
+`com.roy.roycore.RoyCorePlugin`은 다음 public API를 제공합니다. (1.1.0 API 유지 + 1.2.0 달력 API 추가)
 
 ```java
 RoyCorePlugin core = RoyCorePlugin.getInstance();
 
 // 공용 SQLite (단일 연결, query/execute/transaction 사용; getConnection()은 닫지 말 것)
 DatabaseManager db = core.getDatabaseManager();
-long rows = db.query(conn -> { ... });
-db.execute(conn -> { ... });
-db.transaction(conn -> { ... return null; });
 
 // 출석 코인 잔액 — RoyRPG 상점/보상에서 그대로 사용
 AttendanceService attendance = core.getAttendanceService();
 long balance = attendance.getBalance(player.getUniqueId());
 boolean added = attendance.addCoins(player.getUniqueId(), player.getName(), 5L, "royrpg:mining");
 boolean paid = attendance.trySpendCoins(player.getUniqueId(), 10L);
-
-// 아이템 안전 지급(인벤토리 부족 시 대기 보관함으로)
 attendance.grantItemSafely(player, itemStack, "royrpg:skill_book");
+
+// (1.2.0) 출석 달력 API
+CalendarSnapshot snap = attendance.getCalendar(player);           // 시즌/일차/30칸 상태/연속/잔액
+boolean claimedToday = snap.todayClaimed();
+CalendarClaimResult claim = attendance.claimToday(player);        // 오늘 보상 1회 수령
+// 테스트·다른 날짜 계산용: attendance.claimToday(uuid, name, LocalDate today, LocalDate firstJoinHint)
+AttendanceService.CyclePosition pos = AttendanceService.cyclePosition(firstJoinDate, today); // 순수 계산
+
+// (1.2.0) 달력 GUI / 자동 오픈
+AttendanceCalendar calendar = core.getAttendanceCalendar();
+calendar.open(player);                                            // 달력 열기
+Inventory preview = calendar.buildInventory(snap);                // 54칸 미리보기(오프라인 검증용)
+AttendanceCalendarAutoOpen auto = core.getAttendanceAutoOpen();   // 접속 자동 오픈 상태 머신
 
 // 상점 커스텀 상품 액션·가드 등록
 core.getAttendanceShop().registerHandler("royrpg:skill_book", (player, shopItem) -> true);
-core.getAttendanceShop().registerGuard("royrpg:skill_book", (player, shopItem) -> true); // 코인 차감 전 검사
+core.getAttendanceShop().registerGuard("royrpg:skill_book", (player, shopItem) -> true);
 
-// 공용 NamespacedKey 헬퍼 (roycore 네임스페이스 캐시)
-NamespacedKey key = core.getKeys().get("royrpg_skill_cooldown");
-NamespacedKey scrollKey = core.getKeys().portalScroll();   // 1.1.0 신규
-NamespacedKey townPortalKey = core.getKeys().townPortal(); // 1.1.0 신규
+// 공용 NamespacedKey 헬퍼
+NamespacedKey scrollKey = core.getKeys().portalScroll();
+NamespacedKey townPortalKey = core.getKeys().townPortal();
 NamespacedKey ownKey = RoyCoreKeys.of(this, "skill_cooldown");
 
 // 포탈 서비스
@@ -270,77 +334,76 @@ TownPortalService townPortals = portals.getTownPortalService();
 int active = townPortals.activeCount();
 ```
 
-`PortalItemFactory`도 public입니다: `isScroll(ItemStack)`, `isTownPortal(ItemStack)`, `createScroll(int)`, `createTownPortal()`, `hasTownPortal(Player)`, `countTownPortals(Player)`.
-(`isPortalItem` / `createPortalItem` / `createPortalItems`는 1.0.0 호환을 위해 귀환 주문서 동작으로 남겨 둔 deprecated 별칭입니다.)
+- 1.2.0에서도 1.1.0 public 시그니처(`getBalance`, `addCoins`, `trySpendCoins`, `grantItemSafely`, `grantItemsSafely`, `countPendingItems`, `claimPendingRewards`, `withdrawCoins`, `createCoinItem`, `isAttendanceCoin`, `depositHeldCoin(Player, ItemStack)`, `AttendanceShop.registerHandler/registerGuard`, `PortalService`, `PortalItemFactory` 등)는 그대로 유지됩니다.
+- `depositHeldCoin(Player, ItemStack, EquipmentSlot)` 오버로드가 추가되었습니다(주 손/보조 손 지정).
+- `processDailyLogin(Player)`은 호환용으로만 남아 있으며 **1.2.0부터 보상을 지급하지 않습니다**(달력 상태만 준비). 일일 보상 지급은 `claimToday`를 사용하세요.
+- 신규 타입: `CalendarSnapshot`, `CalendarDay`, `CalendarDayStatus`(`CLAIMED`/`MISSED`/`TODAY`/`UPCOMING`), `CalendarClaimResult`, `ClaimStatus`, `AttendanceCalendar`, `AttendanceCalendarAutoOpen`, `SoundResolver`.
 
 ---
 
 ## 10. 테스트 체크리스트 — 관리자/서버 로드
 
-- [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피, ...` 출력
-- [ ] `plugins/RoyCore/config.yml` (`config-version: 2`) 생성, 1.0.0 설정이 있던 서버는 `config-v1.0.0.bak.yml` 자동 백업
-- [ ] `roycore.db`에 `roycore_portal_town_spot`, `roycore_portal_return_region` 테이블 생성
-- [ ] `/roycore info`에서 목적지·마을 중심·활성 마을 포탈 0개·복귀 영역·SQLite 표시
-- [ ] `/roycore portal setdest` 저장 성공, `/roycore setspawn`은 같은 동작 + 사용 안내 문구 표시
-- [ ] `/roycore portal settownspot` 저장 후 `/roycore info`의 마을 포탈 중심에 반영
-- [ ] `/roycore portal setreturn pos1` → 다른 월드에서 `pos2` 시도 시 월드 불일치 안내
-- [ ] `/roycore portal setreturn pos2` → `/roycore portal setreturn status`가 `복귀 영역 활성화됨` 표시
-- [ ] `/roycore reload` 후 오류 없음 (활성 마을 포탈 닫힘, 복귀 영역·목적지 유지)
-- [ ] 출석 상점에 `마을 포탈(15)`, `귀환 주문서(10)`, `황금 사과(5)` 노출
+- [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — ... 출석 달력 자동오픈=resource_pack ...` 출력
+- [ ] `plugins/RoyCore/config.yml` (`config-version: 3`) 생성, 1.1.0 설정이 있던 서버는 `config-v1.1.0.bak.yml` 자동 백업
+- [ ] `roycore.db`에 `roycore_attendance_calendar`, `roycore_attendance_calendar_state` 테이블 생성, 기존 `roycore_attendance` 행·잔액 유지
+- [ ] `/roycore info`에서 목적지·마을 중심·활성 마을 포탈 0개·복귀 영역·SQLite 표시, `/roycore reload` 오류 없음
+- [ ] 출석 상점에 `마을 포탈(15)`, `귀환 주문서(10)`, `황금 사과(5)`, `특수 인챈트 북(60)` 노출
 
-### 포탈 — 귀환 주문서
-- [ ] 조합대에서 `PEP/EOE/PEP`(엔더 진주·자수정 조각·엔더의 눈)으로 귀환 주문서 제작
-- [ ] 필드(목적지 반경 밖)에서 주문서 우클릭(공중·블록 모두) → ActionBar 3초 카운트다운, 블록 설치 없음
-- [ ] 채널링 중 이동 → 취소 안내, 주문서 소모 없음
-- [ ] 채널링 중 피격 → 취소 안내, 주문서 소모 없음
-- [ ] 채널링 완료 → 목적지로 텔레포트 + 주문서 1장 감소 (크리에이티브는 감소 없음)
-- [ ] 오버월드/네더/엔드에서 각각 사용 후 `/portal back`으로 월드별 원래 위치 복귀
-- [ ] 피격·공격 직후 10초 동안 주문서 시작·`/portal back`·복귀 영역 차단
+### 출석 달력 GUI
+- [ ] 접속 → (리소스팩 로딩이 끝난 뒤) 달력 GUI가 자동으로 한 번 열림
+- [ ] 1~30일차가 5줄×6칸 가운데 정렬로 보이고, 6번째 줄에 `내 출석 현황`·`출석 상점`·`시즌 안내`가 있음
+- [ ] 오늘 칸이 금색(반짝임)이고, 클릭하면 코인 적립 + 초록 체크로 즉시 바뀌며 `제 N일차 출석 보상 +5 코인` 메시지가 옴
+- [ ] 같은 날 다시 클릭하면 `오늘 출석은 이미 완료했습니다.`만 나오고 코인·아이템은 **중복 지급 없음**
+- [ ] 수령 클릭 후 약 3초(`delay-ticks: 60`) 뒤 화면 중앙 `출석 완료!` 타이틀 + 효과음
+- [ ] 지난 날 중 못 받은 칸이 배리어(빨간 X)로 보이고 클릭해도 지급 없음
+- [ ] 아직 안 온 날은 회색 유리판, 클릭해도 무반응
+- [ ] GUI를 닫고 `/attendance`로 다시 열면 같은 날 자정 전까지 다시 수령 가능(이미 받았으면 초록 체크 상태)
+- [ ] GUI 하단 `출석 상점` 버튼 클릭 → 출석 상점 GUI 열림
+- [ ] 같은 날 재접속하면 달력이 자동으로 다시 열리지 않음
+- [ ] 여분 계정으로 다음 날(또는 날짜를 어제로 바꾼 DB) 재접속 → 전날 미수령은 X, 오늘 칸 클릭 수령
+- [ ] 7일차까지 하루도 놓치지 않고 수령 → 7일차에 보너스 +20 코인 + 7일 선물(대기 보관함 경유), 부제목에 보너스 문구 + 레벨업 효과음
+- [ ] 3일차를 놓친 계정으로 7일차 수령 → 보너스 **없음** (`milestone-require-no-missed: true`)
+- [ ] `milestone-require-no-missed: false`로 바꾸고 `/roycore reload` → 놓친 날이 있어도 7일차에 보너스 지급
+- [ ] 30일차 수령 → 30일 보너스(100 코인 + 다이아 3개), 다음 날 접속 시 2시즌 1일차로 새 달력 + 모든 칸 새 상태
+- [ ] `auto-open.mode: delay`(80틱)/`off` 동작 확인
+- [ ] 리소스팩을 거절(`DECLINED`)하거나 다운로드 실패해도 `after-pack-delay-ticks` 뒤 달력이 열림
+- [ ] `/attendance status`가 `N시즌 M일차 (수령 완료/미수령) · 연속 …` 형태로 출력
 
-### 포탈 — 마을 포탈
-- [ ] 조합대에서 `GDG/DOD/GDG`로 마을 포탈 제작
-- [ ] 마을 포탈을 1개 가진 상태에서: 조합 불가 안내, 바닥에 떨어진 마을 포탈 줍기 차단, 상점 구매 차단, `/roycore give townportal <나>` 거부(`--force` 시 강제)
-- [ ] 오프핸드/커서에 1개 들고 있어도 동일하게 차단되는지 확인
-- [ ] 필드에서 마을 포탈 우클릭 → 현장(앞/발밑)과 마을 슬롯에 양쪽 포탈 연출(END_PORTAL 판 + 엔더의 눈 + “{이름}의 포탈” + 남은 시간) + 파티클, 블록 변화 없음
-- [ ] 주인이 아니라도 다른 플레이어가 현장 포탈 안으로 걸어 들어가면 마을로, 마을 포탈에 들어가면 현장으로 이동
-- [ ] 포탈 연출을 우클릭해도 양방향 이동
-- [ ] 이동 직후 2초 안에 반대쪽 포탈에 들어가도 바로 되돌아가지 않음(2초 뒤 재이동 가능)
-- [ ] 전투 중 포탈 진입/우클릭 시 차단 안내
-- [ ] 같은 마을 중심에서 여러 명이 포탈을 열면 안쪽 8개 슬롯 → 바깥쪽 12개 슬롯에 겹치지 않게 배치(지면 높이 자동 보정)
-- [ ] 포탈을 다시 열면 이전 포탈이 양쪽 모두 닫히고 새 포탈 1쌍만 남음
-- [ ] 180초 경과 시 양쪽 포탈 자동 닫힘 + 주인에게 안내
-- [ ] `/roycore portal list`에 주인·현장/마을 좌표·남은 시간 표시, `/roycore portal closeall`로 모두 닫힘
-- [ ] 포탈이 보이는 상태에서 멀리 이동해 청크 언로드 → 다시 접근하면 연출이 한 쌍만 다시 나타남(중복 없음)
-- [ ] 서버 재시작/플러그인 종료 후 포탈 엔티티가 남지 않음
-- [ ] `consume-on-use: true`로 바꾼 뒤 열면 아이템 1개 소모 확인
+### 출석 코인 입금 (1.2.0 수정)
+- [ ] `/attendance withdraw 10` → 주 손에 든 출석 코인을 **허공(공중)에서 우클릭** → 1개 입금 + `출석 코인 1개를 잔액에 넣었습니다.`
+- [ ] 출석 코인을 **블록을 보고 우클릭**, 또는 **쉬프트+우클릭** → 각각 1개 / 전부 입금
+- [ ] **보조 손(오프핸드)**에 든 출석 코인으로 우클릭 → 보조 손에서 정확히 차감·입금
+- [ ] 일반 아이템(GOLD_NUGGET 등) 우클릭은 영향을 받지 않음
 
-### 로비 복귀 영역
-- [ ] 영역 안에 들어가면 `PORTAL`/`END_ROD` 파티클이 은은하게 보임(가까이 있을 때만)
-- [ ] 출발 위치가 없는 상태로 영역에 들어가면 안내가 3초에 한 번만 표시
-- [ ] 귀환 주문서로 마을에 다녀온 뒤 영역에 들어가면 마지막 출발 위치로 자동 복귀
-- [ ] 전투 중 영역에 들어가면 차단 안내(3초 쿨타임)
+### 포탈 — 귀환 주문서 (1.2.0 수정)
+- [ ] 필드에서 주문서 우클릭 → 3초 채널링 → 목적지로 이동 + **주문서 1장 감소**
+- [ ] **Multiverse-Inventories 사용 환경**: 인벤 공유가 없는 로비(월드 A)로 이동한 뒤, 다시 인벤 공유 월드(월드 B)로 돌아왔을 때 주문서가 **1장 줄어든 상태**로 남아 있음
+- [ ] 채널링 중 이동/피격 시 취소, 주문서 소모 없음
+- [ ] 크리에이티브 모드에서는 소모 없음
+- [ ] 텔레포트 실패 시(목적지 월드 미로드 등) 주문서가 그대로 남아 있음
 
-### 출석 완료 타이틀
-- [ ] (날짜를 어제로 바꿔) 재접속 → 채팅 메시지 즉시 + 약 1초 뒤 화면 중앙 `출석 완료!` 타이틀, `+5 코인 지급 · 연속 N일째` 부제목
-- [ ] 일반 출석 효과음 `ENTITY_EXPERIENCE_ORB_PICKUP`이 1초 시점에 들림
-- [ ] 7일/30일 마일스톤: 부제목에 보너스 문구, `ENTITY_PLAYER_LEVELUP` 효과음
-- [ ] 같은 날 재접속 시 타이틀·메시지·코인 중복 없음
-- [ ] `attendance.login-title.enabled: false`면 타이틀/효과음 없음(채팅은 유지)
+### 포탈 — 마을 포탈 / 복귀 영역 (1.1.0 기능 회귀 확인)
+- [ ] 조합대에서 `PEP/EOE/PEP` 귀환 주문서, `GDG/DOD/GDG` 마을 포탈 제작
+- [ ] 마을 포탈 1개 소지 중 조합·줍기·상점 구매·`/roycore give townportal` 차단(`--force` 강제), 오프핸드/커서 소지도 차단
+- [ ] 마을 포탈 우클릭 → 현장↔마을 양방향 포탈 연출, 누구나 걸어 들어가 이동, 2초 재진입 쿨타임, 180초 만료, `/roycore portal list|closeall`
+- [ ] `portal.town-portal.consume-on-use: true`로 바꾼 뒤 열면 **여는 순간** 1개 소모 (Multiverse-Inventories 환경에서도 유지)
+- [ ] 로비 복귀 영역: 들어가면 마지막 출발 위치로 자동 복귀, 파티클 표시
 
 ### 멀티 플러그인 API
-- [ ] `RoyCore`를 `depend: [RoyCore]`로 참조하는 테스트 플러그인에서 `RoyCorePlugin.getInstance()` 접근 성공
-- [ ] `addCoins` / `trySpendCoins` / `getBalance` 값 일치
-- [ ] `registerHandler("royrpg:...")` 등록 후 상점 상품 구매 시 커스텀 처리 호출
+- [ ] `RoyCore-1.2.0.jar` + `RoyRPG-0.1.0.jar` 동시 로드 시 예외 없음, `RoyRPG` 상점의 특수 인챈트 북(60코인) 정상 구매
+- [ ] (선택) `addCoins` / `trySpendCoins` / `getBalance` / `getCalendar` / `claimToday` 호출 결과 일치
 
 ---
 
 ## 11. 알려진 한계 · 참고
 
-- **실제 게임 클라이언트 테스트는 제작 환경에서 수행하지 못했습니다.** 서버 부팅·플러그인 로드·명령어·SQLite·조합법 등록·Display/Interaction/TextDisplay 생성·제거·청크 재로드 정리·공개 API 연동은 Paper 26.3 build 278 서버에서 검증했지만, 플레이어 접속이 필요한 채널링·전투·걷기 판정·우클릭·GUI·타이틀 표시는 위 체크리스트로 확인해 주세요.
+- **실제 게임 클라이언트 테스트는 제작 환경에서 수행하지 못했습니다.** 서버 부팅·플러그인 로드·명령어·SQLite·달력 로직·GUI 인벤토리 구성·자동 오픈 상태 머신·조합법 등록·Display 엔티티 정리는 Paper 26.3 build 278 서버에서 자동 검증했지만, 플레이어 접속이 필요한 GUI 클릭·타이틀 표시·우클릭 입금·Multiverse 월드 이동은 위 체크리스트로 확인해 주세요.
+- **첫 접속일**: `Player#getFirstPlayed()`(서버가 기록한 그 플레이어의 첫 접속 시각)을 KST 날짜로 바꿔 사용합니다. 1.1.0에서 올라온 기존 플레이어는 첫 접속일이 과거라서, 이번 시즌의 지난 날들이 X로 보일 수 있습니다. 달력 시작일은 `roycore_attendance_calendar_state.first_join_date`에 저장되며, 나중에 바꾸려면 DB의 해당 값을 고치면 됩니다.
+- **리소스팩 자동 오픈**: 리소스팩을 `server.properties`의 설정 단계(configuration phase)에서 보내는 서버에서는 플레이 단계의 `PlayerResourcePackStatusEvent`가 오지 않을 수 있습니다. 이 경우 `fallback-delay-ticks`(기본 10초) 폴백으로 열립니다. 너무 늦다면 `fallback-delay-ticks`를 줄이거나 `auto-open.mode: delay`로 `delay-ticks`를 조정하세요.
 - 마을 포탈의 마지막 도착 자리 보정은 포탈 주변 8방향을 탐색합니다. 지형이 매우 좁거나 공중이면 포탈 발판 위치 그대로 도착할 수 있습니다.
 - 복귀 영역 직육면체가 매우 큰 경우 파티클은 로드된 청크 안에서만 보입니다(성능 보호).
 - 마을 포탈 끝이 복귀 영역과 겹치지 않도록 `settownspot` 위치를 잡아 주세요.
-- Display 엔티티 연출 크기·높이·회전은 `portal.visuals.*`에서 조정할 수 있습니다. 클라이언트 시점에 따라 위치가 맞지 않으면 `block-height-offset`, `item-height-offset`, `text-height-offset`, `*-scale`을 조절하세요.
+- Display 엔티티 연출 크기·높이·회전은 `portal.visuals.*`에서 조정할 수 있습니다.
 - Paper 26.3에서 Display 엔티티는 `isValid()`가 false로 보고되는 사례가 있어, 코드에서는 `isValid()` 대신 직접 참조 제거와 PDC 태그 기반 정리를 사용합니다.
 - 리소스팩은 전혀 필요하지 않습니다.
 
@@ -350,36 +413,37 @@ int active = townPortals.activeCount();
 
 ```text
 RoyMC/                                 ← 모노레포 루트 (문서: 루트 README.md)
-├─ settings.gradle.kts (rootProject.name = "RoyMC", include("roy-core") + 주석 처리된 roy-rpg·roy-visual)
+├─ settings.gradle.kts (rootProject.name = "RoyMC", include("roy-core", "roy-rpg") + 주석 처리된 roy-visual)
 ├─ build.gradle.kts (subprojects 공통: Java 25 툴체인·UTF-8·mavenCentral·PaperMC 저장소)
 ├─ gradle.properties, gradlew / gradlew.bat, gradle/wrapper/
 ├─ build.bat / build.sh
 ├─ README.md
 ├─ roy-core/                           ← 이 모듈
-│  ├─ build.gradle.kts (group com.roy.roycore, version 1.1.0, archivesName RoyCore)
+│  ├─ build.gradle.kts (group com.roy.roycore, version 1.2.0, archivesName RoyCore)
 │  ├─ README.md (이 문서)
 │  └─ src/main/
 │     ├─ resources/
-│     │  ├─ plugin.yml (version ${version} → 1.1.0)
-│     │  └─ config.yml (config-version: 2)
+│     │  ├─ plugin.yml (version ${version} → 1.2.0)
+│     │  └─ config.yml (config-version: 3, attendance.calendar.* 추가)
 │     └─ java/com/roy/roycore/
 │        ├─ RoyCorePlugin.java
-│        ├─ config/ConfigManager.java (구버전 config 자동 백업·교체)
-│        ├─ database/DatabaseManager.java (신규 테이블 2종 추가)
-│        ├─ util/RoyCoreKeys.java, Text.java, ItemUtil.java
+│        ├─ config/ConfigManager.java (구버전 config 자동 백업·교체: v1.0.0/v1.1.0)
+│        ├─ database/DatabaseManager.java (달력 테이블 2종 추가)
+│        ├─ util/RoyCoreKeys.java, Text.java, ItemUtil.java, SoundResolver.java (1.2.0)
 │        ├─ portal/
-│        │  ├─ PortalService.java (목적지·마을중심·복귀영역·주문서 채널링·/portal back)
-│        │  ├─ TownPortalService.java (마을 포탈 쌍·슬롯·만료·트리거·파티클)
-│        │  ├─ TownPortalVisual.java (BlockDisplay+ItemDisplay+TextDisplay+Interaction)
-│        │  ├─ PortalItemFactory.java (귀환 주문서·마을 포탈·조합법·소지 한도)
-│        │  ├─ PortalListener.java (우클릭·이동·전투·제작/줍기 제한·청크)
-│        │  ├─ CombatTracker.java, ReturnPoint.java
+│        │  ├─ PortalService.java (텔레포트 전 주문서 차감 + 실패 시 롤백)
+│        │  ├─ TownPortalService.java, TownPortalVisual.java, PortalItemFactory.java
+│        │  ├─ PortalListener.java, CombatTracker.java, ReturnPoint.java
 │        ├─ attendance/
-│        │  ├─ AttendanceService.java, AttendanceRecord.java, AttendanceResult.java
-│        │  ├─ MilestoneReward.java, AttendanceShop.java, ShopItem.java, ShopPurchaseHandler.java
-│        │  └─ AttendanceListener.java (출석 타이틀 + 효과음)
+│        │  ├─ AttendanceService.java (달력 시즌/수령 로직, depositHeldCoin HAND/OFF_HAND)
+│        │  ├─ AttendanceCalendar.java (1.2.0 GUI 54칸), AttendanceCalendarAutoOpen.java (1.2.0)
+│        │  ├─ CalendarSnapshot.java, CalendarDay.java, CalendarDayStatus.java,
+│        │  │  CalendarClaimResult.java, ClaimStatus.java (1.2.0)
+│        │  ├─ AttendanceListener.java (접속 준비 + 코인 우클릭 ignoreCancelled=false)
+│        │  ├─ AttendanceRecord.java, AttendanceResult.java, MilestoneReward.java
+│        │  ├─ AttendanceShop.java, ShopItem.java, ShopPurchaseHandler.java
 │        └─ command/
 │           ├─ RoyCoreCommand.java, PortalCommand.java, AttendanceCommand.java
-├─ roy-rpg/README.md (2차 예정 — 보조 직업·스킬·특수 인챈트 북)
+├─ roy-rpg/README.md (2차 — 0.1.0 구현 완료)
 └─ roy-visual/README.md (3차 예정 — 계절·코스튬)
 ```

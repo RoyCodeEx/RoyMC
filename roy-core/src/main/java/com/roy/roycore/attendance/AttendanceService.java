@@ -8,8 +8,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -24,6 +26,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -56,6 +59,7 @@ public final class AttendanceService {
     private boolean autoConvertEnabled;
     private long autoConvertCoinsPerGift = 100L;
     private ItemStack autoConvertReward;
+    private boolean calendarMilestoneRequireNoMissed = true;
 
     private Material coinMaterial = Material.GOLD_NUGGET;
     private String coinDisplayName = "<gold><bold>출석 코인</bold></gold>";
@@ -155,6 +159,8 @@ public final class AttendanceService {
             }
         }
         milestones = parsedMilestones;
+
+        calendarMilestoneRequireNoMissed = raw.getBoolean("attendance.calendar.milestone-require-no-missed", true);
 
         autoConvertEnabled = raw.getBoolean("attendance.auto-convert.enabled", false);
         autoConvertCoinsPerGift = Math.max(1L, raw.getLong("attendance.auto-convert.coins-per-gift", 100L));
@@ -290,6 +296,25 @@ public final class AttendanceService {
         }
     }
 
+    /** 출석 달력의 마일스톤(예: 7일·30일) 보너스가 '놓친 날 X 없음'을 요구하는 설정인지. */
+    public boolean isCalendarMilestoneRequireNoMissed() {
+        return calendarMilestoneRequireNoMissed;
+    }
+
+    /** 하루 기본 출석 코인 (달력 안내용). */
+    public long getDailyCoins() {
+        return dailyCoins;
+    }
+
+    /** 지정한 시즌 일차(예: 7, 30)에 설정된 마일스톤 보상. 없으면 null. */
+    public MilestoneReward getMilestone(int day) {
+        return milestones.get(day);
+    }
+
+    private static String safeName(String playerName) {
+        return playerName == null ? "" : playerName;
+    }
+
     private void updateCacheBalance(UUID playerId, long newBalance) {
         cache.computeIfPresent(playerId, (key, record) -> record.withBalance(newBalance));
     }
@@ -355,41 +380,223 @@ public final class AttendanceService {
     }
 
     // ------------------------------------------------------------------
-    // Daily attendance
+    // Daily attendance calendar (1~30 day season, KST)
     // ------------------------------------------------------------------
 
+    /** 시즌(30일) 안에서의 위치 계산 결과. */
+    public record CyclePosition(
+            LocalDate firstJoinDate,
+            LocalDate cycleStartDate,
+            LocalDate cycleEndDate,
+            int cycleNumber,
+            int dayNum
+    ) {
+    }
+
+    private record CalendarRow(String status, long claimedAt) {
+    }
+
+    /**
+     * 개인 첫 접속일을 1일차로 하는 30일 시즌의 오늘 위치를 계산합니다.
+     * 30일이 지나면 다음 시즌 1일차로 자동으로 넘어갑니다. (순수 계산 — 테스트 가능)
+     */
+    public static CyclePosition cyclePosition(LocalDate firstJoinDate, LocalDate today) {
+        LocalDate day = today == null ? LocalDate.now(KST) : today;
+        LocalDate first = firstJoinDate == null ? day : firstJoinDate;
+        if (first.isAfter(day)) {
+            first = day;
+        }
+        long elapsed = ChronoUnit.DAYS.between(first, day);
+        long cycleIndex = Math.floorDiv(elapsed, 30L);
+        LocalDate cycleStart = first.plusDays(cycleIndex * 30L);
+        int dayNum = (int) (elapsed - cycleIndex * 30L) + 1;
+        LocalDate cycleEnd = cycleStart.plusDays(29L);
+        int cycleNumber = (int) cycleIndex + 1;
+        return new CyclePosition(first, cycleStart, cycleEnd, cycleNumber, dayNum);
+    }
+
+    /** 플레이어의 첫 접속 시각(서버 기록)을 KST 날짜로 바꿉니다. 기록이 없으면 null. */
+    public static LocalDate firstJoinDateOf(Player player) {
+        if (player == null) {
+            return null;
+        }
+        long firstPlayed = player.getFirstPlayed();
+        if (firstPlayed <= 0L) {
+            return null;
+        }
+        return Instant.ofEpochMilli(firstPlayed).atZone(KST).toLocalDate();
+    }
+
+    /**
+     * 1.2.0부터 일일 보상은 접속 시 자동 지급되지 않고 출석 달력에서 클릭해 받습니다.
+     * 이 메서드는 호환을 위해 남겨 두었으며, 달력 상태만 준비하고 보상은 지급하지 않습니다.
+     */
+    @Deprecated
     public AttendanceResult processDailyLogin(Player player) {
-        UUID playerId = player.getUniqueId();
-        String playerName = player.getName();
-        LocalDate today = LocalDate.now(KST);
+        CalendarSnapshot snapshot = getCalendar(player);
+        return new AttendanceResult(
+                false,
+                snapshot.todayClaimed(),
+                snapshot.today(),
+                snapshot.streak(),
+                snapshot.bestStreak(),
+                snapshot.totalDays(),
+                0L,
+                0L,
+                null,
+                0,
+                snapshot.balance()
+        );
+    }
+
+    /** 달력 GUI/자동 오픈에서 쓰는 현재 플레이어의 달력 정보. (상태 준비 + 지난 날 X 반영) */
+    public CalendarSnapshot getCalendar(Player player) {
+        if (player == null) {
+            throw new IllegalArgumentException("player");
+        }
+        return getCalendar(player.getUniqueId(), player.getName(), LocalDate.now(KST), firstJoinDateOf(player));
+    }
+
+    /**
+     * 달력 정보를 조회합니다. 첫 접속일 상태가 없으면 {@code firstJoinHint}(없으면 오늘)을
+     * 첫 접속일로 저장하고, 오늘 이전의 못 받은 날은 자동으로 MISSED(X)로 기록합니다.
+     */
+    public CalendarSnapshot getCalendar(UUID playerId, String playerName, LocalDate today, LocalDate firstJoinHint) {
+        if (playerId == null) {
+            throw new IllegalArgumentException("playerId");
+        }
+        LocalDate day = today == null ? LocalDate.now(KST) : today;
         long now = System.currentTimeMillis();
-        long currentDailyCoins = dailyCoins;
+        synchronized (lock) {
+            try {
+                return database.transaction(conn -> {
+                    LocalDate first = ensureCalendarState(conn, playerId, day, firstJoinHint, now);
+                    CyclePosition pos = cyclePosition(first, day);
+                    markMissedDays(conn, playerId, pos.cycleStartDate(), pos.dayNum(), now);
+                    return buildSnapshot(conn, playerId, playerName, first, pos, day);
+                });
+            } catch (SQLException ex) {
+                plugin.getLogger().log(Level.SEVERE, "출석 달력 조회 실패: " + playerId, ex);
+                AttendanceRecord record = getRecord(playerId);
+                CyclePosition pos = cyclePosition(firstJoinHint == null ? day : firstJoinHint, day);
+                List<CalendarDay> fallbackDays = new ArrayList<>(30);
+                for (int d = 1; d <= 30; d++) {
+                    CalendarDayStatus status = d < pos.dayNum() ? CalendarDayStatus.MISSED
+                            : d == pos.dayNum() ? CalendarDayStatus.TODAY : CalendarDayStatus.UPCOMING;
+                    fallbackDays.add(new CalendarDay(d, pos.cycleStartDate().plusDays(d - 1L), status, 0L, milestones.containsKey(d)));
+                }
+                return new CalendarSnapshot(
+                        playerId,
+                        record.playerName().isBlank() ? safeName(playerName) : record.playerName(),
+                        pos.firstJoinDate(),
+                        pos.cycleStartDate(),
+                        pos.cycleEndDate(),
+                        pos.cycleNumber(),
+                        day,
+                        pos.dayNum(),
+                        false,
+                        0,
+                        Math.max(0, pos.dayNum() - 1),
+                        record.streak(),
+                        record.bestStreak(),
+                        record.totalDays(),
+                        record.balance(),
+                        List.copyOf(fallbackDays)
+                );
+            }
+        }
+    }
+
+    /** 오늘 보상을 이미 받았는지. */
+    public boolean isTodayClaimed(Player player) {
+        return player != null && getCalendar(player).todayClaimed();
+    }
+
+    /** 출석 달력 GUI에서 오늘 칸을 클릭했을 때 호출하는 수령 처리. */
+    public CalendarClaimResult claimToday(Player player) {
+        if (player == null) {
+            throw new IllegalArgumentException("player");
+        }
+        return claimToday(player.getUniqueId(), player.getName(), LocalDate.now(KST), firstJoinDateOf(player));
+    }
+
+    /**
+     * 오늘(달력 해당 일차) 보상을 한 번만 지급합니다.
+     *
+     * <p>같은 트랜잭션 안에서 달력 행을 CLAIMED로 바꾸고, 기본 코인 + 마일스톤 보너스 코인을
+     * 잔액에 더하며, 마일스톤 아이템은 대기 보관함에 넣습니다. 이미 오늘 받았으면
+     * {@link ClaimStatus#ALREADY_CLAIMED}를 돌려주고 아무것도 지급하지 않습니다.</p>
+     */
+    public CalendarClaimResult claimToday(UUID playerId, String playerName, LocalDate today, LocalDate firstJoinHint) {
+        if (playerId == null) {
+            throw new IllegalArgumentException("playerId");
+        }
+        LocalDate day = today == null ? LocalDate.now(KST) : today;
+        long now = System.currentTimeMillis();
+        long currentDaily = dailyCoins;
         boolean currentAutoEnabled = autoConvertEnabled;
         long currentAutoThreshold = autoConvertCoinsPerGift;
         ItemStack currentAutoReward = autoConvertReward == null ? null : autoConvertReward.clone();
         NavigableMap<Integer, MilestoneReward> currentMilestones = milestones;
+        boolean requireNoMissed = calendarMilestoneRequireNoMissed;
 
         synchronized (lock) {
             try {
-                DailyUpdate update = database.transaction(conn -> {
+                CalendarClaimResult result = database.transaction(conn -> {
+                    LocalDate first = ensureCalendarState(conn, playerId, day, firstJoinHint, now);
+                    CyclePosition pos = cyclePosition(first, day);
+                    markMissedDays(conn, playerId, pos.cycleStartDate(), pos.dayNum(), now);
+
+                    CalendarRow existing = selectCalendarRow(conn, playerId, pos.cycleStartDate(), pos.dayNum());
+                    if (existing != null && "CLAIMED".equals(existing.status())) {
+                        AttendanceRecord rec = selectRecord(conn, playerId);
+                        if (rec == null) {
+                            rec = new AttendanceRecord(playerId, safeName(playerName), null, 0, 0, 0, 0L, now);
+                        }
+                        return new CalendarClaimResult(
+                                ClaimStatus.ALREADY_CLAIMED,
+                                day,
+                                pos.cycleStartDate(),
+                                pos.cycleNumber(),
+                                pos.dayNum(),
+                                rec.streak(),
+                                rec.bestStreak(),
+                                rec.totalDays(),
+                                0L,
+                                0L,
+                                null,
+                                0,
+                                rec.balance()
+                        );
+                    }
+
                     AttendanceRecord record = selectRecord(conn, playerId);
-                    if (record == null) {
+                    if (record == null || (playerName != null && !playerName.isBlank() && !playerName.equals(record.playerName()))) {
                         ensureRow(conn, playerId, playerName, now);
-                        record = new AttendanceRecord(playerId, playerName, null, 0, 0, 0, 0L, now);
+                        AttendanceRecord refreshed = selectRecord(conn, playerId);
+                        if (refreshed != null) {
+                            record = refreshed;
+                        } else if (record == null) {
+                            record = new AttendanceRecord(playerId, safeName(playerName), null, 0, 0, 0, 0L, now);
+                        }
                     }
-                    if (today.equals(record.lastAttendanceDate())) {
-                        return new DailyUpdate(record, false, 0);
-                    }
+
+                    boolean sameDay = day.equals(record.lastAttendanceDate());
                     boolean consecutive = record.lastAttendanceDate() != null
-                            && record.lastAttendanceDate().equals(today.minusDays(1));
-                    int newStreak = consecutive ? record.streak() + 1 : 1;
+                            && record.lastAttendanceDate().equals(day.minusDays(1));
+                    int newStreak = sameDay ? Math.max(1, record.streak())
+                            : consecutive ? record.streak() + 1 : 1;
                     int newBest = Math.max(record.bestStreak(), newStreak);
-                    int newTotal = record.totalDays() + 1;
+                    int newTotal = sameDay ? record.totalDays() : record.totalDays() + 1;
 
-                    MilestoneReward milestone = currentMilestones.get(newStreak);
+                    // 마일스톤: 이번 시즌 dayNum 일차가 마일스톤 날일 때.
+                    // milestone-require-no-missed=true면 1일차~오늘 사이에 X(놓침)가 없을 때만 지급합니다.
+                    boolean milestoneEligible = !requireNoMissed
+                            || countCalendarStatus(conn, playerId, pos.cycleStartDate(), pos.dayNum(), "MISSED") == 0;
+                    MilestoneReward milestone = milestoneEligible ? currentMilestones.get(pos.dayNum()) : null;
                     long milestoneCoins = milestone == null ? 0L : milestone.bonusCoins();
-                    long balance = record.balance() + currentDailyCoins + milestoneCoins;
 
+                    long balance = record.balance() + currentDaily + milestoneCoins;
                     int gifts = 0;
                     if (currentAutoEnabled && currentAutoReward != null && currentAutoThreshold > 0L
                             && balance >= currentAutoThreshold) {
@@ -399,11 +606,24 @@ public final class AttendanceService {
                     }
 
                     try (PreparedStatement ps = conn.prepareStatement(
+                            "INSERT INTO roycore_attendance_calendar (player_uuid, cycle_start_date, day_num, status, claimed_at) "
+                                    + "VALUES (?, ?, ?, 'CLAIMED', ?) "
+                                    + "ON CONFLICT(player_uuid, cycle_start_date, day_num) "
+                                    + "DO UPDATE SET status = 'CLAIMED', claimed_at = excluded.claimed_at"
+                    )) {
+                        ps.setString(1, playerId.toString());
+                        ps.setString(2, pos.cycleStartDate().toString());
+                        ps.setInt(3, pos.dayNum());
+                        ps.setLong(4, now);
+                        ps.executeUpdate();
+                    }
+
+                    try (PreparedStatement ps = conn.prepareStatement(
                             "UPDATE roycore_attendance SET player_name = ?, last_attendance_date = ?, streak = ?, best_streak = ?, "
                                     + "total_days = ?, balance = ?, updated_at = ? WHERE player_uuid = ?"
                     )) {
-                        ps.setString(1, playerName);
-                        ps.setString(2, today.toString());
+                        ps.setString(1, playerName == null || playerName.isBlank() ? record.playerName() : playerName);
+                        ps.setString(2, day.toString());
                         ps.setInt(3, newStreak);
                         ps.setInt(4, newBest);
                         ps.setInt(5, newTotal);
@@ -416,7 +636,7 @@ public final class AttendanceService {
                     if (milestone != null) {
                         for (ItemStack item : milestone.bonusItems()) {
                             for (ItemStack part : ItemUtil.splitStack(item.clone())) {
-                                insertPending(conn, playerId, part, "milestone:" + newStreak, now);
+                                insertPending(conn, playerId, part, "milestone:" + pos.dayNum(), now);
                             }
                         }
                     }
@@ -428,58 +648,50 @@ public final class AttendanceService {
                         }
                     }
 
-                    AttendanceRecord after = new AttendanceRecord(
-                            playerId,
-                            playerName,
-                            today,
+                    return new CalendarClaimResult(
+                            ClaimStatus.SUCCESS,
+                            day,
+                            pos.cycleStartDate(),
+                            pos.cycleNumber(),
+                            pos.dayNum(),
                             newStreak,
                             newBest,
                             newTotal,
-                            balance,
-                            now
+                            currentDaily,
+                            milestoneCoins,
+                            milestone,
+                            gifts,
+                            balance
                     );
-                    return new DailyUpdate(after, true, gifts);
                 });
 
-                AttendanceRecord after = update.record();
-                cache.put(playerId, after);
-                if (!update.awarded()) {
-                    return new AttendanceResult(
-                            false,
-                            true,
-                            today,
-                            after.streak(),
-                            after.bestStreak(),
-                            after.totalDays(),
-                            0L,
-                            0L,
-                            null,
-                            0,
-                            after.balance()
-                    );
+                if (result.status() == ClaimStatus.SUCCESS) {
+                    cache.put(playerId, new AttendanceRecord(
+                            playerId,
+                            playerName == null || playerName.isBlank() ? safeName(playerName) : playerName,
+                            day,
+                            result.streak(),
+                            result.bestStreak(),
+                            result.totalDays(),
+                            result.balance(),
+                            now
+                    ));
+                } else if (result.status() == ClaimStatus.ALREADY_CLAIMED) {
+                    AttendanceRecord cached = cache.get(playerId);
+                    if (cached != null) {
+                        cache.put(playerId, cached.withBalance(result.balance()));
+                    }
                 }
-                MilestoneReward triggered = currentMilestones.get(after.streak());
-                long milestoneCoins = triggered == null ? 0L : triggered.bonusCoins();
-                return new AttendanceResult(
-                        true,
-                        false,
-                        today,
-                        after.streak(),
-                        after.bestStreak(),
-                        after.totalDays(),
-                        currentDailyCoins,
-                        milestoneCoins,
-                        triggered,
-                        update.gifts(),
-                        after.balance()
-                );
+                return result;
             } catch (SQLException ex) {
-                plugin.getLogger().log(Level.SEVERE, "일일 출석 처리 실패: " + playerId, ex);
+                plugin.getLogger().log(Level.SEVERE, "출석 달력 보상 수령 실패: " + playerId, ex);
                 AttendanceRecord fallback = getRecord(playerId);
-                return new AttendanceResult(
-                        false,
-                        false,
-                        today,
+                return new CalendarClaimResult(
+                        ClaimStatus.ERROR,
+                        day,
+                        null,
+                        0,
+                        0,
                         fallback.streak(),
                         fallback.bestStreak(),
                         fallback.totalDays(),
@@ -491,6 +703,179 @@ public final class AttendanceService {
                 );
             }
         }
+    }
+
+    private LocalDate ensureCalendarState(Connection conn, UUID playerId, LocalDate today, LocalDate firstJoinHint, long now) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT first_join_date FROM roycore_attendance_calendar_state WHERE player_uuid = ?"
+        )) {
+            ps.setString(1, playerId.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    String text = rs.getString("first_join_date");
+                    if (text != null && !text.isBlank()) {
+                        try {
+                            return LocalDate.parse(text);
+                        } catch (RuntimeException ignored) {
+                            // 손상된 날짜 문자열은 아래에서 다시 저장합니다.
+                        }
+                    }
+                }
+            }
+        }
+        LocalDate first = firstJoinHint == null ? today : firstJoinHint;
+        if (first.isAfter(today)) {
+            first = today;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT OR REPLACE INTO roycore_attendance_calendar_state (player_uuid, first_join_date, updated_at) VALUES (?, ?, ?)"
+        )) {
+            ps.setString(1, playerId.toString());
+            ps.setString(2, first.toString());
+            ps.setLong(3, now);
+            ps.executeUpdate();
+        }
+        return first;
+    }
+
+    /** 오늘 이전의 못 받은 날(1~dayNum-1)을 MISSED(X)로 기록합니다. 이미 행이 있으면 건드리지 않습니다. */
+    private void markMissedDays(Connection conn, UUID playerId, LocalDate cycleStart, int dayNum, long now) throws SQLException {
+        if (dayNum <= 1) {
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT OR IGNORE INTO roycore_attendance_calendar (player_uuid, cycle_start_date, day_num, status, claimed_at) "
+                        + "VALUES (?, ?, ?, 'MISSED', 0)"
+        )) {
+            for (int d = 1; d < dayNum; d++) {
+                ps.setString(1, playerId.toString());
+                ps.setString(2, cycleStart.toString());
+                ps.setInt(3, d);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    private CalendarRow selectCalendarRow(Connection conn, UUID playerId, LocalDate cycleStart, int dayNum) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT status, claimed_at FROM roycore_attendance_calendar "
+                        + "WHERE player_uuid = ? AND cycle_start_date = ? AND day_num = ?"
+        )) {
+            ps.setString(1, playerId.toString());
+            ps.setString(2, cycleStart.toString());
+            ps.setInt(3, dayNum);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new CalendarRow(rs.getString("status"), rs.getLong("claimed_at"));
+            }
+        }
+    }
+
+    private Map<Integer, CalendarRow> selectCalendarRows(Connection conn, UUID playerId, LocalDate cycleStart) throws SQLException {
+        Map<Integer, CalendarRow> rows = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT day_num, status, claimed_at FROM roycore_attendance_calendar "
+                        + "WHERE player_uuid = ? AND cycle_start_date = ?"
+        )) {
+            ps.setString(1, playerId.toString());
+            ps.setString(2, cycleStart.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    rows.put(rs.getInt("day_num"), new CalendarRow(rs.getString("status"), rs.getLong("claimed_at")));
+                }
+            }
+        }
+        return rows;
+    }
+
+    private int countCalendarStatus(Connection conn, UUID playerId, LocalDate cycleStart, int maxDay, String status) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) AS amount FROM roycore_attendance_calendar "
+                        + "WHERE player_uuid = ? AND cycle_start_date = ? AND day_num <= ? AND status = ?"
+        )) {
+            ps.setString(1, playerId.toString());
+            ps.setString(2, cycleStart.toString());
+            ps.setInt(3, maxDay);
+            ps.setString(4, status);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt("amount") : 0;
+            }
+        }
+    }
+
+    private CalendarSnapshot buildSnapshot(
+            Connection conn,
+            UUID playerId,
+            String playerName,
+            LocalDate firstJoin,
+            CyclePosition pos,
+            LocalDate today
+    ) throws SQLException {
+        Map<Integer, CalendarRow> rows = selectCalendarRows(conn, playerId, pos.cycleStartDate());
+        List<CalendarDay> days = new ArrayList<>(30);
+        int claimedCount = 0;
+        int missedCount = 0;
+        for (int d = 1; d <= 30; d++) {
+            CalendarRow row = rows.get(d);
+            boolean claimed = row != null && "CLAIMED".equals(row.status());
+            CalendarDayStatus status;
+            long claimedAt = 0L;
+            if (d < pos.dayNum()) {
+                if (claimed) {
+                    status = CalendarDayStatus.CLAIMED;
+                    claimedAt = row.claimedAt();
+                    claimedCount++;
+                } else {
+                    status = CalendarDayStatus.MISSED;
+                    missedCount++;
+                }
+            } else if (d == pos.dayNum()) {
+                if (claimed) {
+                    status = CalendarDayStatus.CLAIMED;
+                    claimedAt = row.claimedAt();
+                    claimedCount++;
+                } else {
+                    status = CalendarDayStatus.TODAY;
+                }
+            } else {
+                status = CalendarDayStatus.UPCOMING;
+            }
+            days.add(new CalendarDay(
+                    d,
+                    pos.cycleStartDate().plusDays(d - 1L),
+                    status,
+                    claimedAt,
+                    milestones.containsKey(d)
+            ));
+        }
+
+        AttendanceRecord record = selectRecord(conn, playerId);
+        if (record == null) {
+            record = new AttendanceRecord(playerId, safeName(playerName), null, 0, 0, 0, 0L, System.currentTimeMillis());
+        }
+        cache.put(playerId, record);
+        boolean todayClaimed = days.get(pos.dayNum() - 1).status() == CalendarDayStatus.CLAIMED;
+        return new CalendarSnapshot(
+                playerId,
+                record.playerName().isBlank() ? safeName(playerName) : record.playerName(),
+                firstJoin,
+                pos.cycleStartDate(),
+                pos.cycleEndDate(),
+                pos.cycleNumber(),
+                today,
+                pos.dayNum(),
+                todayClaimed,
+                claimedCount,
+                missedCount,
+                record.streak(),
+                record.bestStreak(),
+                record.totalDays(),
+                record.balance(),
+                List.copyOf(days)
+        );
     }
 
     // ------------------------------------------------------------------
@@ -765,25 +1150,65 @@ public final class AttendanceService {
     }
 
     /**
+     * 우클릭 한 번에 입금할 개수. 일반 우클릭은 1개, 쉬프트+우클릭은 들고 있는 전부.
+     * (순수 계산 — 자동 검증용으로 공개)
+     */
+    public static int depositCount(int heldAmount, boolean sneaking) {
+        if (heldAmount <= 0) {
+            return 0;
+        }
+        return sneaking ? heldAmount : 1;
+    }
+
+    /**
      * Right-click with a tagged attendance coin deposits 1 coin (or the whole stack while sneaking).
      * Returns deposited amount, 0 when not a coin, -1 on failure.
+     *
+     * <p>호환용: 주 손(HAND) 기준으로 입금합니다.</p>
      */
     public int depositHeldCoin(Player player, ItemStack held) {
-        if (player == null || !isAttendanceCoin(held)) {
+        return depositHeldCoin(player, held, EquipmentSlot.HAND);
+    }
+
+    /**
+     * 지정한 손(HAND/OFF_HAND)에 든 출석 코인을 그 손의 실제 아이템에서 차감하고 잔액에 넣습니다.
+     * 잔액 적립에 실패하면 차감했던 아이템을 원래 손에 그대로 되돌립니다.
+     * Returns deposited amount, 0 when the slot/held item is not a coin, -1 on failure.
+     */
+    public int depositHeldCoin(Player player, ItemStack held, EquipmentSlot slot) {
+        if (player == null || slot == null || !isAttendanceCoin(held)) {
+            return 0;
+        }
+        if (slot != EquipmentSlot.HAND && slot != EquipmentSlot.OFF_HAND) {
             return 0;
         }
         PlayerInventory inventory = player.getInventory();
-        int count = player.isSneaking() ? held.getAmount() : 1;
-        count = Math.min(count, held.getAmount());
-        ItemStack remaining = held.clone();
-        remaining.setAmount(held.getAmount() - count);
+        boolean offHand = slot == EquipmentSlot.OFF_HAND;
+        ItemStack current = offHand ? inventory.getItemInOffHand() : inventory.getItemInMainHand();
+        if (current == null || !isAttendanceCoin(current)) {
+            return 0;
+        }
+        int count = Math.min(depositCount(current.getAmount(), player.isSneaking()), current.getAmount());
+        if (count <= 0) {
+            return 0;
+        }
+        ItemStack remaining = current.clone();
+        remaining.setAmount(current.getAmount() - count);
         ItemStack newHeld = remaining.getAmount() <= 0 ? new ItemStack(Material.AIR) : remaining;
-        inventory.setItemInMainHand(newHeld);
+        setHandItem(inventory, offHand, newHeld);
         boolean added = addCoins(player.getUniqueId(), player.getName(), count, "deposit");
         if (!added) {
-            inventory.setItemInMainHand(held);
+            setHandItem(inventory, offHand, current);
             return -1;
         }
         return count;
+    }
+
+    private static void setHandItem(PlayerInventory inventory, boolean offHand, ItemStack item) {
+        if (offHand) {
+            inventory.setItemInOffHand(item);
+        } else {
+            inventory.setItemInMainHand(item);
+        }
     }
 }

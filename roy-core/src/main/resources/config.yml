@@ -1,12 +1,13 @@
 # ============================================================
-#  RoyCore 1.1.0 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.2.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 2 (1.0.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 3 (1.0.0·1.1.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 # ============================================================
-config-version: 2
+config-version: 3
 
 # ------------------------------------------------------------
 # 데이터베이스 (SQLite)
@@ -167,16 +168,121 @@ portal:
 # 출석부
 # ------------------------------------------------------------
 attendance:
-  # 하루 첫 접속 시 잔액에 적립되는 기본 코인
+  # 출석 달력에서 오늘의 보상을 클릭해 받을 때 잔액에 적립되는 기본 코인
   daily-coins: 5
 
-  # 접속 1초 뒤 화면 중앙에 띄우는 출석 완료 타이틀 + 효과음
+  # ----------------------------------------------------------
+  # 1~30일 모바일게임식 출석 달력 GUI (6줄 상자)
+  #  - 개인 첫 접속일(KST)이 1일차. 30일이 지나면 다음 시즌 1일차로 자동 롤오버
+  #  - /attendance 또는 /attendance calendar 로 언제든 다시 열기 (당일 미수령이면 자정 전까지 클릭 수령)
+  #  - 접속 시 자동 오픈 (아래 auto-open) — 당일 이미 받았으면 자동 오픈 안 함
+  # ----------------------------------------------------------
+  calendar:
+    title: "<dark_aqua><bold>출석 달력</bold></dark_aqua> <gray>· {cycle}시즌 {day}일차</gray>"
+    filler-material: "BLACK_STAINED_GLASS_PANE"
+
+    # 연속 출석 마일스톤(아래 attendance.milestones, 예: 7일·30일) 보너스 조건
+    #  true  : 이번 시즌 1일차~오늘 사이에 놓친 날(X)이 하나도 없을 때만 지급 (기본)
+    #  false : X가 있어도 해당 일차(7일차·30일차 등)를 받을 때 지급
+    milestone-require-no-missed: true
+
+    # 마일스톤이 설정된 날(7·30일차)의 아이콘 설명에 자동으로 덧붙는 한 줄
+    # 사용 가능한 자리표시자: {milestoneBonus} (예: "+20 코인 + 아이템 1종")
+    milestone-lore: "<aqua>보너스: {milestoneBonus}</aqua>"
+
+    # 첫 접속 시 달력 자동 오픈
+    #  mode: resource_pack (기본) — 리소스팩 최종 상태(성공/거절/실패 등) 확정 후 after-pack-delay-ticks 뒤 오픈
+    #        delay           — 접속 후 delay-ticks 뒤 오픈
+    #        off             — 자동 오픈 안 함
+    auto-open:
+      mode: "resource_pack"
+      # 리소스팩 상태 확정 후 달력까지 지연(틱). 20틱 = 1초
+      after-pack-delay-ticks: 20
+      # mode: delay 일 때 접속 후 지연(틱). 80틱 = 4초
+      delay-ticks: 80
+      # mode: resource_pack 인데 리소스팩 상태 이벤트가 끝내 안 올 때의 폴백 지연(틱). 200틱 = 10초, 0이면 폴백 없음
+      fallback-delay-ticks: 200
+
+    # 1~30일차 칸 아이콘 (5줄×6칸 가운데 정렬, 각 줄 1~6번 열).
+    #  공통 자리표시자: {day} {date} {cycle} {balance} {streak} {best} {total} {claimed} {missed} {dailyCoins} {milestoneBonus} {player}
+    icons:
+      # 수령 완료 (초록)
+      claimed:
+        material: "LIME_STAINED_GLASS_PANE"
+        glow: true
+        name: "<green>제 {day}일차</green> <dark_gray>[수령 완료]</dark_gray>"
+        lore:
+          - "<gray>{date}</gray>"
+          - "<green>✔ 보상을 받은 날입니다.</green>"
+        custom-model-data: -1
+      # 놓친 날 (빨간 X) — 클릭 불가
+      missed:
+        material: "BARRIER"
+        glow: false
+        name: "<red>제 {day}일차</red> <dark_gray>[놓침 X]</dark_gray>"
+        lore:
+          - "<gray>{date}</gray>"
+          - "<red>✘ 보상을 받지 않아 지나간 날입니다.</red>"
+        custom-model-data: -1
+      # 오늘 받을 수 있는 날 (금색) — 클릭 시 당일 보상 수령
+      today:
+        material: "GOLD_INGOT"
+        glow: true
+        name: "<gold><bold>제 {day}일차 · 오늘의 보상</bold></gold>"
+        lore:
+          - "<yellow>클릭해서 출석 보상을 받으세요!</yellow>"
+          - "<gray>기본 {dailyCoins} 코인</gray>"
+          - "<gray>{date}</gray>"
+        custom-model-data: -1
+      # 아직 안 온 날 (회색) — 클릭 불가
+      upcoming:
+        material: "GRAY_STAINED_GLASS_PANE"
+        glow: false
+        name: "<gray>제 {day}일차</gray>"
+        lore:
+          - "<gray>{date}</gray>"
+          - "<dark_gray>아직 열리지 않은 날입니다.</dark_gray>"
+        custom-model-data: -1
+
+    # 6번째 줄(45~53번 칸) 안내·버튼. 슬롯은 날짜 칸(1~42)과 겹치지 않게 지정하세요.
+    info:
+      slot: 45
+      material: "GOLD_NUGGET"
+      glow: true
+      name: "<gold><bold>내 출석 현황</bold></gold>"
+      lore:
+        - "<gray>잔액: <gold>{balance} 코인</gold></gray>"
+        - "<gray>연속 출석: <yellow>{streak}일</yellow> · 최고 <yellow>{best}일</yellow></gray>"
+        - "<gray>시즌 진행: <yellow>{claimed}/30일 수령</yellow> · 놓침 <red>{missed}일</red></gray>"
+        - "<dark_gray>누적 출석 {total}일</dark_gray>"
+      custom-model-data: -1
+    shop-button:
+      slot: 49
+      material: "EMERALD"
+      glow: true
+      name: "<green><bold>출석 상점</bold></green>"
+      lore:
+        - "<gray>코인으로 마을 포탈·귀환 주문서 등을 교환합니다.</gray>"
+        - "<yellow>클릭해서 열기</yellow>"
+      custom-model-data: -1
+    season-info:
+      slot: 53
+      material: "BOOK"
+      glow: false
+      name: "<aqua>시즌 {cycle} 안내</aqua>"
+      lore:
+        - "<gray>기간: <white>{cycleStart} ~ {cycleEnd}</white></gray>"
+        - "<gray>오늘: <yellow>{today}</yellow> · {day}일차</gray>"
+        - "<dark_gray>30일이 지나면 다음 시즌 1일차로 새로 시작합니다.</dark_gray>"
+      custom-model-data: -1
+
+  # 출석 달력에서 오늘의 보상을 클릭해 수령하면 화면 중앙에 띄우는 타이틀 + 효과음
   login-title:
     enabled: true
-    # 접속 후 표시까지 지연(틱). 20틱 = 1초
-    delay-ticks: 20
+    # 수령 클릭 후 표시까지 지연(틱). 60틱 = 3초 (리소스팩 로딩 화면이 끝난 뒤라 지워지지 않습니다)
+    delay-ticks: 60
     title: "<gold><bold>출석 완료!</bold></gold>"
-    subtitle: "<yellow>+{totalCoins} 코인 지급</yellow> <gray>· 연속 {streak}일째</gray>"
+    subtitle: "<yellow>+{totalCoins} 코인 지급</yellow> <gray>· {day}일차 · 연속 {streak}일째</gray>"
     # 마일스톤 달성 시 subtitle 뒤에 붙는 문구
     milestone-suffix: " <gold>· {day}일 연속 보너스 +{bonusCoins} 코인!</gold>"
     fade-in-ms: 300
@@ -414,7 +520,8 @@ messages:
 
   attendance-login-reward: "<green>오늘의 출석 보상 <yellow>{coins} 코인</yellow>을 적립했습니다.</green> <gray>(연속 {streak}일)</gray>"
   attendance-already: "<gray>오늘 출석은 이미 완료했습니다.</gray>"
-  attendance-info: "<gray>연속 출석 <yellow>{streak}일</yellow> · 최고 <yellow>{best}일</yellow> · 누적 <yellow>{total}일</yellow> · 잔액 <gold>{balance} 코인</gold></gray>"
+  attendance-info: "<gray>{cycle}시즌 <yellow>{day}일차</yellow> ({todayClaimed}) · 연속 출석 <yellow>{streak}일</yellow> · 최고 <yellow>{best}일</yellow> · 누적 <yellow>{total}일</yellow> · 잔액 <gold>{balance} 코인</gold></gray>"
+  attendance-claimed: "<green>제 {day}일차 출석 보상 <yellow>+{coins} 코인</yellow>을 받았습니다.</green> <gray>(연속 {streak}일 · 잔액 {balance} 코인)</gray>"
   attendance-auto-converted: "<gold>보유 코인이 {threshold}개 이상이라 선물 {gifts}개로 자동 교환했습니다.</gold>"
   attendance-pending-claimed: "<green>대기 보관함에서 아이템 {count}건을 수령했습니다.</green>"
   attendance-pending-none: "<gray>수령할 대기 보관함 아이템이 없습니다.</gray>"
@@ -434,5 +541,5 @@ messages:
   attendance-give-success: "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"
   attendance-give-received: "<gold>출석 코인 {amount}개를 받았습니다.</gold>"
   attendance-give-usage: "<yellow>/attendance give [플레이어] [수량]</yellow>"
-  attendance-command-usage: "<yellow>/attendance [shop|withdraw [수량]|claim|give [플레이어] [수량]]</yellow>"
+  attendance-command-usage: "<yellow>/attendance [calendar|status|shop|withdraw <수량>|claim|give <플레이어> <수량>]</yellow>"
   attendance-error: "<red>처리 중 오류가 발생했습니다. 콘솔 로그를 확인하세요.</red>"
