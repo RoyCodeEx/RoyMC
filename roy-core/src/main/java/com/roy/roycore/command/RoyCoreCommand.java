@@ -3,6 +3,7 @@ package com.roy.roycore.command;
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.TownPortalService;
+import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,6 +35,8 @@ import org.bukkit.inventory.ItemStack;
  * /roycore town register [radius]                보고 있는 독서대를 마을 게시판으로 등록 (1.4.0)
  * /roycore town unregister                      마을 등록 해제
  * /roycore town info                            마을 등록 상태
+ * /roycore tower register                       보고 있는 독서대를 무한의 탑 게시판으로 등록 (1.5.0 · OP)
+ * /roycore tower unregister | info              탑 게시판 등록 해제 / 상태
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
  * /roycore reload | info
@@ -63,6 +66,7 @@ public final class RoyCoreCommand implements TabExecutor {
             case "give" -> handleGive(sender, args);
             case "reset" -> handleReset(sender, args);
             case "town" -> handleTown(sender, args);
+            case "tower" -> handleTower(sender, args);
             case "reload" -> handleReload(sender);
             case "info" -> handleInfo(sender);
             default -> sendHelp(sender);
@@ -441,6 +445,70 @@ public final class RoyCoreCommand implements TabExecutor {
     }
 
     // ------------------------------------------------------------------
+    // tower (1.5.0 — 무한의 탑 게시판: 보고 있는 독서대만 탑 게시판으로 활성화, OP 전용)
+    // ------------------------------------------------------------------
+
+    private void handleTower(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            plugin.configManager().send(sender, "tower-usage", Map.of());
+            return;
+        }
+        TowerService towers = plugin.getTowerService();
+        String action = args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "register" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!player.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(player, "no-permission", Map.of());
+                    return;
+                }
+                Block target = player.getTargetBlockExact(6);
+                boolean hadBoard = towers.isRegistered();
+                TowerService.RegisterResult result = towers.register(target, player.getName());
+                switch (result) {
+                    case SUCCESS -> {
+                        TowerService.Board board = towers.getBoard();
+                        Map<String, String> placeholders = new LinkedHashMap<>();
+                        placeholders.put("world", board.world());
+                        placeholders.put("x", String.valueOf(board.boardX()));
+                        placeholders.put("y", String.valueOf(board.boardY()));
+                        placeholders.put("z", String.valueOf(board.boardZ()));
+                        plugin.configManager().send(player, "tower-register-success", placeholders);
+                        if (hadBoard) {
+                            plugin.configManager().send(player, "tower-register-replaced", Map.of());
+                        }
+                    }
+                    case NOT_LECTERN -> plugin.configManager().send(player, "tower-not-lectern", Map.of());
+                    default -> plugin.configManager().send(player, "tower-register-failed", Map.of());
+                }
+            }
+            case "unregister" -> {
+                if (!towers.isRegistered()) {
+                    plugin.configManager().send(sender, "tower-unregister-empty", Map.of());
+                    return;
+                }
+                boolean ok = towers.unregister();
+                plugin.configManager().send(sender, ok ? "tower-unregister-success" : "tower-register-failed", Map.of());
+            }
+            case "info" -> {
+                if (!towers.isRegistered()) {
+                    plugin.configManager().send(sender, "tower-info-none", Map.of());
+                    return;
+                }
+                TowerService.Board board = towers.getBoard();
+                plugin.configManager().send(sender, "tower-info-registered", Map.of(
+                        "board", board.world() + " " + board.boardX() + ", " + board.boardY() + ", " + board.boardZ(),
+                        "by", board.registeredBy() == null ? "?" : board.registeredBy()
+                ));
+            }
+            default -> plugin.configManager().send(sender, "tower-usage", Map.of());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // reload / info / help
     // ------------------------------------------------------------------
 
@@ -485,6 +553,7 @@ public final class RoyCoreCommand implements TabExecutor {
         ));
         plugin.configManager().send(sender, "info-return-region", Map.of("region", regionText));
         plugin.configManager().send(sender, "info-town", Map.of("town", townInfoText()));
+        plugin.configManager().send(sender, "info-tower-board", Map.of("tower", towerBoardInfoText()));
         plugin.configManager().send(sender, "info-database", Map.of("database", databaseText));
     }
 
@@ -498,12 +567,23 @@ public final class RoyCoreCommand implements TabExecutor {
                 + " (반경 " + town.radius() + "블록 · 등록자 " + (town.registeredBy() == null ? "?" : town.registeredBy()) + ")";
     }
 
+    private String towerBoardInfoText() {
+        TowerService towers = plugin.getTowerService();
+        if (towers == null || !towers.isRegistered()) {
+            return "미등록";
+        }
+        TowerService.Board board = towers.getBoard();
+        return board.world() + " " + board.boardX() + ", " + board.boardY() + ", " + board.boardZ()
+                + " (등록자 " + (board.registeredBy() == null ? "?" : board.registeredBy()) + ")";
+    }
+
     private void sendHelp(CommandSender sender) {
         for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
         }
         if (sender.hasPermission("roycore.admin")) {
             plugin.configManager().send(sender, "roycore-help-8", Map.of());
+            plugin.configManager().send(sender, "roycore-help-9", Map.of());
         }
     }
 
@@ -540,9 +620,9 @@ public final class RoyCoreCommand implements TabExecutor {
             return List.of();
         }
         if (args.length == 1) {
-            return filter(List.of("portal", "give", "reset", "town", "setspawn", "reload", "info"), args[0]);
+            return filter(List.of("portal", "give", "reset", "town", "tower", "setspawn", "reload", "info"), args[0]);
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("town")) {
+        if (args.length == 2 && (args[0].equalsIgnoreCase("town") || args[0].equalsIgnoreCase("tower"))) {
             return filter(List.of("register", "unregister", "info"), args[1]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("town") && args[1].equalsIgnoreCase("register")) {

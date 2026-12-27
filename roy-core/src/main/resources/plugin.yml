@@ -1,14 +1,14 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: Paper 26.3 RoyCore 1.4.2 - attendance shop Frontier Wave horn slot (slot 13, 50 coins, action royrpg:wave_horn bridge), 5 centered shop slots 10/12/13/14/16, calendar/shop back button, 1.5s return scroll channel, town registration (lectern board), world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API
+description: Paper 26.3 RoyCore 1.5.0 - attendance shop 7 centered slots 10-16 (town_portal 10/300, scroll 11/10, tower_ticket 12/30 royrpg:tower_ticket, wave_horn 13/50, tower_revive_ticket 14/20 royrpg:tower_revive_ticket, golden_apple 15/5, skill_book_example 16/100), Tower board lectern (/roycore tower register|unregister|info, TowerBoardInteractEvent, roycore_tower table), town registration (lectern board), 1.5s return scroll channel, world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API
 author: Roy
 api-version: '26.3'
 
 commands:
   roycore:
     description: RoyCore 관리자 명령어
-    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|reload|info>
+    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|reload|info>
   portal:
     description: RoyCore 포탈 보조 명령어
     usage: /portal back
@@ -18,7 +18,7 @@ commands:
 
 permissions:
   roycore.admin:
-    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, reload, info)
+    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, reload, info)
     default: op
     children:
       roycore.portal.use: true

@@ -141,6 +141,18 @@ public final class DatabaseManager {
                 registered_by TEXT,
                 registered_at INTEGER NOT NULL DEFAULT 0
             )
+            """,
+            // 1.5.0: 무한의 탑 게시판 독서대 등록 (마을 게시판 roycore_town과 분리 — id=1 한 행, registered_at 0이면 미등록/비활성)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_tower (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                world TEXT NOT NULL,
+                board_x INTEGER NOT NULL,
+                board_y INTEGER NOT NULL,
+                board_z INTEGER NOT NULL,
+                registered_by TEXT,
+                registered_at INTEGER NOT NULL DEFAULT 0
+            )
             """
     };
 

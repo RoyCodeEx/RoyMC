@@ -1,9 +1,30 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 코어 플러그인 (v1.4.2)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 코어 플러그인 (v1.5.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
 
 > **소속 모듈**: 이 문서는 `RoyMC` 모노레포의 1차 코어 모듈 **`roy-core/`** 문서입니다. 저장소 전체 구조·공통 빌드·새 모듈 활성화 방법은 루트 [`README.md`](../README.md)를 참고하세요.
+
+---
+
+## 0. 1.5.0 변경 요약 (1.4.2 → 1.5.0 — 출석 상점 7칸 + 무한의 탑 게시판)
+
+**무한의 탑(RoyRPG 0.9.0)**을 위한 RoyCore 측 최소 변경입니다. 탑 로직은 RoyRPG 0.9.0에 있고, RoyCore는 ① 상점 입장권·부활 티켓 슬롯 2개와 ② 로비 탑 게시판 독서대(`/roycore tower register`)를 제공합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 상점 7칸 (슬롯 10~16) | 9칸 한 줄 가운데 열(13번) 기준 대칭 · **연속 7칸**: `town_portal` 10(300) · `scroll` 11(10) · **`tower_ticket` 12(30)** · `wave_horn` 13(50) · **`tower_revive_ticket` 14(20)** · `golden_apple` 15(5) · `skill_book_example` 16(100) — 기존 10·13·16 유지, scroll 12→11 · golden_apple 14→15 이동 |
+| `tower_ticket` | **무한의 탑 입장권** — 30코인 · `action: "royrpg:tower_ticket"` · `PAPER` · glow · 로어 포함. RoyRPG 0.9.0이 PDC `roymc:tower_ticket` 아이템 지급 핸들러를 등록 |
+| `tower_revive_ticket` | **무한의 탑 부활 티켓** — 20코인 · `action: "royrpg:tower_revive_ticket"` · `TOTEM_OF_UNDYING` · glow · 로어 포함. RoyRPG 0.9.0이 PDC `roymc:tower_revive_ticket` 아이템 지급 핸들러를 등록 |
+| 탑 게시판 독서대 | 마을 게시판(`roycore_town`)과 **분리된** `roycore_tower` 테이블(id=1) · **`/roycore tower <register|unregister|info>`**(`roycore.admin` = OP 전용) · 등록된 독서대 우클릭 시 바닐라 책 열기를 막고 **`com.roy.roycore.tower.TowerBoardInteractEvent`** 발행(RoyRPG 0.9.0이 받아 탑 입장 GUI를 엶) · 일반 플레이어의 탑 게시판 파괴 차단 · Haven 블록 보호는 기존대로 `roycore.admin` 바이패스 유지 |
+| 공개 API | `RoyCorePlugin.getTowerService()` → `TowerService`(`isTowerBoard(Block)` · `handleBoardInteract(Player, Block)` · `boardLocation()` · `register/unregister/load` · `Board` record) · `/roycore info`에 탑 게시판 줄 추가 |
+| `config-version` | **10** — 1.4.2(`config-version: 9`) 설정은 **`config-v1.4.2.bak.yml`**로 자동 백업 후 교체(DB 유지). 새 `messages.tower-*`·`roycore-help-9`·`info-tower-board` 추가 |
+| 자동 검증 | Paper 26.3 build 278 · 신규 서버 **142/142**(RoyCore 1.5.0 + RoyRPG 0.9.0 + RoyVisual 0.1.0 + T090Test) · 1.4.2 config·DB 승계 **14/14** ALL PASS, 예외 0건, 컴파일 경고 0건 |
+
+> **업그레이드 참고 (1.4.2 → 1.5.0)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 9`)은 `config-v1.4.2.bak.yml`로 백업되고 1.5.0 기본 config(`config-version: 10`, 상점 7칸 + 탑 게시판 메시지)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - RoyRPG 0.9.0이 함께 활성화되어야 `royrpg:tower_ticket`·`royrpg:tower_revive_ticket` 구매와 탑 게시판 GUI가 동작합니다. 로비 독서대는 OP가 서서 `/roycore tower register`로 등록합니다.
+> - DB에는 `roycore_tower` 테이블만 새로 생기며 기존 테이블·데이터는 그대로입니다.
 
 ---
 

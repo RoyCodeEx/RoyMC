@@ -1,14 +1,21 @@
 # ============================================================
-#  RoyCore 1.4.2 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.5.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 9 (1.0.0~1.4.1에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 10 (1.0.0~1.4.2에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
 #    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml / 1.4.1(config-version 8) → config-v1.4.1.bak.yml
+#    · 1.4.2(config-version 9) → config-v1.4.2.bak.yml
+#  - 1.5.0 변경: 출석 상점 7칸(슬롯 10~16 연속 · 가운데 13 유지 · 9칸 한 줄 대칭 정렬)
+#    · 추가 2종: 무한의 탑 입장권(tower_ticket · 슬롯 12 · 30코인 · action royrpg:tower_ticket · PAPER)
+#                무한의 탑 부활 티켓(tower_revive_ticket · 슬롯 14 · 20코인 · action royrpg:tower_revive_ticket · TOTEM_OF_UNDYING)
+#    · 기존 5종 재배치: town_portal 10(유지) · scroll 12→11 · wave_horn 13(유지) · golden_apple 14→15 · skill_book_example 16(유지)
+#    · 탑 로직은 RoyRPG 0.9.0이 담당하며, RoyCore는 상점 액션 처리기만 연결합니다
+#    · 탑 게시판 독서대: /roycore tower register|unregister|info (roycore_tower 테이블 · TowerBoardInteractEvent · 마을 게시판과 분리)
 #  - 1.4.2 변경: 출석 상점에 Frontier Wave 소환 아이템(도전장의 뿔피리, 슬롯 13 · 50코인 · action royrpg:wave_horn) 추가
 #    · 기존 4개(10·12·14·16)는 그대로, 가운데 센터 슬롯 13에 뿔피리를 넣어 5개 대칭(10/12/13/14/16)을 이룹니다
 #    · Wave 로직은 RoyRPG 0.8.0이 담당하며, RoyCore는 상점 액션 처리기(royrpg:wave_horn)만 연결합니다
@@ -18,7 +25,7 @@
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 9
+config-version: 10
 
 # ------------------------------------------------------------
 # 월드 구성 매핑 (1.4.0)
@@ -422,8 +429,9 @@ attendance:
     title: "<dark_aqua><bold>출석 상점</bold></dark_aqua>"
     rows: 3
     filler-material: "GRAY_STAINED_GLASS_PANE"
-    # 1.4.2: 아이템 슬롯 5개를 9칸 한 줄의 가운데 열(슬롯 % 9 == 4) 기준 대칭으로 정렬합니다 — 10/12/13/14/16.
-    #   (1.4.1의 4개 10/12/14/16 위치를 유지하고, 가운데 13번에 Wave 소환 아이템을 추가)
+    # 1.5.0: 아이템 슬롯 7개를 9칸 한 줄의 가운데 열(슬롯 % 9 == 4, 13번) 기준 대칭으로 정렬합니다 — 10~16 연속.
+    #   · 가운데 13 = wave_horn(유지) · 양끝 10 town_portal(유지) / 16 skill_book_example(유지)
+    #   · scroll 12→11 · golden_apple 14→15 · 새로 12 tower_ticket(30) · 14 tower_revive_ticket(20)
     items:
       town_portal:
         enabled: true
@@ -445,7 +453,7 @@ attendance:
       # 상점 GUI에서도 실제로 그려진 귀환 주문서 그림(맵) 아이콘으로 표시됩니다.
       scroll:
         enabled: true
-        slot: 12
+        slot: 11
         cost: 10
         action: "portal_scroll"
         amount: 1
@@ -454,6 +462,25 @@ attendance:
         lore:
           - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
           - "<dark_gray>사용하면 1장이 소모됩니다.</dark_gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        glow: true
+        custom-model-data: -1
+
+      # 1.5.0: 무한의 탑 입장권 — RoyRPG 0.9.0이 action "royrpg:tower_ticket" 처리기를 등록 (PDC roymc:tower_ticket)
+      #  - 로비 탑 독서대에서 입장할 때 1장 소모(솔로=본인 1장 · 파티=파티원 전원 각 1장). 창고·로어 확장 없음.
+      tower_ticket:
+        enabled: true
+        slot: 12
+        cost: 30
+        action: "royrpg:tower_ticket"
+        amount: 1
+        material: "PAPER"
+        display-name: "<gradient:#f59e0b:#ef4444><bold>무한의 탑 입장권</bold></gradient>"
+        lore:
+          - "<gray>로비 탑 독서대에서 무한의 탑에 도전합니다.</gray>"
+          - "<gray>입장할 때 1장이 소모됩니다. (파티는 전원 각 1장)</gray>"
+          - "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템</dark_gray>"
           - "<yellow>가격: {cost} 코인</yellow>"
           - "<gray>내 잔액: {balance} 코인</gray>"
         glow: true
@@ -479,9 +506,28 @@ attendance:
         glow: true
         custom-model-data: -1
 
-      golden_apple:
+      # 1.5.0: 무한의 탑 부활 티켓 — RoyRPG 0.9.0이 action "royrpg:tower_revive_ticket" 처리기를 등록 (PDC roymc:tower_revive_ticket)
+      #  - 탑 쉼터(4·9·14…층) 독서대에서 사망한 파티원 1명을 부활시킵니다. (1장 소모)
+      tower_revive_ticket:
         enabled: true
         slot: 14
+        cost: 20
+        action: "royrpg:tower_revive_ticket"
+        amount: 1
+        material: "TOTEM_OF_UNDYING"
+        display-name: "<gradient:#22c55e:#a3e635><bold>무한의 탑 부활 티켓</bold></gradient>"
+        lore:
+          - "<gray>탑 쉼터 독서대에서 사망한 파티원을 부활시킵니다.</gray>"
+          - "<gray>부활 1명당 1장이 소모됩니다.</gray>"
+          - "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템</dark_gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        glow: true
+        custom-model-data: -1
+
+      golden_apple:
+        enabled: true
+        slot: 15
         cost: 5
         action: "vanilla_item"
         amount: 2
@@ -616,6 +662,18 @@ messages:
   town-info-none: "<gray>등록된 마을이 없습니다.</gray> <yellow>/roycore town register [반경]</yellow>"
   town-info-registered: "<gray>마을 게시판: <white>{board}</white> · 반경 <white>{radius}</white>블록 · 등록자 <white>{by}</white></gray>"
   info-town: "<gray>마을: <white>{town}</white></gray>"
+  roycore-help-9: "<yellow>/roycore tower <register|unregister|info></yellow> <dark_gray>-</dark_gray> <gray>보고 있는 독서대를 무한의 탑 게시판으로 등록/해제 (OP)</gray>"
+  tower-usage: "<yellow>/roycore tower <register|unregister|info></yellow>"
+  tower-register-success: "<green>무한의 탑 게시판 독서대를 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  tower-register-replaced: "<yellow>기존 탑 게시판 등록을 새 독서대 위치로 덮어썼습니다.</yellow>"
+  tower-register-failed: "<red>탑 게시판 등록 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
+  tower-not-lectern: "<red>등록할 수 없습니다. 독서대(LECTERN) 블록을 바라보고 실행하세요.</red>"
+  tower-unregister-success: "<green>무한의 탑 게시판 등록을 해제했습니다.</green> <gray>(이제 어떤 독서대도 탑 게시판으로 동작하지 않습니다)</gray>"
+  tower-unregister-empty: "<gray>등록된 탑 게시판이 없습니다.</gray>"
+  tower-board-protected: "<red>등록된 무한의 탑 게시판 독서대는 관리자만 부술 수 있습니다.</red>"
+  tower-info-none: "<gray>등록된 탑 게시판이 없습니다.</gray> <yellow>/roycore tower register</yellow> <gray>(OP)</gray>"
+  tower-info-registered: "<gray>무한의 탑 게시판: <white>{board}</white> · 등록자 <white>{by}</white></gray>"
+  info-tower-board: "<gray>탑 게시판: <white>{tower}</white></gray>"
   command-return-blocked: "<red>이 월드에서는 명령어로 마을에 이동할 수 없습니다.</red> <gray>귀환 주문서 또는 마을 포탈을 사용해 주세요.</gray>"
   haven-block-protected: "<red>Haven 월드에서는 블록을 설치하거나 부술 수 없습니다.</red>"
   reset-usage: "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"

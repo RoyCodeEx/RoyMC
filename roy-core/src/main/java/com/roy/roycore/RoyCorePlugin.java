@@ -14,6 +14,8 @@ import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.ReturnScrollMapManager;
+import com.roy.roycore.tower.TowerBoardListener;
+import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownListener;
 import com.roy.roycore.town.TownService;
 import com.roy.roycore.util.RoyCoreKeys;
@@ -50,6 +52,8 @@ public final class RoyCorePlugin extends JavaPlugin {
     private AttendanceCalendarAutoOpen attendanceAutoOpen;
     private TownService townService;
     private TownListener townListener;
+    private TowerService towerService;
+    private TowerBoardListener towerBoardListener;
     private WorldProtectionListener worldProtectionListener;
 
     public static RoyCorePlugin getInstance() {
@@ -107,6 +111,10 @@ public final class RoyCorePlugin extends JavaPlugin {
         townService = new TownService(this);
         townService.load();
         townListener = new TownListener(this);
+        // 1.5.0: 무한의 탑 게시판(독서대) 서비스 — 마을 게시판과 분리된 roycore_tower 테이블
+        towerService = new TowerService(this);
+        towerService.load();
+        towerBoardListener = new TowerBoardListener(this);
         worldProtectionListener = new WorldProtectionListener(this);
 
         registerCommand("roycore", new RoyCoreCommand(this));
@@ -119,6 +127,7 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(attendanceCalendar, this);
         getServer().getPluginManager().registerEvents(attendanceAutoOpen, this);
         getServer().getPluginManager().registerEvents(townListener, this);
+        getServer().getPluginManager().registerEvents(towerBoardListener, this);
         getServer().getPluginManager().registerEvents(worldProtectionListener, this);
 
         portalItemFactory.registerRecipes();
@@ -127,6 +136,7 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + "), 활성 마을 포탈 "
                 + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, 출석 달력 자동오픈="
                 + attendanceAutoOpen.mode() + ", 마을=" + (townService.isRegistered() ? "등록됨" : "미등록")
+                + ", 탑 게시판=" + (towerService.isRegistered() ? "등록됨" : "미등록")
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -167,6 +177,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         portalService.reloadSettings();
         if (townService != null) {
             townService.load();
+        }
+        if (towerService != null) {
+            towerService.load();
         }
         portalItemFactory.registerRecipes();
     }
@@ -269,6 +282,11 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.4.0: 마을 등록(독서대 게시판) 서비스. */
     public TownService getTownService() {
         return townService;
+    }
+
+    /** 1.5.0: 무한의 탑 게시판(등록된 독서대) 서비스. RoyRPG가 TowerBoardInteractEvent를 받아 탑 GUI를 엽니다. */
+    public TowerService getTowerService() {
+        return towerService;
     }
 
     // ------------------------------------------------------------------
