@@ -1,0 +1,13 @@
+season:
+  # 게임 14일 = 1계절 (56일 순환)
+  days-per-season: 14
+  # 계절이 적용되는 월드 이름 (본 월드 3개)
+  worlds:
+    - Haven
+    - Homestead
+    - Frontier
+particles:
+  # 플레이어당 초당 파티클 상한
+  per-player-per-second: 6
+  # 플레이어 주변 반경 (블록)
+  radius: 12

@@ -1,0 +1,9 @@
+name: RoyVisual
+version: '${version}'
+main: com.roy.royvisual.RoyVisualPlugin
+depend: [RoyCore]
+api-version: '26.3'
+commands:
+  royvisual:
+    description: RoyVisual 계절 파티클 설정
+    usage: /royvisual <season|particles>
