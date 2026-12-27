@@ -55,6 +55,12 @@ public final class AttendanceCalendar implements Listener {
     private int infoSlot = 45;
     private int shopSlot = 49;
     private int seasonSlot = 53;
+    /** 1.4.1: onBack 콜백이 있을 때만 그리는 뒤로가기 버튼 슬롯 (하단 줄 왼쪽 빈 칸). */
+    public static final int DEFAULT_BACK_SLOT = 46;
+    private int backSlot = DEFAULT_BACK_SLOT;
+    private static final IconSettings BACK_ICON = new IconSettings(Material.ARROW, false,
+            "<yellow><bold>← 돌아가기</bold></yellow>",
+            List.of("<gray>클릭하면 이전 메뉴(/roy)로 돌아갑니다</gray>"), -1);
 
     private IconSettings claimedIcon = new IconSettings(Material.LIME_STAINED_GLASS_PANE, true,
             "<green>제 {day}일차</green> <dark_gray>[수령 완료]</dark_gray>",
@@ -154,6 +160,23 @@ public final class AttendanceCalendar implements Listener {
             plugin.getLogger().warning("출석 달력 하단 버튼 슬롯이 겹쳐 시즌 안내를 53번으로 되돌립니다.");
             seasonSlot = 53;
         }
+        backSlot = resolveBackSlot();
+    }
+
+    /** 1.4.1: 뒤로가기 버튼 슬롯 — 하단 줄(45~53)에서 기존 버튼을 피한 가장 왼쪽 빈 칸. */
+    private int resolveBackSlot() {
+        int start = (ROWS - 1) * 9;
+        for (int s = start; s < SIZE; s++) {
+            if (s != infoSlot && s != shopSlot && s != seasonSlot) {
+                return s;
+            }
+        }
+        return -1;
+    }
+
+    /** 1.4.1: 현재 설정된 뒤로가기 버튼 슬롯(없으면 -1). */
+    public int backSlot() {
+        return backSlot;
     }
 
     private int readBarSlot(ConfigurationSection raw, String path, int fallback) {
@@ -187,6 +210,14 @@ public final class AttendanceCalendar implements Listener {
 
     /** 플레이어에게 달력 GUI를 엽니다. (당일 이미 받았어도 /attendance 로 다시 열어 구경·확인 가능) */
     public void open(Player player) {
+        open(player, null);
+    }
+
+    /**
+     * 1.4.1: onBack이 null이 아니면 하단 왼쪽에 "← 돌아가기" 버튼(ARROW)을 그리고,
+     * 클릭 시 onBack.run()을 실행합니다. (기존 1인자 open은 null을 넘겨 호환 유지)
+     */
+    public void open(Player player, Runnable onBack) {
         if (player == null) {
             return;
         }
@@ -195,13 +226,18 @@ public final class AttendanceCalendar implements Listener {
             return;
         }
         CalendarSnapshot snapshot = attendanceService.getCalendar(player);
-        player.openInventory(buildInventory(snapshot));
+        player.openInventory(buildInventory(snapshot, onBack));
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6F, 1.2F);
     }
 
     /** 달력 정보로 54칸 GUI 인벤토리를 만듭니다. (온라인 플레이어 없이도 호출 가능 — 자동 검증용) */
     public Inventory buildInventory(CalendarSnapshot snapshot) {
-        CalendarHolder holder = new CalendarHolder(snapshot.playerId());
+        return buildInventory(snapshot, null);
+    }
+
+    /** 1.4.1: onBack 콜백을 담은 달력 GUI 인벤토리를 만듭니다. (onBack == null이면 뒤로가기 버튼 없음) */
+    public Inventory buildInventory(CalendarSnapshot snapshot, Runnable onBack) {
+        CalendarHolder holder = new CalendarHolder(snapshot.playerId(), onBack);
         Map<String, String> titlePlaceholders = basePlaceholders(snapshot);
         Inventory inventory = Bukkit.createInventory(holder, SIZE, Text.parse(title, titlePlaceholders));
         holder.setInventory(inventory);
@@ -255,6 +291,11 @@ public final class AttendanceCalendar implements Listener {
         }
         if (seasonSlot >= 0 && seasonSlot < SIZE && dayForSlot(seasonSlot) < 0) {
             inventory.setItem(seasonSlot, buildIcon(seasonIcon, base));
+        }
+        // 1.4.1: /roy 허브에서 열었을 때만(onBack != null) 하단 왼쪽에 뒤로가기 버튼
+        if (backSlot >= 0 && backSlot < SIZE && dayForSlot(backSlot) < 0
+                && inventory.getHolder() instanceof CalendarHolder calendarHolder && calendarHolder.onBack() != null) {
+            inventory.setItem(backSlot, buildIcon(BACK_ICON, base));
         }
     }
 
@@ -330,19 +371,32 @@ public final class AttendanceCalendar implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        int rawSlot = event.getRawSlot();
+        handleClick(player, top, event.getRawSlot());
+    }
+
+    /** 달력 GUI 슬롯 클릭 처리 — 반환값은 무언가 동작했는지 여부. (자동 검증에서 직접 호출) */
+    public boolean handleClick(Player player, Inventory top, int rawSlot) {
+        if (player == null || top == null || !(top.getHolder() instanceof CalendarHolder holder)) {
+            return false;
+        }
         if (rawSlot < 0 || rawSlot >= top.getSize()) {
-            return;
+            return false;
+        }
+        // 1.4.1: 뒤로가기 버튼 — 클릭하면 onBack 실행(/roy 메인으로 복귀)
+        if (rawSlot == backSlot && holder.onBack() != null) {
+            holder.onBack().run();
+            return true;
         }
         if (rawSlot == shopSlot) {
             plugin.getAttendanceShop().open(player);
-            return;
+            return true;
         }
         int dayNum = dayForSlot(rawSlot);
         if (dayNum < 0) {
-            return;
+            return false;
         }
         handleDayClick(player, dayNum, top);
+        return true;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -480,10 +534,16 @@ public final class AttendanceCalendar implements Listener {
 
     private static final class CalendarHolder implements InventoryHolder {
         private final UUID playerId;
+        private final Runnable onBack;
         private Inventory inventory;
 
-        private CalendarHolder(UUID playerId) {
+        private CalendarHolder(UUID playerId, Runnable onBack) {
             this.playerId = playerId;
+            this.onBack = onBack;
+        }
+
+        private Runnable onBack() {
+            return onBack;
         }
 
         @SuppressWarnings("unused")

@@ -240,19 +240,29 @@ public final class RoyCorePlugin extends JavaPlugin {
 
     /** 1.3.0: 다른 플러그인(RoyRPG /roy 허브)이 출석 달력 GUI를 바로 열 수 있는 공개 헬퍼. */
     public boolean openCalendar(Player player) {
+        return openCalendar(player, null);
+    }
+
+    /** 1.4.1: onBack이 null이 아니면 달력 하단 왼쪽에 "← 돌아가기" 버튼을 추가하고 클릭 시 onBack을 실행합니다. */
+    public boolean openCalendar(Player player, Runnable onBack) {
         if (player == null || attendanceCalendar == null) {
             return false;
         }
-        attendanceCalendar.open(player);
+        attendanceCalendar.open(player, onBack);
         return true;
     }
 
     /** 1.3.0: 다른 플러그인(/roy 허브)이 출석 상점 GUI를 바로 열 수 있는 공개 헬퍼. */
     public boolean openShop(Player player) {
+        return openShop(player, null);
+    }
+
+    /** 1.4.1: onBack이 null이 아니면 상점 하단 왼쪽에 "← 돌아가기" 버튼을 추가하고 클릭 시 onBack을 실행합니다. */
+    public boolean openShop(Player player, Runnable onBack) {
         if (player == null || attendanceShop == null) {
             return false;
         }
-        attendanceShop.open(player);
+        attendanceShop.open(player, onBack);
         return true;
     }
 

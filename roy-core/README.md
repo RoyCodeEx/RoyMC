@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 코어 플러그인 (v1.4.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 코어 플러그인 (v1.4.1)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,24 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0. 1.4.0 변경 요약 (1.3.0 → 1.4.0)
+## 0. 1.4.1 변경 요약 (1.4.0 → 1.4.1 — 빠른 UX 패치)
+
+**달력·상점 뒤로가기 버튼 + 상점 아이템 가운데 정렬 + 귀환 주문서 채널링 1.5초** 패치입니다. RoyRPG 0.5.1과 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 뒤로가기 버튼 | `RoyCorePlugin.openCalendar(Player, Runnable onBack)` · `openShop(Player, Runnable onBack)` 오버로드 추가(기존 1인자 메서드는 `null` 전달로 호환 유지). `onBack != null`일 때만 하단 왼쪽에 `ARROW` 아이템 **`← 돌아가기`**(lore: `클릭하면 이전 메뉴(/roy)로 돌아갑니다`)를 그립니다 — **달력 슬롯 46**(45=현황·49=상점·53=시즌 안내를 피한 왼쪽 빈 칸), **상점 슬롯 18**(하단 줄 왼쪽, 상품이 있으면 다음 빈 칸). 클릭 시 `onBack.run()` 실행. 상점 구매 후 조용히 다시 열 때도 콜백 유지 |
+| 상점 슬롯 정렬 | `attendance.shop.items` 4종을 좌측 1칸씩 이동 → **`town_portal` 11→10 · `scroll` 13→12 · `golden_apple` 15→14 · `skill_book_example` 17→16** (열 1·3·5·7, 9칸 줄 가운데 열 4 기준 좌우 대칭) |
+| 귀환 주문서 채널링 | `portal.channel-seconds` **3 → 1.5**(소수 허용, 1.5초 = **30틱** = 1500ms). `PortalService.channelSeconds()`/`channelMillis()` 공개 |
+| `config-version` | **8** — 1.4.0(`config-version: 7`) 설정은 `config-v1.4.0.bak.yml`로 자동 백업 후 교체(DB 유지) |
+
+> **업그레이드 참고 (1.4.0 → 1.4.1)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 7`)은 `config-v1.4.0.bak.yml`로 백업되고 1.4.1 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 직접 슬롯을 바꿔 두었다면 새 값(10·12·14·16)과 `channel-seconds: 1.5`를 확인하세요.
+
+---
+
+## 0-A. 1.4.0 변경 요약 (1.3.0 → 1.4.0)
 
 **마을 등록(독서대 게시판) + 월드 매핑 + 경제 재조정·조합 불가 + 명령어 마을 이동 제한**을 넣은 버전입니다. RoyRPG 0.5.0(일일 퀘스트)과 함께 배포합니다.
 

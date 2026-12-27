@@ -83,7 +83,8 @@ public final class PortalService {
     private volatile Corner returnCorner2;
     private volatile ReturnRegion returnRegion;
 
-    private int channelSeconds = 3;
+    /** 1.4.1: 귀환 주문서 채널링 시간(초). 소수 허용 — 기본 1.5초 = 30틱. */
+    private double channelSeconds = 1.5D;
     private double moveTolerance = 0.25D;
     private boolean scrollConsumeOnUse = true;
 
@@ -149,7 +150,7 @@ public final class PortalService {
 
     private void readSettings() {
         var cfg = plugin.configManager();
-        channelSeconds = Math.max(0, Math.min(60, cfg.getInt("portal.channel-seconds", 3)));
+        channelSeconds = Math.max(0.0D, Math.min(60.0D, cfg.getDouble("portal.channel-seconds", 1.5D)));
         moveTolerance = Math.max(0.05D, cfg.getDouble("portal.channel-move-tolerance", 0.25D));
         scrollConsumeOnUse = itemFactory.scrollConsumeOnUse();
         combatTracker.setCooldownSeconds(cfg.getInt("portal.combat-cooldown-seconds", 10));
@@ -171,6 +172,16 @@ public final class PortalService {
             parsed = List.of(Particle.PORTAL, Particle.END_ROD);
         }
         regionParticleTypes = List.copyOf(parsed);
+    }
+
+    /** 1.4.1: 설정된 귀환 주문서 채널링 시간(밀리초). 기본 1500ms = 1.5초 = 30틱. */
+    public long channelMillis() {
+        return Math.round(channelSeconds * 1000.0D);
+    }
+
+    /** 1.4.1: 설정된 귀환 주문서 채널링 시간(초). */
+    public double channelSeconds() {
+        return channelSeconds;
     }
 
     public void shutdown() {
@@ -395,7 +406,7 @@ public final class PortalService {
             plugin.configManager().send(player, "portal-no-destination", Map.of());
             return;
         }
-        long channelMillis = channelSeconds * 1000L;
+        long channelMillis = channelMillis();
         ChannelSession session = new ChannelSession(
                 player.getUniqueId(),
                 player.getLocation().clone(),

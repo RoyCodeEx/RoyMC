@@ -1,7 +1,7 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: Paper 26.3 RoyCore 1.4.0 - town registration (lectern board), world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API
+description: Paper 26.3 RoyCore 1.4.1 - calendar/shop back button, centered shop slots, 1.5s return scroll channel, town registration (lectern board), world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API
 author: Roy
 api-version: '26.3'
 

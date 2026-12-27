@@ -222,10 +222,18 @@ public final class AttendanceShop implements Listener {
     }
 
     public void open(Player player) {
-        open(player, true);
+        open(player, null, true);
     }
 
-    private void open(Player player, boolean announce) {
+    /**
+     * 1.4.1: onBack이 null이 아니면 하단 왼쪽에 "← 돌아가기" 버튼(ARROW)을 그리고,
+     * 클릭 시 onBack.run()을 실행합니다. (기존 1인자 open은 null을 넘겨 호환 유지)
+     */
+    public void open(Player player, Runnable onBack) {
+        open(player, onBack, true);
+    }
+
+    private void open(Player player, Runnable onBack, boolean announce) {
         if (player == null) {
             return;
         }
@@ -234,7 +242,8 @@ public final class AttendanceShop implements Listener {
             return;
         }
         int size = Math.max(9, rows * 9);
-        ShopHolder holder = new ShopHolder();
+        int backSlot = onBack == null ? -1 : resolveBackSlot(size);
+        ShopHolder holder = new ShopHolder(onBack, backSlot);
         Inventory inventory = Bukkit.createInventory(holder, size, Text.parse(title));
         holder.setInventory(inventory);
         ItemStack filler = ItemUtil.create(fillerMaterial, 1, " ", List.of(), false, -1, false, Map.of());
@@ -246,11 +255,33 @@ public final class AttendanceShop implements Listener {
                 inventory.setItem(item.slot(), buildDisplayItem(item, player));
             }
         }
+        // 1.4.1: /roy 허브에서 열었을 때만(onBack != null) 하단 왼쪽에 뒤로가기 버튼
+        if (backSlot >= 0) {
+            inventory.setItem(backSlot, backButton());
+        }
         player.openInventory(inventory);
         if (announce) {
             plugin.configManager().send(player, "attendance-shop-opened", Map.of());
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.1F);
         }
+    }
+
+    /** 1.4.1: 뒤로가기 버튼 슬롯 — 하단 줄 왼쪽부터 상품이 없는 첫 칸(없으면 -1). */
+    private int resolveBackSlot(int size) {
+        int start = (size / 9 - 1) * 9;
+        for (int s = start; s < size; s++) {
+            if (!itemsBySlot.containsKey(s)) {
+                return s;
+            }
+        }
+        return -1;
+    }
+
+    private static ItemStack backButton() {
+        return ItemUtil.create(Material.ARROW, 1,
+                "<yellow><bold>← 돌아가기</bold></yellow>",
+                List.of("<gray>클릭하면 이전 메뉴(/roy)로 돌아갑니다</gray>"),
+                false, -1, false, Map.of());
     }
 
     private ItemStack buildDisplayItem(ShopItem item, Player player) {
@@ -308,15 +339,36 @@ public final class AttendanceShop implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        int rawSlot = event.getRawSlot();
+        handleClick(player, top, event.getRawSlot());
+    }
+
+    /** 상점 GUI 슬롯 클릭 처리 — 반환값은 무언가 동작했는지 여부. (자동 검증에서 직접 호출) */
+    public boolean handleClick(Player player, Inventory top, int rawSlot) {
+        if (player == null || top == null || !(top.getHolder() instanceof ShopHolder holder)) {
+            return false;
+        }
         if (rawSlot < 0 || rawSlot >= top.getSize()) {
-            return;
+            return false;
+        }
+        // 1.4.1: 뒤로가기 버튼 — 클릭하면 onBack 실행(/roy 메인으로 복귀)
+        if (rawSlot == holder.backSlot() && holder.onBack() != null) {
+            holder.onBack().run();
+            return true;
         }
         ShopItem item = itemsBySlot.get(rawSlot);
         if (item == null) {
-            return;
+            return false;
         }
-        buy(player, item);
+        buy(player, item, holder.onBack());
+        return true;
+    }
+
+    /** 1.4.1: 연 상점의 뒤로가기 버튼 슬롯 (없으면 -1). 자동 검증·문서용. */
+    public int backSlotOf(Inventory top) {
+        if (top != null && top.getHolder() instanceof ShopHolder holder) {
+            return holder.backSlot();
+        }
+        return -1;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -326,7 +378,7 @@ public final class AttendanceShop implements Listener {
         }
     }
 
-    private void buy(Player player, ShopItem item) {
+    private void buy(Player player, ShopItem item, Runnable onBack) {
         long balance = attendanceService.getBalance(player.getUniqueId());
         if (balance < item.cost()) {
             plugin.configManager().send(player, "attendance-shop-no-coins", Map.of(
@@ -379,8 +431,8 @@ public final class AttendanceShop implements Listener {
             plugin.configManager().send(player, "attendance-shop-queued", Map.of());
         }
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0F, 1.2F);
-        // 잔액 표시 갱신을 위해 상점을 조용히 다시 엽니다.
-        open(player, false);
+        // 잔액 표시 갱신을 위해 상점을 조용히 다시 엽니다. (1.4.1: 뒤로가기 콜백 유지)
+        open(player, onBack, false);
     }
 
     public void closeAll() {
@@ -392,7 +444,22 @@ public final class AttendanceShop implements Listener {
     }
 
     private static final class ShopHolder implements InventoryHolder {
+        private final Runnable onBack;
+        private final int backSlot;
         private Inventory inventory;
+
+        private ShopHolder(Runnable onBack, int backSlot) {
+            this.onBack = onBack;
+            this.backSlot = backSlot;
+        }
+
+        private Runnable onBack() {
+            return onBack;
+        }
+
+        private int backSlot() {
+            return backSlot;
+        }
 
         private void setInventory(Inventory inventory) {
             this.inventory = inventory;
