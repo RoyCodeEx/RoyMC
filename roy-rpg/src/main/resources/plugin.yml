@@ -1,7 +1,7 @@
 name: RoyRPG
 version: '${version}'
 main: com.roy.royrpg.RoyRPGPlugin
-description: Paper 26.3 RoyRPG 0.7.0 - elite/boss special mobs on Frontier (5 roles CHARGER/SNIPER/BOMBER/SUMMONER/ARMORED, 4 elements FIRE/FROST/POISON/IRON, PDC tags roymc:special_tier/role/element, natural-spawn 4% promotion with 64m cap 2, admin toggle), bounty daily quest ELITE_HUNT with bounty compass (CompassMeta lodestone, actionbar 8-way distance, 30m glow, 60s retrack, royrpg_bounties DB), plus party system, Frontier dynamic mob scaling, daily quests (town board lectern GUI), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, farmer job, gathering jobs, weapon skills, 20 special enchants
+description: Paper 26.3 RoyRPG 0.7.1 - weapon proficiency XP Frontier-only (weapon.frontier-only-xp true by default; Homestead/Haven/disabled worlds give 0 weapon XP), elite/boss special mobs on Frontier (5 roles CHARGER/SNIPER/BOMBER/SUMMONER/ARMORED, 4 elements FIRE/FROST/POISON/IRON, PDC tags roymc:special_tier/role/element, natural-spawn 4% promotion with 64m cap 2, admin toggle), bounty daily quest ELITE_HUNT with bounty compass (CompassMeta lodestone, actionbar 8-way distance, 30m glow, 60s retrack, royrpg_bounties DB), plus party system, Frontier dynamic mob scaling, daily quests (town board lectern GUI), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, farmer job, gathering jobs, weapon skills, 20 special enchants
 author: Roy
 api-version: '26.3'
 depend: [RoyCore]

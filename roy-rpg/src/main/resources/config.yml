@@ -1,6 +1,10 @@
 # ============================================================
-#  RoyRPG 0.7.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.7.1 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 0.7.1 변경(기본값): 무기 숙련도 XP 월드 제한 — weapon.frontier-only-xp: true
+#      · true(기본): Frontier 월드에서만 무기 숙련도 XP(타격·처치·파티 공유) 획득 — Homestead·Haven·분리 월드(Arcade·Atelier)는 0
+#      · false: 기존(0.7.0)처럼 분리 월드(worlds.disabled) 제외 모든 월드에서 획득
+#      · config-version은 8 유지 — 기존 0.7.0 config.yml에 이 키가 없어도 기본값 true로 안전하게 로드됩니다
 #  - 0.7.0 변경(기본값) — 묶음 B: 정예 몬스터 + 현상수배 + 토벌 나침반:
 #    · 정예 몬스터 (special.*): Frontier 월드 전용 ELITE(SCALE 1.15 · HP 1.5x · ATK 1.25x)·BOSS(SCALE 1.40 · HP 3.0x · ATK 1.5x)
 #        - 역할 5종(CHARGER·SNIPER·BOMBER·SUMMONER·ARMORED) · 속성 4종(FIRE·FROST·POISON·IRON)
@@ -58,6 +62,8 @@ placed-block-cache:
 # ------------------------------------------------------------
 weapon:
   max-level: 20
+  # 0.7.1: 무기 숙련도 XP 월드 제한 (true면 Frontier 월드에서만 무기 숙련도 XP 획득)
+  frontier-only-xp: true
   xp-per-damage: 0.25
   xp-per-kill: 12.0
   # 같은 종류의 몹을 연속 처치하면 XP가 감소합니다(최소 배율까지).

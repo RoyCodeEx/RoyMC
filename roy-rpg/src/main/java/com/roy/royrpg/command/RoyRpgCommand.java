@@ -193,6 +193,7 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.7.1: 무기 숙련도 XP 월드 제한(weapon.frontier-only-xp: true 기본 — Frontier에서만 무기 XP, Homestead·Haven·분리 월드는 0)</gray>"
                         + "<newline><gray>0.7.0: 정예 몬스터(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · 야생 자연 스폰 4% 승격(반경 64m 2마리 상한 · 관리자 토글) · 현상수배 ELITE_HUNT + 토벌 나침반(로데스톤 방향 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초)</gray>"
                         + "<newline><gray>0.6.0: 파티(/party · 최대 4명 · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄) · Frontier 전용 동적 난이도(무기 숙련도 + 장비 점수 · HP 2.5x · ATK 1.8x 상한)</gray>"
                         + "<newline><gray>0.5.0: 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 마을 게시판 독서대 수동 수령 · 마을 반경 보호 연동 · 분리 월드 기능 비활성</gray>"

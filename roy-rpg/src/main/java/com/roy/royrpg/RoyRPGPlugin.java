@@ -84,10 +84,13 @@ import org.bukkit.scheduler.BukkitTask;
  * 0.7.0 — 묶음 B: 정예 몬스터 생성기(SpecialMobFactory·SpecialMobListener — ELITE/BOSS·역할 5종·속성 4종, Frontier 전용)
  * + Frontier 야생 자연 스폰 정예 승격(B안: 4% · 반경 64m 2마리 상한 · 관리자 토글)
  * + 현상수배 퀘스트 ELITE_HUNT와 🧭 토벌 나침반(BountyService — CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · royrpg_bounties).
+ * 0.7.1 — 무기 숙련도 XP 월드 제한: weapon.frontier-only-xp(기본 true)면 Frontier 월드에서만 무기 숙련도 XP를 획득합니다
+ * (Homestead·Haven·분리 월드 0 · 타격·처치·파티 공유 XP 모두 WeaponProficiencyService.addXp 한 곳에서 차단 · config-version 8 유지).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
-     * 0.7.0 config-version 8. 0.6.0(config-version 7)은 config-v0.6.0.bak.yml, 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml,
+     * 0.7.1/0.7.0 config-version 8 (0.7.1은 config-version을 8로 유지 — 새 키 weapon.frontier-only-xp는 기본값 true로 안전 로드).
+     * 0.6.0(config-version 7)은 config-v0.6.0.bak.yml, 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml,
      * 0.4.0(config-version 5)은 config-v0.4.0.bak.yml, 0.3.0(config-version 4)은 config-v0.3.0.bak.yml,
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
@@ -260,13 +263,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.7.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.7.1 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
                 + ", 동적난이도=" + rpgConfig.scalingEnabled()
                 + ", 정예몹=" + rpgConfig.specialEnabled() + "/야생승격" + rpgConfig.specialWildEnabled()
-                + ", 현상수배=" + rpgConfig.bountyEnabled() + ")"
+                + ", 현상수배=" + rpgConfig.bountyEnabled()
+                + ", 무기XP=" + (rpgConfig.weaponFrontierOnlyXp() ? "Frontier전용" : "전월드") + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -462,7 +466,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.7.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.7.1 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);

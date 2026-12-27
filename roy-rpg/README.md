@@ -1,10 +1,26 @@
-# roy-rpg — RoyRPG 0.7.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.7.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.4.1**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)** 입니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
+
+---
+
+## 0-0. 0.7.1 패치 요약 (0.7.0 → 0.7.1 — 무기 숙련도 XP Frontier 전용)
+
+**RoyCore · RoyVisual 변경 없음** — RoyRPG 단독 초소형 패치입니다.
+
+| 항목 | 내용 |
+|---|---|
+| 새 설정 키 | `weapon.frontier-only-xp: true` (0.7.1 기본값) — `true`면 **Frontier 월드에서만** 무기 숙련도 XP 획득 · `false`면 0.7.0 동작 복귀 |
+| 차단 지점 | `WeaponProficiencyService.addXp` — 기존 `WorldGuard.isDisabled(plugin, player)` 검사 직후 `if (cfg.weaponFrontierOnlyXp() && !plugin.core().isFrontierWorld(player.getWorld())) return;` |
+| 자동 적용 범위 | 타격 XP(`addCombatXp`) · 처치 XP(`addKillXp`) · 파티 공유 XP(`PartyService.handleMobKill` → 각 파티원 `addKillXp`) 모두 `addXp`를 거치므로 한 곳에서 차단 |
+| 결과 | `Frontier`만 XP 상승(레벨업·XP 보스바·DB 저장 그대로) · `Homestead` · `Haven` · 분리 월드(`Arcade` · `Atelier`) · 그 외 월드는 **0 XP** |
+| `frontier-only-xp: false` | 분리 월드(`worlds.disabled`) 제외 모든 월드에서 획득(0.7.0과 동일 · `WorldGuard` 가드는 그대로 유지) |
+| config 호환 | `config-version: 8` **유지** — 기존 0.7.0 `config.yml`에 새 키가 없어도 `RpgConfig.weaponFrontierOnlyXp()` 기본값 `true`로 안전 로드(백업·교체 없음) |
+| 기타 | `/royrpg info` 0.7.1 줄 · 시작 로그 `무기XP=Frontier전용` · 자동 검증: 신규 서버 **70/70** · 0.7.0 config 승계 **14/14** ALL PASS (Paper 26.3 build 278, 예외 0건) |
 
 ---
 
@@ -437,11 +453,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.4.1.jar, roy-rpg/build/libs/RoyRPG-0.7.0.jar
+# 결과: roy-core/build/libs/RoyCore-1.4.1.jar, roy-rpg/build/libs/RoyRPG-0.7.1.jar
 ```
 
 - 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.4.1` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
-- 서버 `plugins/`에 `RoyCore-1.4.1.jar` + `RoyRPG-0.7.0.jar`를 함께 넣고 재시작합니다.
+- 서버 `plugins/`에 `RoyCore-1.4.1.jar` + `RoyRPG-0.7.1.jar`를 함께 넣고 재시작합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 60`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -533,6 +549,7 @@
 | **`quests.daily.farming.*`** | 다 자란 작물, 10~20, 3~4 | **0.5.0** 슬롯 2 농사(분리 월드 제외 전 허용 월드) |
 | `placed-block-cache.ttl-minutes` | 240 | 설치 블록 TTL 캐시 만료(분) |
 | `weapon.max-level` / `xp-per-damage` / `xp-per-kill` | 20 / 0.25 / 12 | 무기 숙련도 |
+| **`weapon.frontier-only-xp`** | `true` | **0.7.1** `true`면 Frontier 월드에서만 무기 숙련도 XP 획득(Homestead·Haven·분리 월드 0) · `false`면 0.7.0 동작(분리 월드 제외 전 월드) |
 | `skills.unlock-skill1-level` / `unlock-skill2-level` | 5 / 12 | 스킬 해금 레벨 |
 | **`skills.input-mode`** | `"f_chain"` | **0.2.1** 스킬 입력 방식 — `f_chain`(기본, F 커맨드 체인) / `direct`(0.2.0 B안) |
 | **`skills.f-chain.toggle-double-tap-ms`** / **`window-ms`** / **`default-enabled`** | 600 / 2000 / **false** | **0.2.1** Shift+F 두 번 간격 · F 대기 시간 · **0.7.0** 최초 접속(DB 저장값 없음) 스킬 모드 초기값은 **OFF(`false`)** — 이후에는 플레이어별 마지막 저장값(`royrpg_player_settings.skill_mode`)을 따름 |
@@ -555,6 +572,11 @@
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.7.0 → 0.7.1 config 변경 키
+
+- **신규 키**: `weapon.frontier-only-xp` (기본 `true`) — `true`면 Frontier 월드에서만 무기 숙련도 XP 획득(Homestead·Haven·분리 월드 0)
+- **값 변경 없음**: `config-version` **8 유지** — 기존 0.7.0 `config.yml`은 백업·교체 없이 그대로 사용하며, 키가 없으면 기본값 `true`가 적용됩니다
 
 ### 0.6.0 → 0.7.0 config 변경 키
 
@@ -660,6 +682,12 @@
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.7.1 무기 숙련도 XP Frontier 전용
+
+- [ ] (0.7.1) `Frontier`에서 몹 타격·처치 시 무기 숙련도 XP가 오르고, `Homestead`·`Haven`·`Arcade`·`Atelier`에서는 타격·처치 모두 0 XP(사이드바·XP 보스바·레벨업 없음).
+- [ ] (0.7.1) `weapon.frontier-only-xp: false`로 바꾸고 리로드하면 `Homestead`·`Haven`에서 다시 XP 획득(분리 월드는 계속 0).
+- [ ] (0.7.1) 0.7.0 `config.yml`을 그대로 두고 0.7.1을 올리면 백업 없이 그대로 로드되고 Frontier 전용 제한이 기본 적용됩니다.
 
 ### 0.7.0 정예 몬스터 · 현상수배 · 🧭 토벌 나침반
 

@@ -68,6 +68,11 @@ public final class RpgConfig {
         return Math.max(1, getInt("weapon.max-level", 20));
     }
 
+    /** 0.7.1: true(기본)면 Frontier 월드에서만 무기 숙련도 XP를 획득합니다 (Homestead·Haven·분리 월드는 0). */
+    public boolean weaponFrontierOnlyXp() {
+        return getBoolean("weapon.frontier-only-xp", true);
+    }
+
     public double weaponXpPerDamage() {
         return getDouble("weapon.xp-per-damage", 0.25);
     }
