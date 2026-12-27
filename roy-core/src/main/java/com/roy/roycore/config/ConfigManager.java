@@ -17,8 +17,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
-    /** 1.4.1에서 8로 올림 (상점 아이템 중앙 정렬 슬롯 10/12/14/16 + 귀환 주문서 채널링 1.5초, config-version 7 → 8). */
-    public static final int CURRENT_CONFIG_VERSION = 8;
+    /**
+     * 1.4.2에서 9로 올림 (출석 상점 Wave 소환 아이템 도전장의 뿔피리 — 슬롯 13 · 50코인 · action royrpg:wave_horn, config-version 8 → 9).
+     * 1.4.1에서 8로 올림 (상점 아이템 중앙 정렬 슬롯 10/12/14/16 + 귀환 주문서 채널링 1.5초, config-version 7 → 8).
+     */
+    public static final int CURRENT_CONFIG_VERSION = 9;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -160,10 +163,10 @@ public final class ConfigManager {
     }
 
     /**
-     * 1.4.1 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.4.1 기본 config로 교체합니다.
+     * 1.4.2 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.4.2 기본 config로 교체합니다.
      * (config-version 1 = 1.0.0 → config-v1.0.0.bak.yml, 2 = 1.1.0 → config-v1.1.0.bak.yml,
      *  3 = 1.2.0 → config-v1.2.0.bak.yml, 4 = 1.2.1 → config-v1.2.1.bak.yml, 5 = 1.2.2 → config-v1.2.2.bak.yml,
-     *  6 = 1.3.0 → config-v1.3.0.bak.yml, 7 = 1.4.0 → config-v1.4.0.bak.yml)
+     *  6 = 1.3.0 → config-v1.3.0.bak.yml, 7 = 1.4.0 → config-v1.4.0.bak.yml, 8 = 1.4.1 → config-v1.4.1.bak.yml)
      * DB 데이터는 건드리지 않습니다.
      */
     private void migrateIfNeeded() {
@@ -183,13 +186,14 @@ public final class ConfigManager {
                 : version == 5 ? "config-v1.2.2.bak.yml"
                 : version == 6 ? "config-v1.3.0.bak.yml"
                 : version == 7 ? "config-v1.4.0.bak.yml"
+                : version == 8 ? "config-v1.4.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.4.1 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore 1.4.2 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 코어 플러그인 (v1.4.1)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 코어 플러그인 (v1.4.2)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,24 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0. 1.4.1 변경 요약 (1.4.0 → 1.4.1 — 빠른 UX 패치)
+## 0. 1.4.2 변경 요약 (1.4.1 → 1.4.2 — 출석 상점 Wave 소환 아이템 50코인 슬롯)
+
+**최소 변경**: 출석 상점에 Frontier Wave 소환 아이템(도전장의 뿔피리) 구매 항목만 추가했습니다. **RoyCore에는 Wave 로직을 넣지 않았고**(RoyRPG 0.8.0이 담당), 상점의 액션 브리지(`royrpg:wave_horn`)로만 연결합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 새 상점 상품 | `attendance.shop.items.wave_horn` — `enabled: true` · **`slot: 13`** · **`cost: 50`** · `action: "royrpg:wave_horn"` · `material: "GOAT_HORN"` · `amount: 1` · 표시명 `도전장의 뿔피리` |
+| 상점 슬롯 대칭 | 5개를 가운데 열(슬롯 % 9 == 4) 기준 대칭으로 정렬: **`town_portal` 10 · `scroll` 12 · `wave_horn` 13 · `golden_apple` 14 · `skill_book_example` 16** (기존 4개 10/12/14/16 위치는 그대로, 가운데 13에 뿔피리 추가). 상점 크기 27칸·뒤로가기 18번 그대로 |
+| 액션 브리지 | `action: "royrpg:wave_horn"`은 기존 `royrpg:skill_book`과 같은 `AttendanceShop.registerHandler(...)` 규격 — RoyRPG 0.8.0이 활성화 시 등록하고 비활성화 시 해제합니다. 핸들러가 없으면 기존처럼 `attendance-shop-unavailable` 안내(코인 미차감) |
+| `config-version` | **9** — 1.4.1(`config-version: 8`) 설정은 **`config-v1.4.1.bak.yml`**로 자동 백업 후 교체(DB 유지) |
+
+> **업그레이드 참고 (1.4.1 → 1.4.2)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 8`)은 `config-v1.4.1.bak.yml`로 백업되고 1.4.2 기본 config(`config-version: 9`, `wave_horn` 포함)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - RoyRPG 0.8.0이 함께 활성화되어야 `royrpg:wave_horn` 구매가 동작합니다(0.7.1 이하에서는 ‘아직 사용할 수 없습니다’ 안내).
+
+---
+
+## 0-1. 1.4.1 변경 요약 (1.4.0 → 1.4.1 — 빠른 UX 패치)
 
 **달력·상점 뒤로가기 버튼 + 상점 아이템 가운데 정렬 + 귀환 주문서 채널링 1.5초** 패치입니다. RoyRPG 0.5.1과 함께 배포합니다.
 

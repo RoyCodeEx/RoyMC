@@ -1,21 +1,24 @@
 # ============================================================
-#  RoyCore 1.4.1 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.4.2 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 8 (1.0.0~1.4.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 9 (1.0.0~1.4.1에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
-#    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml
+#    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml / 1.4.1(config-version 8) → config-v1.4.1.bak.yml
+#  - 1.4.2 변경: 출석 상점에 Frontier Wave 소환 아이템(도전장의 뿔피리, 슬롯 13 · 50코인 · action royrpg:wave_horn) 추가
+#    · 기존 4개(10·12·14·16)는 그대로, 가운데 센터 슬롯 13에 뿔피리를 넣어 5개 대칭(10/12/13/14/16)을 이룹니다
+#    · Wave 로직은 RoyRPG 0.8.0이 담당하며, RoyCore는 상점 액션 처리기(royrpg:wave_horn)만 연결합니다
 #  - 1.4.1 변경: 출석상점 아이템 좌측 1칸 이동(10·12·14·16 — 가운데 열 기준 대칭) · 귀환 주문서 채널링 3초 → 1.5초(30틱)
 #  - 1.4.0 변경: 마을 등록(독서대 게시판, roycore_town 테이블 · /roycore town register [반경])
 #    · 월드 매핑(worlds: Haven/Homestead/Frontier + disabled ["Arcade", "Atelier"]) · Haven 블록 보호
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 8
+config-version: 9
 
 # ------------------------------------------------------------
 # 월드 구성 매핑 (1.4.0)
@@ -419,7 +422,8 @@ attendance:
     title: "<dark_aqua><bold>출석 상점</bold></dark_aqua>"
     rows: 3
     filler-material: "GRAY_STAINED_GLASS_PANE"
-    # 1.4.1: 아이템 슬롯은 9칸 한 줄의 가운데 열(슬롯 % 9 == 4) 기준 대칭(10·12·14·16)으로 정렬합니다.
+    # 1.4.2: 아이템 슬롯 5개를 9칸 한 줄의 가운데 열(슬롯 % 9 == 4) 기준 대칭으로 정렬합니다 — 10/12/13/14/16.
+    #   (1.4.1의 4개 10/12/14/16 위치를 유지하고, 가운데 13번에 Wave 소환 아이템을 추가)
     items:
       town_portal:
         enabled: true
@@ -450,6 +454,26 @@ attendance:
         lore:
           - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
           - "<dark_gray>사용하면 1장이 소모됩니다.</dark_gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        glow: true
+        custom-model-data: -1
+
+      # 1.4.2: Frontier Wave 소환 아이템 — 도전장의 뿔피리 (RoyRPG 0.8.0이 action "royrpg:wave_horn" 처리기를 등록)
+      #  - Frontier 월드 + 마을 보호 반경 밖에서 우클릭하면 1개를 소모하고 5웨이브 Wave를 시작합니다.
+      #  - RoyCore는 상점 구매 연결만 담당하며 Wave 로직은 RoyRPG 0.8.0에 있습니다.
+      wave_horn:
+        enabled: true
+        slot: 13
+        cost: 50
+        action: "royrpg:wave_horn"
+        amount: 1
+        material: "GOAT_HORN"
+        display-name: "<gradient:#38bdf8:#818cf8><bold>도전장의 뿔피리</bold></gradient>"
+        lore:
+          - "<gray>Frontier 필드에서 우클릭하면 웨이브가 몰려옵니다.</gray>"
+          - "<gray>마을 보호 구역 밖에서만 사용할 수 있습니다.</gray>"
+          - "<dark_gray>사용하면 1개가 소모됩니다.</dark_gray>"
           - "<yellow>가격: {cost} 코인</yellow>"
           - "<gray>내 잔액: {balance} 코인</gray>"
         glow: true
