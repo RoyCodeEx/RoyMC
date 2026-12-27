@@ -69,6 +69,8 @@ import org.bukkit.scheduler.BukkitTask;
  * RoyRPG 0.5.0 — 0.4.0의 스킬·특수 인챈트 20종·보조직업 5종·/roy 통합 GUI·사이드바·XP 보스바 위에
  * 마을 게시판(등록된 독서대) 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST 경계),
  * 등록된 마을 반경 보호 연동, 분리 월드(worlds.disabled) 기능 비활성 가드를 더합니다.
+ * 0.5.1 — /roy에서 연 달력·상점의 "← 돌아가기" 연결, 사이드바 표시 항목 4개 개별 ON/OFF
+ * (보조직업·스킬 모드·출석 코인·일일 퀘스트 2줄) + 내 설정 GUI 토글 4개.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
@@ -216,7 +218,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.5.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함], 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.5.1 (스킬 8·인챈트 20종·보조직업 5종[농부 포함], 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled() + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)

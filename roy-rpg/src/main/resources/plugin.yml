@@ -1,7 +1,7 @@
 name: RoyRPG
 version: '${version}'
 main: com.roy.royrpg.RoyRPGPlugin
-description: Paper 26.3 RoyRPG 0.5.0 - daily quests (town board lectern GUI, 05:00 KST, manual claim), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, farmer job, gathering jobs, weapon skills, 20 special enchants
+description: Paper 26.3 RoyRPG 0.5.1 - /roy calendar/shop back button, per-item sidebar toggles (job/skill/coins/2-line daily quests), daily quests (town board lectern GUI, 05:00 KST, manual claim), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, farmer job, gathering jobs, weapon skills, 20 special enchants
 author: Roy
 api-version: '26.3'
 depend: [RoyCore]

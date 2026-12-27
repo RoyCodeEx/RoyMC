@@ -56,11 +56,16 @@ public final class RoyRpgDatabase {
             )
             """,
             // 0.4.0: 개인별 UI 토글 (사이드바·XP 보스바, 기본 모두 1=ON)
+            // 0.5.1: 사이드바 표시 항목 4개 개별 토글 컬럼 추가 (sb_job·sb_skill·sb_coins·sb_quests, 기본 1=ON)
             """
             CREATE TABLE IF NOT EXISTS royrpg_player_settings (
                 player_uuid TEXT PRIMARY KEY,
                 sidebar INTEGER NOT NULL DEFAULT 1,
                 xp_bar INTEGER NOT NULL DEFAULT 1,
+                sb_job INTEGER NOT NULL DEFAULT 1,
+                sb_skill INTEGER NOT NULL DEFAULT 1,
+                sb_coins INTEGER NOT NULL DEFAULT 1,
+                sb_quests INTEGER NOT NULL DEFAULT 1,
                 updated_at INTEGER NOT NULL
             )
             """,
@@ -91,8 +96,9 @@ public final class RoyRpgDatabase {
     public record PlayerJobRow(String activeJob, long lastSwitchAt) {
     }
 
-    /** 0.4.0 개인별 UI 토글 행. */
-    public record PlayerSettingsRow(boolean sidebar, boolean xpBar) {
+    /** 0.4.0 개인별 UI 토글 행. 0.5.1: 사이드바 항목 4개(sbJob·sbSkill·sbCoins·sbQuests) 추가. */
+    public record PlayerSettingsRow(boolean sidebar, boolean xpBar,
+                                    boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests) {
     }
 
     /** 0.5.0 일일 퀘스트 행 (royrpg_daily_quests). */
@@ -118,11 +124,41 @@ public final class RoyRpgDatabase {
         return RoyCorePlugin.getInstance().getDatabaseManager();
     }
 
+    /** 0.5.1: 기존 royrpg_player_settings 테이블에 부족한 사이드바 항목 컬럼을 안전하게 추가합니다. */
+    private static final String[] SETTINGS_SIDEBAR_COLUMNS = {"sb_job", "sb_skill", "sb_coins", "sb_quests"};
+
     public void initializeSchema() throws SQLException {
         db().execute(conn -> {
             try (Statement statement = conn.createStatement()) {
                 for (String sql : SCHEMA) {
                     statement.execute(sql.trim());
+                }
+            }
+        });
+        migrateSettingsColumns();
+    }
+
+    /**
+     * 0.5.1 마이그레이션: 0.4.0~0.5.0에서 만든 royrpg_player_settings 테이블에는
+     * sb_job·sb_skill·sb_coins·sb_quests 컬럼이 없습니다. 기존 행은 그대로 두고
+     * 빠진 컬럼만 ALTER TABLE ADD COLUMN(기본값 1=ON)으로 추가합니다. (기존 DB 손실 0건)
+     */
+    private void migrateSettingsColumns() throws SQLException {
+        db().execute(conn -> {
+            java.util.Set<String> existing = new java.util.HashSet<>();
+            try (Statement statement = conn.createStatement();
+                 ResultSet rs = statement.executeQuery("PRAGMA table_info(royrpg_player_settings)")) {
+                while (rs.next()) {
+                    existing.add(rs.getString("name"));
+                }
+            }
+            try (Statement statement = conn.createStatement()) {
+                for (String column : SETTINGS_SIDEBAR_COLUMNS) {
+                    if (!existing.contains(column)) {
+                        statement.execute("ALTER TABLE royrpg_player_settings ADD COLUMN "
+                                + column + " INTEGER NOT NULL DEFAULT 1");
+                        plugin.getLogger().info("royrpg_player_settings 테이블에 " + column + " 컬럼을 추가했습니다. (기본 1=ON)");
+                    }
                 }
             }
         });
@@ -310,11 +346,18 @@ public final class RoyRpgDatabase {
         try {
             return db().query(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT sidebar, xp_bar FROM royrpg_player_settings WHERE player_uuid = ?")) {
+                        "SELECT sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests "
+                                + "FROM royrpg_player_settings WHERE player_uuid = ?")) {
                     ps.setString(1, playerId.toString());
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
-                            return new PlayerSettingsRow(rs.getInt("sidebar") != 0, rs.getInt("xp_bar") != 0);
+                            return new PlayerSettingsRow(
+                                    rs.getInt("sidebar") != 0,
+                                    rs.getInt("xp_bar") != 0,
+                                    rs.getInt("sb_job") != 0,
+                                    rs.getInt("sb_skill") != 0,
+                                    rs.getInt("sb_coins") != 0,
+                                    rs.getInt("sb_quests") != 0);
                         }
                     }
                 }
@@ -326,17 +369,25 @@ public final class RoyRpgDatabase {
         }
     }
 
-    public void saveSettings(UUID playerId, boolean sidebar, boolean xpBar) {
+    public void saveSettings(UUID playerId, boolean sidebar, boolean xpBar,
+                             boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests) {
         try {
             db().execute(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, updated_at) VALUES(?, ?, ?, ?) "
+                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, updated_at) "
+                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
                                 + "ON CONFLICT(player_uuid) DO UPDATE SET sidebar = excluded.sidebar, "
-                                + "xp_bar = excluded.xp_bar, updated_at = excluded.updated_at")) {
+                                + "xp_bar = excluded.xp_bar, sb_job = excluded.sb_job, sb_skill = excluded.sb_skill, "
+                                + "sb_coins = excluded.sb_coins, sb_quests = excluded.sb_quests, "
+                                + "updated_at = excluded.updated_at")) {
                     ps.setString(1, playerId.toString());
                     ps.setInt(2, sidebar ? 1 : 0);
                     ps.setInt(3, xpBar ? 1 : 0);
-                    ps.setLong(4, System.currentTimeMillis());
+                    ps.setInt(4, sbJob ? 1 : 0);
+                    ps.setInt(5, sbSkill ? 1 : 0);
+                    ps.setInt(6, sbCoins ? 1 : 0);
+                    ps.setInt(7, sbQuests ? 1 : 0);
+                    ps.setLong(8, System.currentTimeMillis());
                     ps.executeUpdate();
                 }
             });

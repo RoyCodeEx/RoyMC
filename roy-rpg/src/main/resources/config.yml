@@ -431,8 +431,12 @@ skill-book-shop:
     - alert
 
 # ------------------------------------------------------------
-# 0.4.0 우측 3줄 미니 사이드바 Scoreboard (A안)
-#  - 기본 ON. 개인별 ON/OFF는 /roy → 내 설정 (royrpg_player_settings 테이블)
+# 0.4.0 우측 미니 사이드바 Scoreboard (A안) — 0.5.1: 항목별 ON/OFF + 일일 퀘스트 2줄 통합
+#  - 기본 ON. 개인별 ON/OFF와 표시 항목 4개(보조직업·스킬 모드·출석 코인·일일 퀘스트) 개별 토글은
+#    /roy → 내 설정 (royrpg_player_settings 테이블: sidebar·xp_bar·sb_job·sb_skill·sb_coins·sb_quests)
+#  - 켜진 항목만 순서대로 표시: 보조직업 → 스킬 모드 → 출석 코인 → 일일 퀘스트 2줄
+#    (퀘스트 줄 예: "사냥 5/12" · 완료 "사냥 완료! 게시판" · 수령 "사냥 수령 완료")
+#  - 전부 끄거나 sidebar.enabled: false(전체 OFF)면 사이드바를 숨깁니다
 #  - 다른 플러그인 스코어보드와 충돌하면 sidebar.enabled: false 로 즉시 끄기
 #  - 관리자 GUI(/roy → 핵심 설정 토글)에서도 전체 ON/OFF 가능
 # ------------------------------------------------------------

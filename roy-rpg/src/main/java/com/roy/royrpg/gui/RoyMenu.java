@@ -10,6 +10,7 @@ import com.roy.royrpg.job.JobType;
 import com.roy.royrpg.quest.DailyQuest;
 import com.roy.royrpg.quest.QuestBoardGui;
 import com.roy.royrpg.quest.QuestService;
+import com.roy.royrpg.settings.PlayerToggleService.SidebarItem;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.skill.SkillService;
 import com.roy.royrpg.util.ConfigFileEditor;
@@ -49,7 +50,7 @@ import org.bukkit.inventory.meta.SkullMeta;
  * QUESTS      : 0.5.0 오늘의 일일 퀘스트 2개 진행 현황 (보상 수령은 마을 게시판 독서대에서만)
  * SKILLS      : 무기 4계열 Lv·XP·해금 스킬
  * JOBS        : 5개 직업(벌목꾼·광부·발굴가·낚시꾼·농부) 클릭 즉시 선택/전환
- * SETTINGS    : 스킬 모드 ON/OFF · 사이드바 ON/OFF · XP 보스바 ON/OFF
+ * SETTINGS    : 스킬 모드 ON/OFF · 사이드바 ON/OFF · XP 보스바 ON/OFF · 사이드바 표시 항목 4개(보조직업·스킬 모드·출석 코인·일일 퀘스트) 개별 ON/OFF
  * ADMIN       : 플레이어 관리 & 초기화 · 특수 인챈트 북 20종 지급 · 핵심 설정 토글 · 플러그인 리로드
  * ADMIN_PLAYERS → ADMIN_PLAYER_ACTION: +1 / +5 / Lv.10(최대) / 초기화 + [전체 초기화] → ADMIN_CONFIRM 2단계
  * ADMIN_BOOKS : 20종 인챈트 북 클릭 즉시 지급
@@ -119,6 +120,11 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_SETTING_SKILL_MODE = 10;
     public static final int SLOT_SETTING_SIDEBAR = 12;
     public static final int SLOT_SETTING_XP_BAR = 14;
+    // 0.5.1: 사이드바 표시 항목 4개 개별 ON/OFF 토글 (2번째 줄, 가운데 22번 뒤로가기 기준 좌우 대칭)
+    public static final int SLOT_SETTING_SB_JOB = 19;
+    public static final int SLOT_SETTING_SB_SKILL = 20;
+    public static final int SLOT_SETTING_SB_COINS = 24;
+    public static final int SLOT_SETTING_SB_QUESTS = 25;
     // ADMIN
     public static final int SLOT_ADMIN_PLAYERS = 10;
     public static final int SLOT_ADMIN_BOOKS = 12;
@@ -439,12 +445,27 @@ public final class RoyMenu implements Listener, TabExecutor {
         boolean sidebarOn = plugin.toggles().sidebarEnabled(id);
         inventory.setItem(SLOT_SETTING_SIDEBAR, icon(sidebarOn ? Material.LIME_DYE : Material.GRAY_DYE,
                 "<yellow><bold>사이드바: " + (sidebarOn ? "ON" : "OFF") + "</bold></yellow>",
-                List.of("<gray>우측 3줄 미니 사이드바 표시</gray>", "<gray>클릭 → 개인 ON/OFF 전환</gray>"), sidebarOn));
+                List.of("<gray>우측 미니 사이드바 전체 표시</gray>", "<gray>클릭 → 개인 ON/OFF 전환</gray>",
+                        "<dark_gray>아래 4개 항목은 각각 따로 켜고 끌 수 있습니다.</dark_gray>"), sidebarOn));
         boolean xpBarOn = plugin.toggles().xpBarEnabled(id);
         inventory.setItem(SLOT_SETTING_XP_BAR, icon(xpBarOn ? Material.LIME_DYE : Material.GRAY_DYE,
                 "<gold><bold>XP 보스바: " + (xpBarOn ? "ON" : "OFF") + "</bold></gold>",
                 List.of("<gray>XP 획득 시 상단 보스바 3초 표시</gray>", "<gray>클릭 → 개인 ON/OFF 전환</gray>"), xpBarOn));
+        // 0.5.1: 사이드바 표시 항목 4개 개별 ON/OFF 토글 — 클릭 즉시 DB 저장 + 사이드바 즉시 갱신
+        sidebarItemToggle(inventory, SLOT_SETTING_SB_JOB, id, SidebarItem.JOB, "<yellow>");
+        sidebarItemToggle(inventory, SLOT_SETTING_SB_SKILL, id, SidebarItem.SKILL, "<aqua>");
+        sidebarItemToggle(inventory, SLOT_SETTING_SB_COINS, id, SidebarItem.COINS, "<gold>");
+        sidebarItemToggle(inventory, SLOT_SETTING_SB_QUESTS, id, SidebarItem.QUESTS, "<green>");
         inventory.setItem(SLOT_BACK, backButton());
+    }
+
+    /** 0.5.1: 내 설정 화면의 사이드바 항목 토글 아이콘 하나를 그립니다. */
+    private void sidebarItemToggle(Inventory inventory, int slot, UUID id, SidebarItem item, String color) {
+        boolean on = plugin.toggles().sidebarItemEnabled(id, item);
+        inventory.setItem(slot, icon(on ? Material.LIME_DYE : Material.GRAY_DYE,
+                color + "<bold>사이드바 · " + item.displayName() + ": " + (on ? "ON" : "OFF") + "</bold>" + color.replace("<", "</"),
+                List.of("<gray>사이드바에 '" + item.displayName() + "' 표시</gray>",
+                        "<gray>클릭 → 개별 ON/OFF 전환 (즉시 저장)</gray>"), on));
     }
 
     private void buildAdmin(Inventory inventory) {
@@ -669,11 +690,13 @@ public final class RoyMenu implements Listener, TabExecutor {
 
     private boolean handleMainClick(Player player, int slot) {
         if (slot == SLOT_CALENDAR) {
-            core().openCalendar(player);
+            // 0.5.1: 달력 하단 "← 돌아가기" 클릭 시 /roy 메인으로 복귀
+            core().openCalendar(player, () -> openMain(player));
             return true;
         }
         if (slot == SLOT_SHOP) {
-            core().openShop(player);
+            // 0.5.1: 상점 하단 "← 돌아가기" 클릭 시 /roy 메인으로 복귀
+            core().openShop(player, () -> openMain(player));
             return true;
         }
         if (slot == SLOT_SKILLS) {
@@ -783,6 +806,23 @@ public final class RoyMenu implements Listener, TabExecutor {
             Msg.sendRaw(player, plugin, on
                     ? "<green>XP 보스바를 켰습니다.</green>"
                     : "<gray>XP 보스바를 껐습니다.</gray>", Map.of());
+            openSettings(player);
+            return true;
+        }
+        // 0.5.1: 사이드바 표시 항목 4개 개별 ON/OFF — 클릭 즉시 DB 저장 + 사이드바 즉시 갱신
+        SidebarItem sidebarItem = switch (slot) {
+            case SLOT_SETTING_SB_JOB -> SidebarItem.JOB;
+            case SLOT_SETTING_SB_SKILL -> SidebarItem.SKILL;
+            case SLOT_SETTING_SB_COINS -> SidebarItem.COINS;
+            case SLOT_SETTING_SB_QUESTS -> SidebarItem.QUESTS;
+            default -> null;
+        };
+        if (sidebarItem != null) {
+            boolean on = plugin.toggles().toggleSidebarItem(player, sidebarItem);
+            plugin.sidebarHud().refreshNow(player);
+            Msg.sendRaw(player, plugin, on
+                    ? "<green>사이드바 '" + sidebarItem.displayName() + "' 표시를 켰습니다.</green>"
+                    : "<gray>사이드바 '" + sidebarItem.displayName() + "' 표시를 껐습니다.</gray>", Map.of());
             openSettings(player);
             return true;
         }

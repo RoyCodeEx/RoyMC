@@ -1,6 +1,6 @@
-# roy-rpg — RoyRPG 0.5.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.5.1 (Paper 26.3 / Java 25)
 
-`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.4.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
+`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.4.1**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, **0.5.0의 개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
@@ -8,7 +8,21 @@
 
 ---
 
-## 0. 0.5.0 변경 요약 (0.4.0 → 0.5.0)
+## 0. 0.5.1 변경 요약 (0.5.0 → 0.5.1 — 빠른 UX 패치)
+
+**/roy 달력·상점 뒤로가기 연결 + 우측 사이드바 항목별 ON/OFF 4토글 + 일일 퀘스트 2줄 통합** 패치입니다. RoyCore 1.4.1과 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| `/roy` 뒤로가기 | `RoyMenu` MAIN에서 `RoyCore.openCalendar(player, () -> openMain(player))` / `openShop(player, () -> openMain(player))`로 호출 → 달력·상점 하단의 **`← 돌아가기`** 클릭 시 `/roy` MAIN 복귀 |
+| 사이드바 항목 토글 4개 | `royrpg_player_settings`에 `sb_job`(보조직업)·`sb_skill`(스킬 모드)·`sb_coins`(출석 코인)·`sb_quests`(일일 퀘스트) 컬럼 추가(기본 `1`=ON). 기존 DB는 `PRAGMA table_info`로 빠진 컬럼만 `ALTER TABLE ADD COLUMN`(기존 행 무손실). `PlayerToggleService.SidebarItem`·`sidebarItemEnabled`·`toggleSidebarItem`·`anySidebarItemEnabled` |
+| 사이드바 표시 | `SidebarHudService.buildLines` — 켜진 항목만 순서대로 `보조직업 → 스킬 모드 → 출석 코인 → 일일 퀘스트 2줄`. 전부 끄거나 사이드바 마스터 토글 OFF면 숨김(메인 스코어보드 복귀). 퀘스트 줄: 진행 중 `사냥 5/12` · 달성 `사냥 완료! 게시판` · 수령 `사냥 수령 완료`(짧은 이름: 사냥·광석·벌목·낚시·농사, 24자 이내) |
+| 내 설정 GUI | 기존 3토글(10 스킬 모드 · 12 사이드바 전체 · 14 XP 보스바) 유지 + **19 보조직업 · 20 스킬 모드 · 24 출석 코인 · 25 일일 퀘스트**(LIME_DYE/GRAY_DYE, 22 뒤로가기 기준 좌우 대칭). 클릭 즉시 DB 저장 + 사이드바 즉시 갱신 |
+| `config-version` | **6 유지**(새 설정 키 없음 — DB 컬럼만 자동 마이그레이션, 0.5.0 config 그대로 사용) |
+
+---
+
+## 0-A. 0.5.0 변경 요약 (0.4.0 → 0.5.0)
 
 **개인 일일 퀘스트(하루 2개) + 등록된 마을 게시판 독서대 GUI + 마을 반경 보호 연동 + 분리 월드 기능 비활성**을 넣은 버전입니다. RoyCore 1.4.0과 함께 배포합니다.
 
