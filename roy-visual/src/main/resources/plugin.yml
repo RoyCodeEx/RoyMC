@@ -2,6 +2,7 @@ name: RoyVisual
 version: '${version}'
 main: com.roy.royvisual.RoyVisualPlugin
 depend: [RoyCore]
+softdepend: [RoyRPG]
 api-version: '26.3'
 commands:
   royvisual:

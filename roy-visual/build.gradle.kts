@@ -7,6 +7,7 @@ version = "0.1.0"
 
 dependencies {
     compileOnly(project(":roy-core"))
+    compileOnly(project(":roy-rpg"))
     compileOnly("io.papermc.paper:paper-api:26.3.build.+")
 }
 

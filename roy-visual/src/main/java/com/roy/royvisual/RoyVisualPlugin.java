@@ -38,10 +38,20 @@ public class RoyVisualPlugin extends JavaPlugin {
         toggleKey = new NamespacedKey(this, "season_particles");
         // 1초마다 실행 (메인 스레드 부담 최소화)
         Bukkit.getScheduler().runTaskTimer(this, this::tickParticles, 20L, 20L);
+        if (Bukkit.getPluginManager().isPluginEnabled("RoyRPG")) {
+            Bukkit.getPluginManager().registerEvents(new com.roy.royvisual.wave.WaveVisualListener(this), this);
+            getLogger().info("RoyVisual Wave 연출 활성화");
+        }
         getLogger().info("RoyVisual 계절 파티클 활성화");
     }
 
     /** 월드 시간 기준 현재 계절. 강제 지정이 있으면 그쪽 우선. */
+    /** 개인 연출 토글: 0 끄기, 1 켜기, 2 줄이기 */
+    public int effectToggle(Player player) {
+        return player.getPersistentDataContainer()
+                .getOrDefault(toggleKey, PersistentDataType.INTEGER, 1);
+    }
+
     Season currentSeason(World world) {
         if (forcedSeason != null) return forcedSeason;
         long daysPerSeason = Math.max(1, getConfig().getLong("season.days-per-season", 14));
@@ -172,7 +182,7 @@ public class RoyVisualPlugin extends JavaPlugin {
                     return true;
                 }
                 player.getPersistentDataContainer().set(toggleKey, PersistentDataType.INTEGER, value);
-                sender.sendMessage("계절 파티클: " + args[1].toLowerCase());
+                sender.sendMessage("연출/파티클: " + args[1].toLowerCase());
                 return true;
             }
             default -> {
