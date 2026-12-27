@@ -8,8 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -26,6 +28,7 @@ import org.bukkit.inventory.ItemStack;
  * /roycore portal list | closeall               활성 마을 포탈 확인 / 모두 닫기
  * /roycore give scroll &lt;player&gt; [amount]        귀환 주문서 지급
  * /roycore give townportal &lt;player&gt; [--force]   마을 포탈 지급 (1인 1개 제한)
+ * /roycore reset &lt;player&gt; [attendance|coins|all] 플레이어 출석·코인 초기화 (1.3.0, 기본 all)
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
  * /roycore reload | info
@@ -53,6 +56,7 @@ public final class RoyCoreCommand implements TabExecutor {
             case "setspawn" -> handleSetDest(sender, true);
             case "portal" -> handlePortal(sender, args);
             case "give" -> handleGive(sender, args);
+            case "reset" -> handleReset(sender, args);
             case "reload" -> handleReload(sender);
             case "info" -> handleInfo(sender);
             default -> sendHelp(sender);
@@ -309,6 +313,55 @@ public final class RoyCoreCommand implements TabExecutor {
     }
 
     // ------------------------------------------------------------------
+    // reset (1.3.0 — 관리자 플레이어 초기화: 출석·코인만, 인벤토리는 건드리지 않음)
+    // ------------------------------------------------------------------
+
+    private void handleReset(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            plugin.configManager().send(sender, "reset-usage", Map.of());
+            return;
+        }
+        UUID targetId = resolveTargetUuid(args[1]);
+        if (targetId == null) {
+            plugin.configManager().send(sender, "player-not-found", Map.of("player", args[1]));
+            return;
+        }
+        String mode = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "all";
+        boolean ok;
+        switch (mode) {
+            case "attendance", "출석" -> ok = plugin.getAttendanceService().resetAttendance(targetId);
+            case "coins", "coin", "코인" -> ok = plugin.getAttendanceService().resetCoins(targetId);
+            case "all", "전체" -> ok = plugin.getAttendanceService().resetAll(targetId);
+            default -> {
+                plugin.configManager().send(sender, "reset-usage", Map.of());
+                return;
+            }
+        }
+        plugin.configManager().send(sender, ok ? "reset-success" : "reset-failed", Map.of(
+                "player", displayName(args[1]),
+                "type", mode));
+    }
+
+    /** 온라인 플레이어 → 오프라인 캐시 플레이어 순서로 UUID를 찾습니다. */
+    private static UUID resolveTargetUuid(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getUniqueId();
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
+        return cached == null ? null : cached.getUniqueId();
+    }
+
+    private static String displayName(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getName();
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
+        return cached != null && cached.getName() != null ? cached.getName() : name;
+    }
+
+    // ------------------------------------------------------------------
     // reload / info / help
     // ------------------------------------------------------------------
 
@@ -356,7 +409,7 @@ public final class RoyCoreCommand implements TabExecutor {
     }
 
     private void sendHelp(CommandSender sender) {
-        for (int i = 1; i <= 6; i++) {
+        for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
         }
     }
@@ -394,7 +447,13 @@ public final class RoyCoreCommand implements TabExecutor {
             return List.of();
         }
         if (args.length == 1) {
-            return filter(List.of("portal", "give", "setspawn", "reload", "info"), args[0]);
+            return filter(List.of("portal", "give", "reset", "setspawn", "reload", "info"), args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
+            return filter(onlinePlayerNames(), args[1]);
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("reset")) {
+            return filter(List.of("attendance", "coins", "all"), args[2]);
         }
         if (args.length == 2) {
             if (args[0].equalsIgnoreCase("portal")) {

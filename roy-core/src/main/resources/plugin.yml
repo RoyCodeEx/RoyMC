@@ -1,14 +1,14 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: Paper 26.3 RoyCore 1.2.2 - return scroll (custom FILLED_MAP art, shop icon fix), Diablo-style town portal, lobby return region, attendance calendar and shared SQLite/PDC API
+description: Paper 26.3 RoyCore 1.3.0 - return scroll, town portal, lobby return region, attendance calendar, admin player reset (/roycore reset) and shared SQLite/PDC API
 author: Roy
 api-version: '26.3'
 
 commands:
   roycore:
     description: RoyCore 관리자 명령어
-    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reload|info>
+    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|reload|info>
   portal:
     description: RoyCore 포탈 보조 명령어
     usage: /portal back
@@ -18,7 +18,7 @@ commands:
 
 permissions:
   roycore.admin:
-    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reload, info)
+    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, reload, info)
     default: op
     children:
       roycore.portal.use: true

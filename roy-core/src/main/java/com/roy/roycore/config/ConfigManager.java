@@ -17,8 +17,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
-    /** 1.2.2에서 5로 올림 (출석 상점 귀환 주문서 아이콘 PAPER → FILLED_MAP, 특수 인챈트 북 20종 안내). */
-    public static final int CURRENT_CONFIG_VERSION = 5;
+    /** 1.3.0에서 6으로 올림 (관리자 플레이어 초기화 메시지 추가, config-version 5 → 6). */
+    public static final int CURRENT_CONFIG_VERSION = 6;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -97,6 +97,10 @@ public final class ConfigManager {
             Map.entry("roycore-help-4", "<yellow>/roycore give <scroll|townportal> <플레이어> [수량]</yellow> <dark_gray>-</dark_gray> <gray>귀환 주문서·마을 포탈 지급</gray>"),
             Map.entry("roycore-help-5", "<yellow>/roycore portal list | closeall</yellow> <dark_gray>-</dark_gray> <gray>활성 마을 포탈 확인 / 모두 닫기</gray>"),
             Map.entry("roycore-help-6", "<yellow>/roycore reload | info</yellow> <dark_gray>-</dark_gray> <gray>설정 다시 불러오기 / 상태 확인</gray>"),
+            Map.entry("roycore-help-7", "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow> <dark_gray>-</dark_gray> <gray>출석·코인 초기화 (기본 all · 인벤토리는 유지)</gray>"),
+            Map.entry("reset-usage", "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"),
+            Map.entry("reset-success", "<green>{player}의 {type} 초기화를 완료했습니다.</green> <gray>(인벤토리 아이템은 유지)</gray>"),
+            Map.entry("reset-failed", "<red>{player}의 {type} 초기화에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
             Map.entry("portal-command-usage", "<yellow>/portal back</yellow> <dark_gray>-</dark_gray> <gray>마지막 출발 위치로 복귀</gray>"),
             Map.entry("attendance-login-reward", "<green>오늘의 출석 보상 <yellow>{coins} 코인</yellow>을 적립했습니다.</green> <gray>(연속 {streak}일)</gray>"),
             Map.entry("attendance-already", "<gray>오늘 출석은 이미 완료했습니다.</gray>"),
@@ -140,9 +144,9 @@ public final class ConfigManager {
     }
 
     /**
-     * 1.2.1 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.2.2 기본 config로 교체합니다.
+     * 1.3.0 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.3.0 기본 config로 교체합니다.
      * (config-version 1 = 1.0.0 → config-v1.0.0.bak.yml, 2 = 1.1.0 → config-v1.1.0.bak.yml,
-     *  3 = 1.2.0 → config-v1.2.0.bak.yml, 4 = 1.2.1 → config-v1.2.1.bak.yml)
+     *  3 = 1.2.0 → config-v1.2.0.bak.yml, 4 = 1.2.1 → config-v1.2.1.bak.yml, 5 = 1.2.2 → config-v1.2.2.bak.yml)
      * DB 데이터는 건드리지 않습니다.
      */
     private void migrateIfNeeded() {
@@ -159,13 +163,14 @@ public final class ConfigManager {
                 : version == 2 ? "config-v1.1.0.bak.yml"
                 : version == 3 ? "config-v1.2.0.bak.yml"
                 : version == 4 ? "config-v1.2.1.bak.yml"
+                : version == 5 ? "config-v1.2.2.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.2.2 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore 1.3.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

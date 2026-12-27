@@ -222,6 +222,99 @@ public final class AttendanceService {
         return getRecord(playerId).balance();
     }
 
+    // ------------------------------------------------------------------
+    // 1.3.0 관리자 초기화 (처음 접속한 캐릭터처럼 — 인벤토리 아이템은 건드리지 않음)
+    // ------------------------------------------------------------------
+
+    /**
+     * 1.3.0 관리자 출석 초기화: 출석 기록·달력 시즌 시작일·연속/누적 출석·오늘 수령 기록을
+     * '오늘 처음 접속한 캐릭터'와 똑같이 되돌립니다. 코인 잔액은 그대로 둡니다({@link #resetCoins(UUID)} 참고).
+     *
+     * <p>달력 상태 행을 오늘 날짜의 첫 접속일로 다시 넣기 때문에, 이후 달력 조회 시
+     * 새 1시즌 1일차(TODAY)로 시작합니다. 대기 보관함(pending rewards)과 인벤토리는 건드리지 않습니다.</p>
+     */
+    public boolean resetAttendance(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        synchronized (lock) {
+            try {
+                long now = System.currentTimeMillis();
+                String today = LocalDate.now(KST).toString();
+                database.transaction(conn -> {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "DELETE FROM roycore_attendance_calendar WHERE player_uuid = ?")) {
+                        ps.setString(1, playerId.toString());
+                        ps.executeUpdate();
+                    }
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "DELETE FROM roycore_attendance_calendar_state WHERE player_uuid = ?")) {
+                        ps.setString(1, playerId.toString());
+                        ps.executeUpdate();
+                    }
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "UPDATE roycore_attendance SET last_attendance_date = NULL, streak = 0, best_streak = 0, "
+                                    + "total_days = 0, updated_at = ? WHERE player_uuid = ?")) {
+                        ps.setLong(1, now);
+                        ps.setString(2, playerId.toString());
+                        ps.executeUpdate();
+                    }
+                    // 새 시즌 시작일 = 오늘(처음 접속한 날) → 재조회 시 1일차
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "INSERT OR REPLACE INTO roycore_attendance_calendar_state (player_uuid, first_join_date, updated_at) "
+                                    + "VALUES (?, ?, ?)")) {
+                        ps.setString(1, playerId.toString());
+                        ps.setString(2, today);
+                        ps.setLong(3, now);
+                        ps.executeUpdate();
+                    }
+                    return null;
+                });
+                // 캐시를 비워 다음 조회가 DB의 초기화된 기록을 읽도록 합니다.
+                cache.remove(playerId);
+                return true;
+            } catch (SQLException ex) {
+                plugin.getLogger().log(Level.SEVERE, "출석 초기화 실패: " + playerId, ex);
+                return false;
+            }
+        }
+    }
+
+    /** 1.3.0 관리자 코인 초기화: 출석 코인 잔액을 0으로 되돌립니다. 출석 기록·인벤토리는 건드리지 않습니다. */
+    public boolean resetCoins(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        synchronized (lock) {
+            try {
+                long now = System.currentTimeMillis();
+                database.execute(conn -> {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "UPDATE roycore_attendance SET balance = 0, updated_at = ? WHERE player_uuid = ?")) {
+                        ps.setLong(1, now);
+                        ps.setString(2, playerId.toString());
+                        ps.executeUpdate();
+                    }
+                });
+                updateCacheBalance(playerId, 0L);
+                return true;
+            } catch (SQLException ex) {
+                plugin.getLogger().log(Level.SEVERE, "코인 초기화 실패: " + playerId, ex);
+                return false;
+            }
+        }
+    }
+
+    /** 1.3.0 관리자 전체 초기화: 출석 + 코인 잔액을 모두 0/새 1일차 상태로 되돌립니다. (인벤토리 아이템은 그대로) */
+    public boolean resetAll(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        boolean attendance = resetAttendance(playerId);
+        boolean coins = resetCoins(playerId);
+        return attendance && coins;
+    }
+
     public boolean addCoins(UUID playerId, long amount, String reason) {
         return addCoins(playerId, null, amount, reason);
     }

@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.util.Objects;
 import java.util.logging.Level;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -207,5 +208,35 @@ public final class RoyCorePlugin extends JavaPlugin {
 
     public AttendanceCalendarAutoOpen getAttendanceAutoOpen() {
         return attendanceAutoOpen;
+    }
+
+    // ------------------------------------------------------------------
+    // 1.3.0 sibling-plugin GUI helpers (/roy 통합 허브 등에서 바로 호출)
+    // ------------------------------------------------------------------
+
+    /** 1.3.0: 다른 플러그인(RoyRPG /roy 허브)이 출석 달력 GUI를 바로 열 수 있는 공개 헬퍼. */
+    public boolean openCalendar(Player player) {
+        if (player == null || attendanceCalendar == null) {
+            return false;
+        }
+        attendanceCalendar.open(player);
+        return true;
+    }
+
+    /** 1.3.0: 다른 플러그인(/roy 허브)이 출석 상점 GUI를 바로 열 수 있는 공개 헬퍼. */
+    public boolean openShop(Player player) {
+        if (player == null || attendanceShop == null) {
+            return false;
+        }
+        attendanceShop.open(player);
+        return true;
+    }
+
+    /** 1.3.0: 출석 코인 잔액 조회 공개 헬퍼 (사이드바 등에서 사용). */
+    public long getBalance(java.util.UUID playerId) {
+        if (playerId == null || attendanceService == null) {
+            return 0L;
+        }
+        return attendanceService.getBalance(playerId);
     }
 }

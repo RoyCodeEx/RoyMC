@@ -1,9 +1,30 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.2.2)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.3.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
 
 > **소속 모듈**: 이 문서는 `RoyMC` 모노레포의 1차 코어 모듈 **`roy-core/`** 문서입니다. 저장소 전체 구조·공통 빌드·새 모듈 활성화 방법은 루트 [`README.md`](../README.md)를 참고하세요.
+
+---
+
+## 0. 1.3.0 변경 요약 (1.2.2 → 1.3.0)
+
+관리자용 **플레이어 초기화**(처음 접속한 캐릭터처럼)와 RoyRPG `/roy` 통합 허브가 쓰는 **GUI 공개 헬퍼**를 추가한 버전입니다. **인벤토리 아이템과 대기 보관함은 절대 건드리지 않습니다.**
+
+| 항목 | 내용 |
+|---|---|
+| `AttendanceService.resetAttendance(UUID)` | `roycore_attendance_calendar`·`roycore_attendance_calendar_state` 행을 지우고, `roycore_attendance`의 `last_attendance_date=NULL·streak=0·best_streak=0·total_days=0`으로 초기화하며 달력 첫 접속일을 **오늘(KST)로 다시 저장** → 재조회 시 새 1시즌 **1일차(TODAY, 미수령)**. 코인 잔액은 유지 |
+| `AttendanceService.resetCoins(UUID)` | `roycore_attendance.balance = 0`. 출석 기록은 유지 |
+| `AttendanceService.resetAll(UUID)` | 위 둘을 모두 실행 → 잔액 0 + 새 1일차 |
+| 명령어 | `/roycore reset <플레이어> [attendance\|coins\|all]` (기본 `all`, 권한 `roycore.admin`, 탭 완성 — 플레이어·유형). 온라인 플레이어 → 오프라인 캐시 플레이어 순으로 찾습니다 |
+| 공개 헬퍼 | `RoyCorePlugin.openCalendar(Player)`, `openShop(Player)`, `getBalance(UUID)` — RoyRPG `/roy` 허브가 달력·상점 GUI를 바로 열 때 사용 |
+| 메시지 | `reset-usage`, `reset-success`, `reset-failed`, `roycore-help-7` 추가 (`/roycore` 도움말 7줄) |
+| `config-version` | **6** — 1.2.2(`config-version: 5`) 설정은 `config-v1.2.2.bak.yml`로 자동 백업 후 교체 (DB 유지) |
+
+> **업그레이드 참고 (1.2.2 → 1.3.0)**
+> - 기존 `plugins/RoyCore/config.yml`은 `config-v1.2.2.bak.yml`로 백업되고 새 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - DB 스키마 변경은 없습니다(출석·달력·포탈·귀환 주문서 `map-id` 그대로).
+> - 초기화 후에도 실물 출석 코인·귀환 주문서 등 인벤토리 아이템은 그대로 남습니다(코인 잔액만 0).
 
 ---
 
@@ -272,6 +293,7 @@ export JAVA_HOME=/path/to/jdk-25
 | `/roycore portal closeall` | 활성 마을 포탈 모두 닫기 | `roycore.admin` |
 | `/roycore give scroll <플레이어> [수량]` | 귀환 주문서 지급(1~64) | `roycore.admin` |
 | `/roycore give townportal <플레이어> [--force]` | 마을 포탈 지급(1인 1개 제한, `--force`로 무시) | `roycore.admin` |
+| **`/roycore reset <플레이어> [attendance\|coins\|all]`** | **1.3.0** 플레이어 출석·코인 초기화(기본 `all` · 인벤토리 유지). `attendance`=달력·연속·누적·오늘 수령 기록(새 1일차), `coins`=잔액 0 | `roycore.admin` |
 | `/roycore setspawn` | (호환 별칭) `portal setdest`와 동일 + 안내 문구 | `roycore.admin` |
 | `/roycore portal give <플레이어> [수량]` | (호환 별칭) 귀환 주문서 지급 | `roycore.admin` |
 | `/roycore reload` | `config.yml` 다시 불러오기(활성 마을 포탈은 닫힘) | `roycore.admin` |
@@ -284,7 +306,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **5** (1.2.1 파일은 `config-v1.2.1.bak.yml`로 자동 백업 후 교체, 1.2.0은 `config-v1.2.0.bak.yml`, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
+- `config-version`: **6** (1.2.2 파일은 `config-v1.2.2.bak.yml`로 자동 백업 후 교체, 1.2.1은 `config-v1.2.1.bak.yml`, 1.2.0은 `config-v1.2.0.bak.yml`, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
 - `portal.scroll.custom-map`: **true** (1.2.1 신규) — true면 `FILLED_MAP` + 코드로 그린 귀환 주문서 그림, false면 아래 `material` 그대로 사용
 - `database.file-name`: SQLite 파일명 (기본 `roycore.db`)
 - `portal.*`: 아래 항목 모두 1.1.0과 동일
@@ -380,6 +402,16 @@ Location destination = portals.getDestination();
 Location townSpot = portals.getTownSpot();
 TownPortalService townPortals = portals.getTownPortalService();
 int active = townPortals.activeCount();
+
+// (1.3.0) 관리자 플레이어 초기화 — 처음 접속한 캐릭터처럼 (인벤토리·대기 보관함은 그대로)
+boolean ok1 = attendance.resetAttendance(uuid);   // 출석 기록·달력 시즌 시작일·연속/누적/오늘 수령 → 새 1일차, 코인 유지
+boolean ok2 = attendance.resetCoins(uuid);        // 출석 코인 잔액 0
+boolean ok3 = attendance.resetAll(uuid);          // 위 둘 모두
+
+// (1.3.0) /roy 통합 허브(RoyRPG)에서 쓰는 공개 헬퍼
+boolean openedCalendar = core.openCalendar(player);
+boolean openedShop = core.openShop(player);
+long coins = core.getBalance(player.getUniqueId());
 
 // (1.2.1) 귀환 주문서 커스텀 맵 (FILLED_MAP)
 ReturnScrollMapManager scrollMap = core.getReturnScrollMapManager();
