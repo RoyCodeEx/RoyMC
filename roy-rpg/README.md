@@ -1,10 +1,83 @@
-# roy-rpg — RoyRPG 0.6.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.7.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.4.1**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 그리고 **0.6.0의 파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)** 입니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
+
+---
+
+## 0. 0.7.0 변경 요약 (0.6.0 → 0.7.0 — 묶음 B: 정예 몬스터 + 현상수배 + 🧭 토벌 나침반)
+
+**RoyCore 변경 없음** — RoyRPG 단독 변경(0.7.0)입니다. **모든 정예 기능은 `RoyCore.isFrontierWorld(world)`일 때만 동작**하며 `Homestead` · `Haven` · 분리 월드(`Arcade`·`Atelier`)는 **100% 바닐라 그대로**입니다.
+
+### 0-1. 정예 몬스터 생성기 (`SpecialMobFactory`, `SpecialMobListener`, `special.*`)
+
+| 항목 | 내용 |
+|---|---|
+| PDC 태그 (`roymc` 네임스페이스) | `special_tier`(ELITE/BOSS) · `special_role`(CHARGER/SNIPER/BOMBER/SUMMONER/ARMORED) · `special_element`(FIRE/FROST/POISON/IRON) · `bounty_owner`(현상수배 전용 소환 몹의 소유 플레이어 UUID) · `special_summon`(소환사 미니 몹 표식 — 무한 분열 방지) |
+| 등급 `ELITE` (정예) | `Attribute.SCALE` **1.15** · HP **1.5x** · ATK **1.25x** (config 조절). 기존 `MobScalingService` 배율과 **곱으로 합산**되되 **총 HP `special.max-total-hp-multiplier: 3.0x` 상한** — PDC `roymc:special_tier` + `roymc:mob_scale`로 중복 스케일링 금지. 장비 일부(가죽/금/철 2부위, 드롭 확률 0) + 오라 파티클(20틱 주기 · 32m 내 플레이어가 있을 때만 2개 — N95 부하 최소) + 이름표 **`[정예] {속성} {역할} {몹}`** (`customNameVisible: true`) |
+| 등급 `BOSS` (보스) | `SCALE` **1.40** · HP **3.0x** · ATK **1.5x** — 4·5단계 웨이브·탑 재사용용 **공개 API `SpecialMobFactory#createBoss(Location, EntityType, SpecialRole, SpecialElement)`** |
+| `CHARGER` 돌격병 | `MOVEMENT_SPEED` ADD_SCALAR **+0.25**(+25%) · `ATTACK_KNOCKBACK` +0.6 · 근접 적중 시 추가 넉백(`on-hit-knockback: 1.1`) · 주손 IRON_SWORD |
+| `SNIPER` 저격수 | 원거리 몹(스켈레톤·스트레이·보그드·약탈자·블레이즈·마녀) 우선 — 근접 몹에 지정되면 돌격병으로 대체 · 화살/투사체 피해 **1.25x** · 주손 BOW |
+| `BOMBER` 자폭형 | 체력 **25% 이하에서 1회** 점멸 파티클 + **블록을 파괴하지 않는 폭발** `createExplosion(loc, 2.0, setFire=false, breakBlocks=false, entity)` (`roymc:special_role_used`로 1회 제한) |
+| `SUMMONER` 소환사 | 체력 **50% 이하에서 1회** 미니 몹 **2마리** 소환(SCALE 0.8 · HP 0.5x · PDC `roymc:special_summon`) — 주변 소환수 `max-nearby-summoned: 6` 상한 보호, 소환수는 정예 승격·재소환 대상에서 제외 |
+| `ARMORED` 철갑형 | `ARMOR` **+6** · 받는 피해 **20% 감소**(`damage-reduction: 0.20`) — 특수 인챈트 **`파쇄`(도끼)는 이 감소를 무시**하는 카운터 · 주손 IRON_AXE |
+| 속성 `FIRE` 화염 | 근접 피격/타격 시 **2초 연소**(40틱) + `FLAME` 파티클 |
+| 속성 `FROST` 빙결 | **2초 둔화**(`SLOWNESS` 40틱 amp 1) + `SNOWFLAKE` 파티클 |
+| 속성 `POISON` 맹독 | **3초 독**(`POISON` 60틱) + `ITEM_SLIME` · `ENTITY_EFFECT` 파티클 |
+| 속성 `IRON` 철갑 | `KNOCKBACK_RESISTANCE` **+0.4** · `ARMOR` **+4** + `CRIT` 파티클 |
+| 보상 | 정예 처치 시 **처치 XP 2.0x**(보스 3.0x) · 출석 코인 **+1~2** — 보조직업 캡(`royrpg_daily_coins`)과 **분리된 `special.max-daily-coins: 6` 일일 캡**(`royrpg_special_coins` 테이블) · 철/금/인챈트 재료 소량 보너스 드롭(`special.bonus-drops`: IRON_INGOT 50% 1~2 · GOLD_INGOT 35% 1 · LAPIS_LAZULI 30% 1~3) |
+
+### 0-2. B안 — Frontier 야생 자연 스폰 정예 승격 (`SpecialMobListener`, `special.wild-*`)
+
+- `CreatureSpawnEvent`에서 **Frontier 월드 + `special.wild-spawn-reasons`(기본 `NATURAL`)의 적대 `Monster`**일 때 `special.wild-spawn-chance: 0.04`(4%) 확률로 **ELITE 승격**(보호 구역·이미 특수 몹·소환수는 제외).
+- **부하 방지 상한**: 반경 `special.wild-cap-radius: 64.0` 안에 이미 정예가 `special.wild-cap-count: 2`마리 이상이면 승격을 건너뜁니다.
+- `/roy → 관리자 → 핵심 설정 토글` **17번 슬롯 `정예 몹 스폰(Frontier)`** ON/OFF — `special.wild-enabled`를 `ConfigFileEditor`로 **주석을 살린 채** 저장합니다(기존 토글 10~16 유지).
+
+### 0-3. A안 — 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반` (`BountyService`, `bounty.*`)
+
+| 항목 | 내용 |
+|---|---|
+| 일일 퀘스트 연동 | `quests.daily.elite-bounty-chance: 0.40` — 슬롯 2 랜덤 풀에 40% 확률로 **`ELITE_HUNT` 정예 토벌** 포함(목표 1마리 · 보상 5~7코인 · `quests.daily.elite_hunt.*`). 0이면 기존 4종만 |
+| 판정 | **현상수배 전용 소환 정예**(PDC `roymc:bounty_owner`)와 **야생 자연 스폰 정예**(ELITE) **둘 다** 처치 시 `ELITE_HUNT` +1 — 파티 `share-hunt-quest` 동일 적용(같은 월드·48m). BOSS·일반 몹·소환수·다른 월드는 제외 |
+| 현상수배 시작 | `ELITE_HUNT`가 미달성일 때 `/roy → 📜 일일 퀘스트` 또는 **마을 게시판 독서대 GUI**에서 해당 퀘스트를 클릭 → **Frontier 월드**면 플레이어 주변 **120~250블록** 안전 지형(물·용암·용암/마그마·베드록/보이드·비고체·블록 내부·보호 구역 회피, `getChunkAt` 청크 안전 로드)에 **전용 정예 1마리 확정 소환** + 나침반 지급. 다른 월드면 `Frontier 월드에서 나침반을 사용하거나 다시 클릭하세요.` 안내 |
+| `🧭 토벌 나침반` | `Material.COMPASS` · PDC `roymc:bounty_compass`(quest_day) · `CompassMeta#setLodestone(좌표)` + `setLodestoneTracked(false)`로 정확한 방향 지시. 이미 있으면 좌표·로어만 갱신 |
+| 실시간 액션바 | 주손/보조손에 나침반을 들면 `bounty.actionbar-interval-ticks: 15`틱마다 **`🧭 [정예] 화염 좀비 · 북동쪽 142m`**(8방위 한글 + m). 다른 월드면 **`🧭 [정예] 화염 좀비 · Frontier`**, 대상이 사라졌으면 `대상 사라짐 · 나침반 우클릭 재추적` |
+| 근접 연출 | 대상 정예 30블록(`bounty.glow-radius`) 이내 진입 시 `setGlowing(true)` + `✦ 토벌 대상이 근처에 있습니다!` 1회(범위 밖에서 해제, 재진입 시 다시 알림) |
+| 처치/완료 처리 | 대상 처치(소유자 또는 파티 공유) 또는 `ELITE_HUNT` 달성(야생 정예 처치 포함) 시 **나침반 자동 회수 + 행 정리 + 잔여 타깃 제거**. 다른 플레이어가 대상을 처치하면 `토벌 대상이 다른 플레이어에게 처치되었습니다.` 안내 후 재클릭으로 새 대상 수령 |
+| 재접속/사망 대비 | `royrpg_bounties(uuid PK, quest_day, mob_uuid, world, x, y, z, label, active)` 저장 — 재시작·재접속 후 유지, 접속/리스폰 시 나침반 재지급. 대상이 사라졌으면 **나침반 우클릭으로 새 안전 지점 재추적(재소환, 쿨타임 `bounty.retrack-cooldown-seconds: 60`)** |
+| 관리자 초기화 | `resetAll`(`/royrpg reset <닉> all|full`, `/roy` 전체 초기화) 시 현상수배 행·나침반·대상 정리 |
+
+### 0-4. 추가 확정 UX (Roy님 지시 — 0.7.0에 함께 반영)
+
+- **스킬 모드 기본 OFF + 마지막 저장값 유지**
+  - 최초 접속(DB 저장값 없음) 기본값은 **OFF** — `skills.f-chain.default-enabled: false`(0.7.0 변경, 이전 `true`).
+  - 스킬 모드를 바꿀 때마다(`Shift+F` 두 번 · `/royrpg toggle` · `/roy → 내 설정 → 스킬 모드`) **`royrpg_player_settings.skill_mode`(INTEGER, 기본 0=OFF)** 에 저장하고, 다음 접속·재시작 때는 **마지막 저장값**을 따릅니다(`SkillChainService#loadFromSaved` · `PlayerToggleService#skillModeEnabled/setSkillMode`).
+  - 기존 0.6.0 DB 행은 그대로 두고 `ALTER TABLE ... ADD COLUMN skill_mode INTEGER NOT NULL DEFAULT 0`만 추가합니다(다른 토글·기존 데이터 무손실).
+- **`f_chain` 매핑 변경** — 스킬 모드 ON에서 `F` → 2초 대기 후:
+
+| 입력 | 0.2.1~0.6.0 (구) | **0.7.0 (새)** |
+|---|---|---|
+| `F` → **좌클릭** (몹 직접 좌클릭 포함) | 2번 스킬 | **1번 스킬(FIRST)** |
+| `F` → **우클릭** (상호작용 블록은 보호 우선·대기 유지) | 3번 예약 슬롯(빈 슬롯 안내) | **2번 스킬(SECOND)** — 우클릭 이벤트는 취소 |
+| `F` → **F** | 1번 스킬 | **보류** — 미발동, 대기만 조용히 해제 + 짧은 안내(`skill-chain-deferred`) |
+
+  - HUD `skills.f-chain.format-on` = `✦ 스킬 모드 ON · [F] 선택 → [좌] {first} / [우] {second}`, `format-armed` = `▶ [좌] {first} · [우] {second} · [F] 보류 ({seconds}초)`.
+  - 메시지 `skill-chain-on`·`skill-chain-off`·`skill-chain-armed-hint` 문구 갱신, `skill-chain-empty-slot` 삭제 → **`skill-chain-deferred`** 추가.
+- **`PartyMenu` 21번 `[➕ 유저 초대]` 버튼 (LIME_DYE)** — 파티에 속해 있고 빈자리가 있을 때(`size < party.max-size`)만 노출(가득 차면 21번은 회색 유리판, 클릭 무시). 기존 `19 탈퇴 / 22 뒤로 / 25 해산`과 겹치지 않는 빈 슬롯.
+  - 클릭 → 27칸 **`🤝 파티 초대`** 목록 GUI(`PartyMenu.InviteHolder`): 본인·이미 파티 중인 유저·오프라인을 뺀 온라인 유저를 이름순 머리 아이콘(0~17번 슬롯)으로 표시, 4번 안내(인원/만료), 22번 **`[← 뒤로]`**(파티 메뉴로). 초대할 유저가 없으면 13번에 `초대할 유저가 없습니다` 안내.
+  - 머리 클릭 → **`partyService.invite(player, target)`** 실행(결과 메시지는 `PartyService`가 전송 — 보냄/이미 초대/가득 참/이미 파티 등) 후 목록을 새로 고칩니다.
+
+### 0-5. 버전·마이그레이션·검증
+
+- `config-version: 8` — 0.6.0(`config-version: 7`)은 **`config-v0.6.0.bak.yml`**로 자동 백업 후 새 기본값 교체(DB 유지).
+- 새 SQLite 테이블 2개(`royrpg_bounties` · `royrpg_special_coins`) — 기존 8개 + 2 = 총 **10개**.
+- 새 클래스: `SpecialMobFactory`·`SpecialMobListener`·`SpecialTier`·`SpecialRole`·`SpecialElement`(special), `BountyService`(bounty).
+- 새 메시지 13종: `special-coin-gained`, `special-coin-capped`, `bounty-disabled`, `bounty-frontier-required`, `bounty-received`, `bounty-already-active`, `bounty-retracked`, `bounty-retrack-cooldown`, `bounty-nearby-notify`, `bounty-complete`, `bounty-target-lost`, `bounty-not-active`, `bounty-spawn-failed`.
+- **동적 난이도 합산 보정**: `MobScalingService`는 정예/보스에 이미 붙은 등급 `ADD_SCALAR` modifier와 합산(1+a+b)되지 않고 **곱(tier×dyn)**이 되도록 동적 몫을 `tierHp × (dyn − 1)`로 확장하고, 이름표(`[정예] …`)는 덮어쓰지 않습니다.
+- 자동 검증(Paper 26.3 build 278): **신규 서버 247/247 · 재시작 유지 9/9 · 마이그레이션(0.6.0 DB·config) 13/13 ALL PASS**, 예외·오류 0건, 컴파일 경고 0건. (스킬 모드 최초 OFF·DB 저장·재접속 유지·새 `f_chain` 매핑·파티 초대 GUI 포함)
 
 ---
 
@@ -364,11 +437,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.2.2.jar, roy-rpg/build/libs/RoyRPG-0.3.0.jar
+# 결과: roy-core/build/libs/RoyCore-1.4.1.jar, roy-rpg/build/libs/RoyRPG-0.7.0.jar
 ```
 
-- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.2.2` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
-- 서버 `plugins/`에 `RoyCore-1.2.2.jar` + `RoyRPG-0.3.0.jar`를 함께 넣고 재시작합니다.
+- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.4.1` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
+- 서버 `plugins/`에 `RoyCore-1.4.1.jar` + `RoyRPG-0.7.0.jar`를 함께 넣고 재시작합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 60`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -387,7 +460,7 @@
 | `/royrpg xp <플레이어> <weapon\|job> <계열\|직업> <수치>` | XP 지급 (admin) |
 | `/royrpg setlevel <플레이어> <weapon\|job> <계열\|직업> <레벨>` | 레벨 설정 (admin) — 스킬 해금 테스트에 사용 |
 | **`/royrpg reset <플레이어> [weapons\|jobs\|all\|full]`** | **0.4.0** 관리자 플레이어 초기화(기본 `all`). `full` = RoyCore 출석·코인 + RoyRPG 전체 원샷 리셋. 인벤토리 아이템은 유지 (admin) |
-| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 · **0.5.0**: `📜 일일 퀘스트` 진행 현황(보상 수령은 독서대 전용 안내) · **0.6.0**: MAIN 16번 `🤝 파티` GUI · 내 설정 21번 `파티원` 토글 · 관리자 토글 16번 `동적 난이도(Frontier)` |
+| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 · **0.5.0**: `📜 일일 퀘스트` 진행 현황(보상 수령은 독서대 전용 안내) · **0.6.0**: MAIN 16번 `🤝 파티` GUI · 내 설정 21번 `파티원` 토글 · 관리자 토글 16번 `동적 난이도(Frontier)` · **0.7.0**: 미달성 `ELITE_HUNT`(정예 토벌) 클릭 시 현상수배 시작(토벌 나침반 지급) · 관리자 토글 17번 `정예 몹 스폰(Frontier)` |
 | **`/party`** (별칭 `/p`, 탭 완성) | **0.6.0** 파티 — `create` · `invite [플레이어]`(60초) · `accept` · `deny` · `leave` · `kick [플레이어]`(리더만) · `disband`(리더만) · `info` · `chat [메시지]` |
 | `/job status` | 보조직업 상태 |
 | `/job list` | 직업별 해금 목록 |
@@ -399,7 +472,7 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 7`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 8`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -423,6 +496,34 @@
 | **`scaling.gear-score.{max,special-enchant-score,vanilla-enchant-per-level,armor.*,weapon-tier.*}`** | 10.0 / 0.5 / 0.1 / 다이아 1·네더라이트 2 등 | **0.6.0** 장비 점수(0~10) |
 | **`scaling.mob-names.*`** | 좀비·해골·크리퍼 등 16종 | **0.6.0** 이름표용 몹 한글 이름(없으면 기본 이름) |
 | **`sidebar.party-format` / `party-other-world` / `party-offline` / `party-name-max-length`** | 표 참조 | **0.6.0** 사이드바 파티원 줄 형식 (`{name}`, `{hp}`, `{dist}`) |
+| **`special.enabled`** | `true` | **0.7.0** 정예 몬스터(ELITE/BOSS · 역할 5종 · 속성 4종) 마스터 ON/OFF — Frontier 전용 |
+| **`special.wild-enabled`** | `true` | **0.7.0** B안 Frontier 야생 자연 스폰 정예 승격 ON/OFF (관리자 토글 17번) |
+| **`special.wild-spawn-chance`** | `0.04` | **0.7.0** NATURAL 적대 몹 정예 승격 확률(4%) |
+| **`special.wild-spawn-reasons`** | `[NATURAL]` | **0.7.0** 승격을 허용할 CreatureSpawnEvent 사유 |
+| **`special.wild-cap-radius` / `wild-cap-count`** | `64.0` / `2` | **0.7.0** 반경 64m 안 정예 2마리 이상이면 승격 스킵 |
+| **`special.name-visible` / `name-format`** | `true` / `[{tier}] {element} {role} {mob}` | **0.7.0** 이름표 `[정예] 화염 돌격병 좀비` · `customNameVisible` |
+| **`special.max-total-hp-multiplier`** | `3.0` | **0.7.0** 등급 배율 × 동적 난이도 합산 총 HP 상한 |
+| **`special.elite.{scale,hp-multiplier,atk-multiplier,xp-multiplier,coin-min,coin-max}`** | 1.15 / 1.5 / 1.25 / 2.0 / 1 / 2 | **0.7.0** ELITE 등급 배율·처치 XP·출석 코인 |
+| **`special.boss.{scale,hp-multiplier,atk-multiplier,xp-multiplier}`** | 1.40 / 3.0 / 1.5 / 3.0 | **0.7.0** BOSS 등급 배율(`createBoss`) |
+| **`special.max-daily-coins`** | `6` | **0.7.0** 정예 처치 출석 코인 일일 캡(보조직업 캡과 분리 · `royrpg_special_coins`) |
+| **`special.aura-interval-ticks` / `aura-near-radius` / `aura-particle-count`** | 20 / 32.0 / 2 | **0.7.0** 경량 오라 파티클(근접 플레이어가 있을 때만) |
+| **`special.roles.charger.{speed-bonus,attack-knockback,on-hit-knockback}`** | 0.25 / 0.6 / 1.1 | **0.7.0** 돌격병 이속·공격 넉백·적중 추가 넉백 |
+| **`special.roles.sniper.projectile-damage-multiplier`** | 1.25 | **0.7.0** 저격수 화살 피해 배율 |
+| **`special.roles.bomber.{health-threshold,explosion-power}`** | 0.25 / 2.0 | **0.7.0** 자폭형 체력 임계·폭발 세기(블록 파괴 없음) |
+| **`special.roles.summoner.{health-threshold,summon-count,minion-type,minion-scale,minion-hp-multiplier,max-nearby-summoned,summon-radius}`** | 0.5 / 2 / ZOMBIE / 0.8 / 0.5 / 6 / 16.0 | **0.7.0** 소환사 미니 몹 소환·상한 보호 |
+| **`special.roles.armored.{armor-bonus,damage-reduction}`** | 6.0 / 0.20 | **0.7.0** 철갑형 방어력·피해 감소(파쇄 도끼가 무시) |
+| **`special.elements.fire/frost/poison/iron.*`** | fire 40틱 · frost 40틱 amp 1 · poison 60틱 amp 0 · iron kb 0.4/armor 4.0 | **0.7.0** 속성 근접 효과 |
+| **`special.bonus-drops.<MATERIAL>.{chance,min,max}`** | IRON_INGOT 0.5(1~2) · GOLD_INGOT 0.35(1) · LAPIS_LAZULI 0.3(1~3) | **0.7.0** 정예 처치 보너스 드롭 |
+| **`bounty.enabled`** | `true` | **0.7.0** 현상수배(ELITE_HUNT · 토벌 나침반) 활성화 |
+| **`bounty.min-distance` / `max-distance`** | 120.0 / 250.0 | **0.7.0** 현상수배 소환 거리(블록) |
+| **`bounty.spawn-attempts`** | 24 | **0.7.0** 안전 지형 탐색 시도 횟수 |
+| **`bounty.compass-name`** | `<aqua><bold>🧭 토벌 나침반</bold></aqua>` | **0.7.0** 나침반 이름 |
+| **`bounty.actionbar-interval-ticks`** | 15 | **0.7.0** 나침반 액션바 갱신 주기 |
+| **`bounty.actionbar-format` / `actionbar-other-world-format` / `actionbar-missing-format`** | 표 참조 | **0.7.0** `🧭 [정예] {label} · {direction} {distance}m` / `· {world}` / `대상 사라짐` |
+| **`bounty.glow-radius`** | 30.0 | **0.7.0** 대상 발광 + 근처 알림 반경 |
+| **`bounty.retrack-cooldown-seconds`** | 60 | **0.7.0** 나침반 우클릭 재추적 쿨타임 |
+| **`quests.daily.elite-bounty-chance`** | `0.40` | **0.7.0** 슬롯 2에 ELITE_HUNT가 포함될 확률(40%) |
+| **`quests.daily.elite_hunt.{target-name,min-goal,max-goal,min-reward,max-reward}`** | 정예 몬스터, 1~1, 5~7 | **0.7.0** 현상수배 정예 토벌 목표·보상 |
 | **`quests.enabled`** | `true` | **0.5.0** 일일 퀘스트 활성화 |
 | **`quests.daily.reset-hour`** | `5` | **0.5.0** 하루 경계 시각(KST, 0~23) — 05:00 KST |
 | **`quests.daily.hunt.{target-name,mobs,min-goal,max-goal,min-reward,max-reward}`** | `적대 몬스터`, 10종, 8~15, 3~5 | **0.5.0** 슬롯 1 사냥(고정, Frontier 전용) |
@@ -434,7 +535,7 @@
 | `weapon.max-level` / `xp-per-damage` / `xp-per-kill` | 20 / 0.25 / 12 | 무기 숙련도 |
 | `skills.unlock-skill1-level` / `unlock-skill2-level` | 5 / 12 | 스킬 해금 레벨 |
 | **`skills.input-mode`** | `"f_chain"` | **0.2.1** 스킬 입력 방식 — `f_chain`(기본, F 커맨드 체인) / `direct`(0.2.0 B안) |
-| **`skills.f-chain.toggle-double-tap-ms`** / **`window-ms`** / **`default-enabled`** | 600 / 2000 / true | **0.2.1** Shift+F 두 번 간격 · F 대기 시간 · 접속 시 스킬 모드 초기값 |
+| **`skills.f-chain.toggle-double-tap-ms`** / **`window-ms`** / **`default-enabled`** | 600 / 2000 / **false** | **0.2.1** Shift+F 두 번 간격 · F 대기 시간 · **0.7.0** 최초 접속(DB 저장값 없음) 스킬 모드 초기값은 **OFF(`false`)** — 이후에는 플레이어별 마지막 저장값(`royrpg_player_settings.skill_mode`)을 따름 |
 | **`skills.f-chain.arm-sound` / `toggle-sound` / `cancel-sound` + `volume`/`*pitch`** | `BLOCK_NOTE_BLOCK_HAT` / `BLOCK_NOTE_BLOCK_PLING` / `BLOCK_NOTE_BLOCK_BASS`, 0.8, 1.2/1.4/0.8/0.8 | **0.2.1** F 체인 짧은 효과음 (빈 문자열=무음) |
 | **`skills.f-chain.format-off` / `format-on` / `format-armed`** | 표 0-1 참조 | **0.2.1** F 체인 HUD 형식 (`{first}`,`{second}`,`{third}`,`{category}`,`{seconds}`) |
 | **`skills.inputs.melee.cast` / `.switch`** | `RIGHT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** (direct 모드) 근접(검·도끼·철퇴) 입력 |
@@ -454,6 +555,15 @@
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.6.0 → 0.7.0 config 변경 키
+
+- **값 변경**: `config-version` 7→8
+- **신규 정예 몬스터**: `special.{enabled,wild-enabled,wild-spawn-chance,wild-spawn-reasons,wild-cap-radius,wild-cap-count,name-visible,name-format,max-total-hp-multiplier,aura-interval-ticks,aura-near-radius,aura-particle-count,max-daily-coins}` · `special.elite.{scale,hp-multiplier,atk-multiplier,xp-multiplier,coin-min,coin-max}` · `special.boss.{scale,hp-multiplier,atk-multiplier,xp-multiplier}` · `special.roles.{charger,sniper,bomber,summoner,armored}.*` · `special.elements.{fire,frost,poison,iron}.*` · `special.bonus-drops.*`
+- **신규 현상수배**: `bounty.{enabled,min-distance,max-distance,spawn-attempts,compass-name,actionbar-interval-ticks,actionbar-format,actionbar-other-world-format,actionbar-missing-format,glow-radius,retrack-cooldown-seconds}` · `quests.daily.elite-bounty-chance` · `quests.daily.elite_hunt.{target-name,min-goal,max-goal,min-reward,max-reward}`
+- **값 변경(추가 확정 UX)**: `skills.f-chain.default-enabled` true→**false** · `skills.f-chain.format-on` · `skills.f-chain.format-armed`(새 좌/우/F 보류 매핑) · 메시지 `skill-chain-on` · `skill-chain-off` · `skill-chain-armed-hint` 문구 · `skill-chain-empty-slot` 삭제 → **`skill-chain-deferred`** 추가
+- **신규 메시지**: `special-coin-gained`, `special-coin-capped`, `bounty-disabled`, `bounty-frontier-required`, `bounty-received`, `bounty-already-active`, `bounty-retracked`, `bounty-retrack-cooldown`, `bounty-nearby-notify`, `bounty-complete`, `bounty-target-lost`, `bounty-not-active`, `bounty-spawn-failed`, `skill-chain-deferred`
+- 마이그레이션: 0.6.0(`config-version: 7`) → `config-v0.6.0.bak.yml` 자동 백업 후 교체(DB 유지), 새 테이블 `royrpg_bounties` · `royrpg_special_coins` 생성(기존 행 무손실)
 
 ### 0.5.1 → 0.6.0 config 변경 키
 
@@ -519,8 +629,10 @@
 | **`royrpg_daily_quests`** | **0.5.0** `(uuid, quest_day, slot)` PK → `quest_type`, `target_id`, `target_name`, `goal`, `progress`(기본 0), `reward`, `claimed`(기본 0). 하루 2개(슬롯 1 사냥 고정, 슬롯 2 채집/농사 랜덤), `quest_day`는 05:00 KST 경계 날짜 키(`YYYY-MM-DD`) |
 | **`royrpg_parties`** | **0.6.0** `party_id` PK → `leader_uuid`, `created_at` (파티 `party.persist: true`일 때 유지) |
 | **`royrpg_party_members`** | **0.6.0** `party_id`, `uuid` PK, `joined_at` — 한 플레이어는 파티 1개에만 속함 |
+| **`royrpg_bounties`** | **0.7.0** `uuid` PK → `quest_day`, `mob_uuid`, `world`, `x`, `y`, `z`, `label`, `active` — 플레이어별 활성 현상수배 1건(재시작·재접속 유지) |
+| **`royrpg_special_coins`** | **0.7.0** `(player_uuid, day)` PK → `coins` — 정예 처치 출석 코인 일일 캡(`special.max-daily-coins: 6`, 보조직업 캡과 분리) |
 
-> `royrpg_player_settings`는 0.4.0의 `sidebar`·`xp_bar`에 0.5.1 `sb_job`·`sb_skill`·`sb_coins`·`sb_quests`, 0.6.0 `sb_party`까지 자동 컬럼 마이그레이션(`PRAGMA table_info` + `ALTER TABLE ADD COLUMN ... DEFAULT 1`)을 거칩니다.
+> `royrpg_player_settings`는 0.4.0의 `sidebar`·`xp_bar`에 0.5.1 `sb_job`·`sb_skill`·`sb_coins`·`sb_quests`, 0.6.0 `sb_party`까지 자동 컬럼 마이그레이션(`PRAGMA table_info` + `ALTER TABLE ADD COLUMN ... DEFAULT 1`)을 거치고, **0.7.0** `skill_mode`(스킬 모드 마지막 저장값, `DEFAULT 0`=OFF)가 추가됩니다 — 기존 행은 그대로 유지.
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
 - 0.2.0·0.2.1에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯·F 체인 스킬 모드/대기 상태는 메모리 상태입니다(재접속 시 선택 슬롯 `FIRST`, 스킬 모드는 `skills.f-chain.default-enabled`).
@@ -538,12 +650,33 @@
 - (0.6.0) 파티 초대는 메모리에만 두고 60초 만료입니다. 파티 변경(생성·수락·탈퇴·추방·해산·리더 위임)은 즉시 DB에 반영되며, 종료 시에는 `party.persist: false`일 때만 남은 파티 기록을 정리합니다. 파티원 이름은 온라인 플레이어 → 파티 캐시 → 오프라인 프로필 → UUID 앞 8자 순으로 해석합니다.
 - (0.6.0) 1타 인정 기록은 `Collections.synchronizedMap(new WeakHashMap<>())`로 몹 UUID → 타격자 UUID 집합을 유지하고, 몹 사망(`handleMobKill`) 때 `clearHits`로 정리합니다. 파티 처치 XP는 적격 공유 인원(처치자 포함)을 기준으로 `party.xp-multipliers`를 적용하고, 여기에 동적 난이도 XP 배율을 곱합니다.
 - (0.6.0) 동적 난이도는 `CreatureSpawnEvent`(MONITOR, ignoreCancelled)에서 `Monster` + Frontier + 허용 스폰 사유 + PDC `roymc:mob_scale` 없음일 때만 적용합니다. 속성 모디파이어는 transient라 저장되지 않으며, 몹이 남아 있는 동안 유지됩니다. `MobScalingService.setPlayerSource`·`PartyService.setPlayerLookup`은 자동 검증용 조회 교체 훅입니다(기본값은 `world.getPlayers()` / `Bukkit.getPlayer`).
+- (0.7.0) 정예 몹은 `CreatureSpawnEvent`(HIGHEST) 자연 승격과 `SpecialMobFactory` 공개 API(`spawnElite`·`createElite`·`createBoss`) 두 경로로만 만들어집니다. 등급·역할·속성 모두 `roymc:` PDC에 저장되어 청크 재로드·재시작 후에도 유지되고, 오라 추적은 `ChunkLoadEvent`에서 PDC를 보고 다시 등록합니다.
+- (0.7.0) BOMBER·SUMMONER의 1회성 효과는 `EntityDamageEvent`(MONITOR)에서 `남은 체력 = 현재 체력 − 최종 피해`가 임계 이하일 때만 발동하고 `roymc:special_role_used`로 다시 발동하지 않습니다. 소환수는 `roymc:special_summon` 태그가 있어 정예 승격·재소환 대상이 아닙니다.
+- (0.7.0) `MobScalingService`는 정예/보스의 등급 `ADD_SCALAR`와 겹치지 않게 동적 HP·ATK 몫을 `tier × (dyn − 1)`로 확장해 총 배율이 곱(tier × dyn)이 되게 합니다(총 HP 3.0x 상한, 보스는 동적 HP 1.0으로 고정). 정예/보스 이름표는 덮어쓰지 않습니다.
+- (0.7.0) 현상수배 나침반 액션바는 `BountyService.tick()`(15틱)이 활성 현상수배가 있는 플레이어만 순회하며, 나침반을 주손/보조손에 들었을 때만 보냅니다. 로데스톤 좌표는 블록 좌표로 내림 저장(`CompassMeta` 제약)합니다.
 - 승천·견인 속도는 `CombatImpulse.scheduleOneTickLater`로 1틱 뒤 적용합니다.
 - 특수 인챈트 북의 PDC 키는 0.1.0과 동일한 `royrpg:skill_book`(STRING)이며, 아이콘만 `BOOK` → `ENCHANTED_BOOK`으로 바뀌었습니다.
 
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.7.0 정예 몬스터 · 현상수배 · 🧭 토벌 나침반
+
+- [ ] 업데이트 후 확인(0.6.0 → 0.7.0): 첫 기동 로그 `구버전(config-version=7) config.yml을 config-v0.6.0.bak.yml(으)로 백업...` + `RoyRPG 활성화 완료 — 0.7.0 (... 정예몹=true/야생승격true, 현상수배=true), config-version=8`, `roycore.db`에 `royrpg_bounties`·`royrpg_special_coins` 생성
+- [ ] Frontier에서 자연 스폰 몹(좀비·해골 등)에 가끔 `[정예] 화염 돌격병 좀비`처럼 이름표·장비·오라 파티클이 붙고, HP가 1.5배·공격력 1.25배로 세며, 장비가 좋은 플레이어 옆에서는 총 HP 3.0배를 넘지 않음
+- [ ] 같은 Frontier에서 반경 64m 안 정예가 2마리 있으면 그 주변 자연 스폰은 정예로 승격되지 않음 · `/roy → 관리자 → 핵심 설정 토글` 17번 `정예 몹 스폰(Frontier)` OFF → 자연 스폰 정예 없음(주석 유지 저장)
+- [ ] **Homestead·Haven·Arcade**에서는 어떤 몹도 정예가 되지 않음(100% 바닐라 · 정예 관련 PDC/이름표/체력 변화 없음)
+- [ ] 역할 확인: 돌격병이 빠르게 달려오고 칠 때 더 밀림 · 저격수(해골 등) 화살이 1.25배 아픔 · 자폭형은 HP 25% 이하에서 폭발하되 **주변 블록이 깨지지 않음** · 소환사는 HP 50% 이하에서 미니 몹 2마리(1회) · 철갑형은 단단하고 **파쇄 도끼**로 때리면 20% 감소가 무시됨
+- [ ] 속성 확인: 화염 = 맞으면 2초 연소 · 빙결 = 2초 둔화 · 맹독 = 3초 독 · 철갑 = 밀리지 않고 단단함
+- [ ] 정예 처치 시 처치 XP 2배 · 출석 코인 +1~2(하루 최대 6, 보조직업 코인 캡과 별개) · 철/금/청금석 보너스 드롭
+- [ ] `/roy → 📜 일일 퀘스트` 슬롯 2에 `정예 토벌`(보상 5~7코인)이 40% 확률로 등장 → Frontier에서 클릭 시 `🧭 토벌 나침반` 지급 + 주변 120~250m 안전 지형에 전용 정예 1마리 소환(다른 월드에서 클릭하면 Frontier 안내)
+- [ ] 나침반을 손에 들면 액션바 `🧭 [정예] 화염 좀비 · 북동쪽 142m` · 다른 월드에선 `🧭 [정예] 화염 좀비 · Frontier` · 30m 안에 들어가면 대상 발광 + `✦ 토벌 대상이 근처에 있습니다!`
+- [ ] 전용 정예 또는 야생 정예를 처치하면 `ELITE_HUNT 1/1` 달성 → 나침반 자동 회수 → 마을 게시판에서 5~7코인 수령. 대상이 사라졌으면 나침반 우클릭으로 재추적(60초 쿨타임), 재접속·재시작 후에도 현상수배 유지
+- [ ] `/royrpg reset <닉> full` 시 현상수배 행·나침반·대상 정리
+- [ ] **스킬 모드 최초 OFF**: 새 플레이어로 처음 접속 → 액션바 `✦ 스킬 모드 OFF · Shift+F 2번으로 켜기`(F는 바닐라 손 바꾸기) → `Shift+F` 2번(또는 `/royrpg toggle`)으로 ON → 재접속·재시작 후에도 **마지막 저장값(ON)** 유지, 다시 OFF로 두고 재접속하면 OFF 유지 (`royrpg_player_settings.skill_mode` 0/1)
+- [ ] **새 f_chain 매핑**: 스킬 모드 ON에서 `F` → 액션바 `▶ [좌] 검기 · [우] 발도 · [F] 보류 (2.0초)` → **좌클릭 = 1번 스킬**(검기/분쇄 등) · **우클릭 = 2번 스킬**(발도/대지 강타 등) · **F = 보류**(발동 없음, 짧은 `F→F 스킬은 아직 보류 중입니다` 안내 후 대기 해제). 대기 중 상자·문 우클릭은 바닐라 동작 유지
+- [ ] **파티 초대 버튼**: `/roy → 🤝 파티` 빈자리 있을 때 21번 `[➕ 유저 초대]`(초록 염료) → 27칸 `🤝 파티 초대` 목록(본인·파티 중·오프라인 제외 온라인 유저 머리) → 머리 클릭 시 60초 초대 발송 + 결과 메시지, `[← 뒤로]`(22) → 파티 메뉴. 파티가 가득 차면(4/4) 초대 버튼 사라짐
 
 ### 0.6.0 파티 · Frontier 동적 난이도
 

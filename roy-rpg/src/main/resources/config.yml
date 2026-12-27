@@ -1,15 +1,19 @@
 # ============================================================
-#  RoyRPG 0.6.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.7.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
-#  - 0.6.0 변경(기본값):
-#    · 파티 시스템 (party.*): 최대 4명 · 초대 60초 만료 · 팀킬 방지 · 1타 인정 처치 XP 공유(반경 48, 배율 1.0/0.75/0.65/0.55)
-#        - HUNT 퀘스트 합산(share-hunt-quest) · 채집/농사 공유(share-gather-quest, 기본 false)
-#        - DB: royrpg_parties · royrpg_party_members (party.persist: true면 재시작·재접속 후에도 유지)
-#        - /party (/p): create·invite·accept·deny·leave·kick·disband·info·chat · /roy → 🤝 파티(GUI)
-#        - 사이드바 파티원 줄: royrpg_player_settings.sb_party(자동 마이그레이션) · /roy → 내 설정 토글
-#    · Frontier 전용 동적 몬스터 난이도 (scaling.*): 무기 숙련도 최고 레벨 + 장비 점수 → HP/ATK 배율(상한 2.5x/1.8x)
-#        - RoyCore.isFrontierWorld(world)일 때만 동작 — Homestead·Haven·분리 월드는 100% 바닐라 유지
-#        - 이름표 Lv.N (show-name-min-scale 1.25 이상) · 처치 XP 보너스 · PDC roymc:mob_scale 중복 방지
+#  - 0.7.0 변경(기본값) — 묶음 B: 정예 몬스터 + 현상수배 + 토벌 나침반:
+#    · 정예 몬스터 (special.*): Frontier 월드 전용 ELITE(SCALE 1.15 · HP 1.5x · ATK 1.25x)·BOSS(SCALE 1.40 · HP 3.0x · ATK 1.5x)
+#        - 역할 5종(CHARGER·SNIPER·BOMBER·SUMMONER·ARMORED) · 속성 4종(FIRE·FROST·POISON·IRON)
+#        - PDC roymc:special_tier / special_role / special_element / bounty_owner / special_summon
+#        - 기존 동적 난이도(MobScalingService)와 합산되되 총 HP 3.0x 상한 · 중복 스케일링 금지
+#        - 정예 처치: XP 2.0x · 출석 코인 +1~2(special.max-daily-coins: 6 별도 캡) · 철/금/인챈트 재료 보너스 드롭
+#    · B안 Frontier 야생 자연 스폰(special.wild-*): NATURAL 적대 몹 4% 확률 ELITE 승격 · 반경 64m 2마리 상한 · 관리자 토글 special.wild-enabled
+#    · A안 현상수배 퀘스트(quests.daily.elite-bounty-chance: 0.40 → 슬롯 2 ELITE_HUNT · 목표 1 · 보상 5~7코인) + 🧭 토벌 나침반(bounty.*)
+#        - Frontier에서 미달성 ELITE_HUNT 클릭 → 120~250블록 안전 지형에 전용 정예 1마리 + 나침반(CompassMeta 로데스톤)
+#        - 나침반 소지 시 액션바 방향(8방위 한글)+거리 · 30m 이내 발광+알림 · 처치/완료 시 자동 회수 · 재추적 60초 쿨타임
+#        - DB: royrpg_bounties · royrpg_special_coins (기존 8개 + 2 = 10개)
+#    · Homestead · Haven · 분리 월드(Arcade·Atelier)는 100% 바닐라 그대로
+#  - 0.6.0 변경: 파티 시스템 (party.*) · Frontier 전용 동적 몬스터 난이도 (scaling.*)
 #  - 0.5.0 변경(기본값):
 #    · 개인 일일 퀘스트 2개: slot 1 = 사냥(HUNT) 고정 · slot 2 = 채집(MINING/LUMBER/FISHING) 또는 농사(FARMING) 랜덤
 #        - 05:00 KST 경계(quests.daily.reset-hour: 5) — 경계 지난 첫 접근 때 날짜 시드로 생성·저장
@@ -21,13 +25,14 @@
 #  - 0.4.0: 5번째 보조직업 농부 · 사이드바 · XP 보스바 · 레벨업 타이틀 · /roy 통합 GUI 허브
 #  - 0.3.0: 2차 특수 인챈트 10종(총 20종) · 대기 5건 · f_chain 입력(기본) · 보조직업 4종
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
-#  - 0.5.1 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#  - 0.7.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#    0.6.0(config-version 7) → config-v0.6.0.bak.yml
 #    0.5.1/0.5.0(config-version 6) → config-v0.5.1.bak.yml
 #    0.4.0(config-version 5) → config-v0.4.0.bak.yml / 0.3.0(config-version 4) → config-v0.3.0.bak.yml
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 7
+config-version: 8
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -67,7 +72,7 @@ skills:
   #    - Shift+F 두 번(600ms 이내) = 스킬 모드 ON↔OFF (무기 소지 시)
   #    - 스킬 모드 OFF: F·Shift+F 모두 바닐라 손 바꾸기 그대로
   #    - 스킬 모드 ON + 무기 소지: F 한 번 → 2초 대기 →
-  #        F = 1번 스킬, 좌클릭 = 2번 스킬, 우클릭 = 3번 스킬 예약 슬롯(비어 있음 안내)
+  #        0.7.0 매핑: 좌클릭 = 1번 스킬, 우클릭 = 2번 스킬, F = 보류(미발동 · 대기만 해제)
   #  direct: 0.2.0 B안 그대로 (아래 inputs 프리셋·HUD format-* 사용)
   # ------------------------------------------------------------
   input-mode: "f_chain"
@@ -77,14 +82,15 @@ skills:
   f-chain:
     # Shift+F 두 번을 한 번의 토글로 볼 간격(밀리초)
     toggle-double-tap-ms: 600
-    # F 한 번을 누른 뒤 F/좌클릭/우클릭 스킬 입력을 기다리는 시간(밀리초, 기본 2초)
+    # F 한 번을 누른 뒤 좌클릭(1번 스킬)/우클릭(2번 스킬) 입력을 기다리는 시간(밀리초, 기본 2초)
     window-ms: 2000
-    # 접속한 플레이어의 스킬 모드 초기 상태 (true 권장: 처음부터 F→대기 사용 가능, /royrpg toggle 가능)
-    default-enabled: true
+    # DB에 저장값이 없는 '최초 접속' 플레이어의 스킬 모드 초기 상태 (0.7.0 기본 false=OFF)
+    # 이후에는 접속할 때마다 플레이어별 마지막 저장값(royrpg_player_settings.skill_mode)을 따릅니다. (/royrpg toggle·Shift+F 2번·/roy 내 설정으로 전환)
+    default-enabled: false
     # 짧은 효과음 — Minecraft 이름표(대문자 enum 또는 소문자 key 모두 가능), 빈 문자열이면 소리 없음
     #   arm-sound    : F로 대기 진입, 또는 Shift+F 첫 탭
     #   toggle-sound : Shift+F 두 번으로 스킬 모드 ON/OFF
-    #   cancel-sound : 대기 중 빈 3번 슬롯(우클릭) · 미해금 스킬 실패
+    #   cancel-sound : 대기 중 F(보류) · 미해금 스킬 실패 · Shift+F 한 번 힌트
     arm-sound: "BLOCK_NOTE_BLOCK_HAT"
     toggle-sound: "BLOCK_NOTE_BLOCK_PLING"
     cancel-sound: "BLOCK_NOTE_BLOCK_BASS"
@@ -94,12 +100,12 @@ skills:
     toggle-off-pitch: 0.8
     cancel-pitch: 0.8
     # F 커맨드 체인 HUD/액션바 형식 (skills.hud.actionbar-enabled: true일 때 액션바로 표시)
-    #  공통 자리표시자: {first} {second} {third} {category} {level} {unlock1} {unlock2} {seconds}
+    #  공통 자리표시자: {first}(좌클릭 1번 스킬) {second}(우클릭 2번 스킬) {third} {category} {level} {unlock1} {unlock2} {seconds}
     #    - {first}/{second}: 스킬 이름 (미해금이면 "발도 Lv.12", 쿨타임이면 "검기 (3.2초)")
     #    - {seconds}: 대기 중 남은 시간(대기 중 HUD) 또는 window-ms 초(대기 전 안내)
     format-off: "<gray>✦ 스킬 모드 OFF</gray> <dark_gray>·</dark_gray> <gray>Shift+F 2번으로 켜기</gray>"
-    format-on: "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 | {first} / {second}</gray>"
-    format-armed: "<yellow>▶</yellow> <white>[F] {first}</white> <dark_gray>·</dark_gray> <white>[좌] {second}</white> <dark_gray>·</dark_gray> <dark_gray>[우] {third}</dark_gray> <gray>({seconds}초)</gray>"
+    format-on: "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 → [좌] {first} / [우] {second}</gray>"
+    format-armed: "<yellow>▶</yellow> <white>[좌] {first}</white> <dark_gray>·</dark_gray> <white>[우] {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>"
   # 직접 타격 스킬(검기·발도·분쇄)의 PvP 허용 / 범위 넉백(대지 강타·회오리)의 PvP 허용
   pvp-allow-direct: true
   pvp-allow-aoe: false
@@ -511,6 +517,8 @@ quests:
   daily:
     # 하루 경계 시각(KST, 0~23). 기본 5 = 새벽 05:00 KST
     reset-hour: 5
+    # 0.7.0: 슬롯 2(랜덤) 풀에 ELITE_HUNT(정예 토벌)가 포함될 확률 — 0.40 = 40% (0이면 기존 4종만)
+    elite-bounty-chance: 0.40
     hunt:
       target-name: "적대 몬스터"
       # 일반 적대 몹만 인정 (보스·동물·소환사 등 제외)
@@ -573,6 +581,123 @@ quests:
       max-goal: 20
       min-reward: 3
       max-reward: 4
+    # 0.7.0 현상수배 정예 토벌 — 슬롯 2에 elite-bounty-chance 확률로 등장 (목표 1마리 · 보상 5~7코인)
+    #  현상수배 전용 소환 정예 또는 야생 자연 스폰 정예 둘 다 처치 시 +1 (파티 share-hunt-quest 동일 적용)
+    elite_hunt:
+      target-name: "정예 몬스터"
+      min-goal: 1
+      max-goal: 1
+      min-reward: 5
+      max-reward: 7
+
+# ------------------------------------------------------------
+# 0.7.0 정예 몬스터 (SpecialMobFactory · SpecialMobListener) — Frontier 월드 전용
+#  - RoyCore.isFrontierWorld(world)일 때만 동작 — Homestead·Haven·분리 월드는 100% 바닐라 그대로
+#  - 등급: ELITE(정예: SCALE 1.15 · HP 1.5x · ATK 1.25x) / BOSS(보스: SCALE 1.40 · HP 3.0x · ATK 1.5x — 4·5단계 웨이브·탑용 createBoss API)
+#  - 역할 5종: CHARGER(돌격병) · SNIPER(저격수) · BOMBER(자폭형) · SUMMONER(소환사) · ARMORED(철갑형)
+#  - 속성 4종: FIRE(화염) · FROST(빙결) · POISON(맹독) · IRON(철갑)
+#  - 기존 MobScalingService 배율과 합산되되 총 HP는 max-total-hp-multiplier(3.0x) 상한 · PDC roymc:special_tier로 중복 방지
+#  - PDC: roymc:special_tier / roymc:special_role / roymc:special_element / roymc:bounty_owner / roymc:special_summon
+# ------------------------------------------------------------
+special:
+  enabled: true
+  # B안: Frontier 자연 스폰(wild-spawn-reasons) 적대 몹을 wild-spawn-chance 확률로 ELITE 승격 — 관리자 GUI 토글
+  wild-enabled: true
+  wild-spawn-chance: 0.04
+  wild-spawn-reasons:
+    - NATURAL
+  wild-cap-radius: 64.0
+  wild-cap-count: 2
+  name-visible: true
+  name-format: "[{tier}] {element} {role} {mob}"
+  max-total-hp-multiplier: 3.0
+  # 오라 파티클: 주기(틱) · 반경(블록, 그 안에 플레이어가 있을 때만) · 개수 — N95 부하 최소
+  aura-interval-ticks: 20
+  aura-near-radius: 32.0
+  aura-particle-count: 2
+  # 정예 처치 출석 코인 일일 캡 (보조직업 jobs.daily-coin-cap과 분리: royrpg_special_coins 테이블)
+  max-daily-coins: 6
+  elite:
+    scale: 1.15
+    hp-multiplier: 1.5
+    atk-multiplier: 1.25
+    xp-multiplier: 2.0
+    coin-min: 1
+    coin-max: 2
+  boss:
+    scale: 1.40
+    hp-multiplier: 3.0
+    atk-multiplier: 1.5
+    xp-multiplier: 3.0
+  roles:
+    charger:
+      speed-bonus: 0.25            # MOVEMENT_SPEED ADD_SCALAR +0.25 (+25%)
+      attack-knockback: 0.6        # ATTACK_KNOCKBACK ADD_NUMBER +0.6
+      on-hit-knockback: 1.1        # 근접 적중 시 추가 넉백 (LivingEntity.knockback 강도)
+    sniper:
+      projectile-damage-multiplier: 1.25   # 원거리 몹(스켈레톤·스트레이·보그드·약탈자·블레이즈·마녀) 우선 · 화살 피해 1.25x
+    bomber:
+      health-threshold: 0.25       # 체력 25% 이하에서 1회 점멸 + 파티클 + 블록 파괴 없는 폭발
+      explosion-power: 2.0         # createExplosion(power, setFire=false, breakBlocks=false)
+    summoner:
+      health-threshold: 0.5        # 체력 50% 이하에서 1회 미니 몹 소환
+      summon-count: 2
+      minion-type: ZOMBIE
+      minion-scale: 0.8
+      minion-hp-multiplier: 0.5
+      max-nearby-summoned: 6       # 주변 roymc:special_summon 수 상한 (무한 분열 방지)
+      summon-radius: 16.0
+    armored:
+      armor-bonus: 6.0             # ARMOR +6
+      damage-reduction: 0.20       # 받는 피해 20% 감소 — 특수 인챈트 '파쇄'(도끼)는 무시
+  elements:
+    fire:
+      burn-ticks: 40               # 2초 연소
+    frost:
+      slow-ticks: 40               # 2초 둔화(구속)
+      slow-amplifier: 1
+    poison:
+      poison-ticks: 60             # 3초 독
+      poison-amplifier: 0
+    iron:
+      knockback-resistance: 0.4
+      armor-bonus: 4.0
+  # 정예 처치 시 소량 보너스 드롭 (확률·수량)
+  bonus-drops:
+    IRON_INGOT:
+      chance: 0.50
+      min: 1
+      max: 2
+    GOLD_INGOT:
+      chance: 0.35
+      min: 1
+      max: 1
+    LAPIS_LAZULI:
+      chance: 0.30
+      min: 1
+      max: 3
+
+# ------------------------------------------------------------
+# 0.7.0 현상수배 퀘스트(ELITE_HUNT) + 🧭 토벌 나침반 (BountyService)
+#  - Frontier에서 미달성 ELITE_HUNT 퀘스트를 /roy → 📜 일일 퀘스트(또는 마을 게시판)에서 클릭
+#    → 120~250블록 안전 지형(물·용암·블록 내부·보호 구역 회피, 청크 안전 로드)에 전용 정예 1마리 + 🧭 토벌 나침반
+#  - 나침반: Material.COMPASS · PDC roymc:bounty_compass · CompassMeta.setLodestone + setLodestoneTracked(false)
+#  - 손(주손/보조손)에 들면 액션바에 방향(8방위 한글)+거리 표시 · 30블록 이내 진입 시 발광 + 알림
+#  - 처치/완료 시 자동 회수 · 대상이 사라졌으면 우클릭으로 재추적(재소환, 쿨타임 60초)
+#  - DB: royrpg_bounties(uuid PK, quest_day, mob_uuid, world, x, y, z, label, active) — 재접속·재시작 유지
+# ------------------------------------------------------------
+bounty:
+  enabled: true
+  min-distance: 120.0
+  max-distance: 250.0
+  spawn-attempts: 24
+  compass-name: "<aqua><bold>🧭 토벌 나침반</bold></aqua>"
+  actionbar-interval-ticks: 15
+  actionbar-format: "🧭 <yellow>[정예] {label}</yellow> <gray>·</gray> <white>{direction} {distance}m</white>"
+  actionbar-other-world-format: "🧭 <yellow>[정예] {label}</yellow> <gray>·</gray> <white>{world}</white>"
+  actionbar-missing-format: "🧭 <yellow>[정예] {label}</yellow> <gray>·</gray> <red>대상 사라짐</red> <gray>(나침반 우클릭 재추적)</gray>"
+  glow-radius: 30.0
+  retrack-cooldown-seconds: 60
 
 # ------------------------------------------------------------
 # 0.6.0 파티 시스템 (PartyService)
@@ -696,11 +821,11 @@ messages:
   skill-ready: "<aqua>{skill} 준비 완료</aqua> <gray>— 다음 적중 시 발동</gray>"
   skill-switched: "<aqua>스킬 전환 » <white>{skill}</white> <gray>({slot}/{total})</gray></aqua>"
   skill-no-weapon: "<gray>손에 스킬 무기를 들어야 전환할 수 있습니다.</gray>"
-  skill-chain-on: "<aqua>✦ 스킬 모드 <bold>ON</bold></aqua> <gray>— F → F(1번)·좌클릭(2번)·우클릭(3번 예약)으로 발동</gray>"
-  skill-chain-off: "<gray>✦ 스킬 모드 <bold>OFF</bold></gray> <gray>— F는 다시 손 바꾸기로 동작합니다.</gray>"
+  skill-chain-on: "<aqua>✦ 스킬 모드 <bold>ON</bold></aqua> <gray>— F → 좌클릭(1번 스킬) · 우클릭(2번 스킬) · F는 보류</gray>"
+  skill-chain-off: "<gray>✦ 스킬 모드 <bold>OFF</bold></gray> <gray>— Shift+F 2번으로 켜기 · F는 손 바꾸기 그대로</gray>"
   skill-chain-shift-hint: "<yellow>Shift+F 한 번 더</yellow> <gray>→ 스킬 모드</gray> <white>{next}</white> <gray>전환</gray>"
-  skill-chain-empty-slot: "<yellow>3번 스킬 슬롯이 비어 있습니다.</yellow> <gray>(현재 2개 스킬만 제공)</gray>"
-  skill-chain-armed-hint: "<yellow>▶</yellow> <white>[F] {first}</white> <dark_gray>·</dark_gray> <white>[좌] {second}</white> <dark_gray>·</dark_gray> <dark_gray>[우] —</dark_gray> <gray>({seconds}초)</gray>"
+  skill-chain-deferred: "<gray>F→F 스킬은 아직 보류 중입니다.</gray> <gray>→ <white>좌클릭 {first}</white> · <white>우클릭 {second}</white></gray>"
+  skill-chain-armed-hint: "<yellow>▶</yellow> <white>[좌] {first}</white> <dark_gray>·</dark_gray> <white>[우] {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>"
   skill-chain-direct-mode: "<gray>현재 입력 모드는 <white>direct</white>입니다. <white>skills.input-mode: \"f_chain\"</white>일 때 사용할 수 있습니다.</gray>"
   skill-no-ammo: "<red>사용할 화살이 없습니다.</red>"
   skill-no-crossbow-arrow: "<red>석궁에 장전된 화살이 없습니다.</red>"
@@ -791,3 +916,17 @@ messages:
   party-info-hint: "<dark_gray>/party invite [플레이어] · /party chat [메시지] · /party leave</dark_gray>"
   party-chat-format: "<aqua>[파티]</aqua> <white>{player}</white><gray>:</gray> <white>{message}</white>"
   party-friendly-fire-blocked: "<gray>같은 파티원에게는 피해를 줄 수 없습니다.</gray>"
+  # ---- 0.7.0 정예 몬스터 · 현상수배 토벌 나침반 ----
+  special-coin-gained: "<gold>✦ 정예 토벌 보상: 출석 코인 +{coins}</gold> <gray>(오늘 {used}/{cap})</gray>"
+  special-coin-capped: "<gray>오늘 정예 토벌 코인 한도({cap}코인)에 도달했습니다.</gray>"
+  bounty-disabled: "<gray>현상수배가 비활성화되어 있습니다.</gray>"
+  bounty-frontier-required: "<yellow>Frontier 월드에서 나침반을 사용하거나 다시 클릭하세요.</yellow> <gray>(현재 월드에서는 토벌 대상을 소환할 수 없습니다)</gray>"
+  bounty-received: "<green>🧭 토벌 나침반을 받았습니다.</green> <gray>[정예] {label} · {direction} {distance}m</gray>"
+  bounty-already-active: "<yellow>이미 토벌 중입니다.</yellow> <gray>[정예] {label} · {direction} {distance}m</gray>"
+  bounty-retracked: "<green>🧭 토벌 대상을 새 위치에 재소환했습니다.</green> <gray>[정예] {label} · {direction} {distance}m</gray>"
+  bounty-retrack-cooldown: "<yellow>토벌 대상 재추적 쿨타임입니다.</yellow> <gray>({seconds}초 남음)</gray>"
+  bounty-nearby-notify: "<gold>✦ 토벌 대상이 근처에 있습니다!</gold>"
+  bounty-complete: "<gold>✦ 토벌 완료!</gold> <gray>[정예] {label} 처치 — 마을 게시판(독서대)에서 보상을 받으세요.</gray>"
+  bounty-target-lost: "<red>토벌 대상이 다른 플레이어에게 처치되었습니다.</red> <gray>📜 일일 퀘스트에서 다시 클릭해 새 대상을 받으세요.</gray>"
+  bounty-not-active: "<gray>진행 중인 토벌이 없습니다.</gray> <yellow>📜 일일 퀘스트</yellow>에서 <white>정예 토벌</white>을 클릭하세요."
+  bounty-spawn-failed: "<red>토벌 대상 스폰에 실패했습니다.</red> <gray>Frontier에서 다시 시도해 주세요.</gray>"

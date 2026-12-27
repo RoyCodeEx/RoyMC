@@ -114,8 +114,9 @@ public final class QuestBoardGui implements Listener {
         inventory.setItem(SLOT_NOTICE, ItemUtil.create(Material.BOOK, 1, "<aqua>일일 퀘스트 안내</aqua>",
                 List.of("<gray>매일 <white>05:00 KST</white>에 새 퀘스트 2개가 생성됩니다.</gray>",
                         "<gray>· 슬롯 1: 사냥 고정 (Frontier 전용)</gray>",
-                        "<gray>· 슬롯 2: 채집(광석·벌목·낚시) 또는 농사 랜덤</gray>",
-                        "<dark_gray>사냥·채집은 Frontier 월드에서만, 농사는 분리 월드 제외 전 월드에서 인정됩니다.</dark_gray>"),
+                        "<gray>· 슬롯 2: 채집(광석·벌목·낚시) · 농사 · 정예 토벌 랜덤</gray>",
+                        "<dark_gray>사냥·채집은 Frontier 월드에서만, 농사는 분리 월드 제외 전 월드에서 인정됩니다.</dark_gray>",
+                        "<dark_gray>정예 토벌은 클릭해 토벌 나침반을 받아 진행합니다.</dark_gray>"),
                 false, -1, false, Map.of()));
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>게시판을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
@@ -149,6 +150,8 @@ public final class QuestBoardGui implements Listener {
             lore.add("<green>✔ 보상을 받은 퀘스트입니다.</green>");
         } else if (quest.completed()) {
             lore.add("<yellow>▶ 클릭해서 보상 " + quest.reward() + " 코인을 받으세요!</yellow>");
+        } else if (quest.type() == QuestType.ELITE_HUNT) {
+            lore.add("<aqua>▶ 클릭 → 토벌 나침반 받기 (Frontier)</aqua>");
         } else {
             lore.add("<gray>목표 달성 시 마을 게시판(독서대)에서 보상을 받으세요.</gray>");
         }
@@ -170,6 +173,7 @@ public final class QuestBoardGui implements Listener {
             case LUMBER -> "개 벌목";
             case FISHING -> "마리 낚기";
             case FARMING -> "개 수확";
+            case ELITE_HUNT -> "마리 토벌";
         };
     }
 
@@ -226,6 +230,14 @@ public final class QuestBoardGui implements Listener {
                 return true;
             }
             int questSlot = slot == SLOT_QUEST_1 ? QuestService.SLOT_HUNT : QuestService.SLOT_RANDOM;
+            DailyQuest quest = questService.quest(player, questSlot);
+            if (quest != null && quest.type() == QuestType.ELITE_HUNT && !quest.claimed() && !quest.completed()) {
+                // 0.7.0: 미달성 정예 토벌 클릭 → 보상 수령이 아니라 현상수배(토벌 나침반) 시작
+                if (plugin.bountyService() != null) {
+                    plugin.bountyService().requestBounty(player, quest);
+                }
+                return true;
+            }
             QuestService.ClaimResult result = questService.claim(player, questSlot);
             if (result == QuestService.ClaimResult.CLAIMED) {
                 // 보상 수령 후 잔액 표시 갱신을 위해 다시 그립니다.

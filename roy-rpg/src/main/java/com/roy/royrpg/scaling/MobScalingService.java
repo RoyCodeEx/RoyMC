@@ -3,6 +3,8 @@ package com.roy.royrpg.scaling;
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.party.PartyService;
+import com.roy.royrpg.special.SpecialMobFactory;
+import com.roy.royrpg.special.SpecialTier;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.ArrayList;
@@ -159,12 +161,22 @@ public final class MobScalingService implements Listener {
         double gearScore = gearSum / group.size();
         double hpMult = hpMultiplier(weaponScore, gearScore);
         double atkMult = atkMultiplier(weaponScore, gearScore);
+        // 0.7.0: 정예/보스 몹은 등급 HP 배율과 합산되되 총 HP 배율이 special.max-total-hp-multiplier(3.0x)를 넘지 않게 동적 배율을 제한합니다.
+        SpecialTier specialTier = SpecialMobFactory.tierOf(entity);
+        if (specialTier != null) {
+            double tierHp = plugin.rpgConfig().specialTierHpMultiplier(specialTier);
+            double cap = plugin.rpgConfig().specialMaxTotalHpMultiplier();
+            double allow = Math.max(1.0, cap / Math.max(1.0, tierHp));
+            hpMult = Math.min(hpMult, allow);
+        }
         if (hpMult <= 1.0 + 1e-9 && atkMult <= 1.0 + 1e-9) {
             return 1.0;
         }
-        applyAttributes(entity, hpMult, atkMult);
+        applyAttributes(entity, hpMult, atkMult, specialTier);
         setScale(entity, hpMult);
-        applyName(entity, hpMult);
+        if (specialTier == null) {
+            applyName(entity, hpMult); // 정예/보스는 SpecialMobFactory의 이름표 "[정예] …"를 유지합니다.
+        }
         return hpMult;
     }
 
@@ -375,12 +387,22 @@ public final class MobScalingService implements Listener {
     // 적용
     // ------------------------------------------------------------------
 
-    private void applyAttributes(LivingEntity entity, double hpMult, double atkMult) {
+    private void applyAttributes(LivingEntity entity, double hpMult, double atkMult, SpecialTier specialTier) {
+        double hpAmount = hpMult - 1.0;
+        double atkAmount = atkMult - 1.0;
+        if (specialTier != null) {
+            // 0.7.0: 정예/보스는 등급 배율(ADD_SCALAR)이 이미 붙어 있고, ADD_SCALAR 연산은 합산(1 + a + b)됩니다.
+            // 총 배율이 등급 × 동적이 되도록 동적 몫을 등급 배율만큼 확장합니다: (1 + (tier-1)) + tier×(dyn-1) = tier×dyn.
+            double tierHp = plugin.rpgConfig().specialTierHpMultiplier(specialTier);
+            double tierAtk = plugin.rpgConfig().specialTierAtkMultiplier(specialTier);
+            hpAmount = tierHp * (hpMult - 1.0);
+            atkAmount = tierAtk * (atkMult - 1.0);
+        }
         AttributeInstance hp = entity.getAttribute(Attribute.MAX_HEALTH);
         if (hp != null) {
-            if (hpMult > 1.0 + 1e-9) {
+            if (hpAmount > 1e-9) {
                 hp.removeModifier(hpModifierKey);
-                hp.addTransientModifier(new AttributeModifier(hpModifierKey, hpMult - 1.0,
+                hp.addTransientModifier(new AttributeModifier(hpModifierKey, hpAmount,
                         AttributeModifier.Operation.ADD_SCALAR));
             }
             double maxHealth = hp.getValue();
@@ -391,9 +413,9 @@ public final class MobScalingService implements Listener {
             }
         }
         AttributeInstance atk = entity.getAttribute(Attribute.ATTACK_DAMAGE);
-        if (atk != null && atkMult > 1.0 + 1e-9) {
+        if (atk != null && atkAmount > 1e-9) {
             atk.removeModifier(atkModifierKey);
-            atk.addTransientModifier(new AttributeModifier(atkModifierKey, atkMult - 1.0,
+            atk.addTransientModifier(new AttributeModifier(atkModifierKey, atkAmount,
                     AttributeModifier.Operation.ADD_SCALAR));
         }
     }

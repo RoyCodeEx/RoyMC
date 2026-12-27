@@ -175,7 +175,12 @@ public final class QuestService {
             int seed = Objects.hash(uuid, day);
             Random rng = new Random(seed);
             // 생성 순서를 고정해야 같은 시드에서 같은 결과가 나옵니다: 슬롯 2 종류 선택 → 슬롯 1 → 슬롯 2
-            QuestType slot2Type = QuestType.SLOT2_POOL.get(rng.nextInt(QuestType.SLOT2_POOL.size()));
+            // 0.7.0: elite-bounty-chance(기본 0.40) 확률로 슬롯 2에 ELITE_HUNT(정예 토벌 · 목표 1 · 보상 5~7코인) 포함
+            QuestType normalSlot2 = QuestType.SLOT2_POOL.get(rng.nextInt(QuestType.SLOT2_POOL.size()));
+            double eliteRoll = rng.nextDouble();
+            boolean elitePick = plugin.rpgConfig().specialEnabled() && plugin.rpgConfig().bountyEnabled()
+                    && eliteRoll < plugin.rpgConfig().eliteBountyChance();
+            QuestType slot2Type = elitePick ? QuestType.ELITE_HUNT : normalSlot2;
             DailyQuest hunt = roll(rng, SLOT_HUNT, QuestType.HUNT);
             DailyQuest random = roll(rng, SLOT_RANDOM, slot2Type);
             if (!fresh.quests.containsKey(SLOT_HUNT)) {
@@ -260,6 +265,28 @@ public final class QuestService {
         DailyQuest quest = activeQuest(killer, SLOT_HUNT);
         if (quest != null && quest.type() == QuestType.HUNT) {
             advance(killer, quest, 1);
+        }
+    }
+
+    /**
+     * 0.7.0 정예 토벌(ELITE_HUNT): Frontier 월드에서 정예(ELITE) 처치 시 호출.
+     * 현상수배 전용 소환 정예(PDC roymc:bounty_owner)와 야생 자연 스폰 정예(ELITE) 둘 다 +1로 집계합니다.
+     * 파티 공유는 PartyService.handleMobKill이 share-hunt-quest 설정에 따라 파티원에게 이 메서드를 호출합니다.
+     */
+    public void onEliteKill(Player player, LivingEntity entity) {
+        if (player == null || entity == null) {
+            return;
+        }
+        if (!canCountInWorld(player, QuestType.ELITE_HUNT)) {
+            return;
+        }
+        if (com.roy.royrpg.special.SpecialMobFactory.tierOf(entity)
+                != com.roy.royrpg.special.SpecialTier.ELITE) {
+            return;
+        }
+        DailyQuest quest = activeQuest(player, SLOT_RANDOM);
+        if (quest != null && quest.type() == QuestType.ELITE_HUNT) {
+            advance(player, quest, 1, false);
         }
     }
 
@@ -390,6 +417,10 @@ public final class QuestService {
             // 목표 달성 순간: 진행도를 바로 저장(완료 상태 유실 방지) — 보상은 자동 지급하지 않습니다.
             flush(player.getUniqueId());
             notifyCompleted(player);
+            // 0.7.0: 정예 토벌 달성 순간 해당 플레이어의 🧭 토벌 나침반 자동 회수 + 잔여 타깃 정리
+            if (quest.type() == QuestType.ELITE_HUNT && plugin.bountyService() != null) {
+                plugin.bountyService().onEliteHuntCompleted(player);
+            }
         }
         // 0.6.0: 채집/농사 진행 공유(party.share-gather-quest: true일 때만, 기본 false).
         if (share && quest.type() != QuestType.HUNT && plugin.partyService() != null) {

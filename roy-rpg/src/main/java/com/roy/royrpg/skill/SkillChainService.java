@@ -10,10 +10,13 @@ import org.bukkit.entity.Player;
  * 0.2.1 F 커맨드 체인 상태 저장소 (플레이어별).
  *
  * <ul>
- *   <li><b>스킬 모드 ON/OFF</b> — 기본값은 config {@code skills.f-chain.default-enabled}(기본 true).
+ *   <li><b>스킬 모드 ON/OFF</b> — 0.7.0: 최초 접속 기본값은 <b>OFF</b>({@code skills.f-chain.default-enabled: false}).
+ *       전환할 때마다 {@code royrpg_player_settings.skill_mode}에 저장되고, 다음 접속·재시작 때는
+ *       <b>마지막 저장값</b>을 따릅니다({@link #loadFromSaved(Player)}).
  *       {@code Shift+F} 두 번({@code toggle-double-tap-ms} 이내) 또는 {@code /royrpg toggle}로 전환합니다.</li>
  *   <li><b>스킬 입력 대기(armed)</b> — 스킬 모드 ON에서 {@code F} 한 번을 누르면 {@code window-ms}(기본 2000ms) 동안 대기.
- *       대기 중 {@code F} → 1번 스킬, 좌클릭 → 2번 스킬, 우클릭 → 3번 예약 슬롯. 시간이 지나면 조용히 해제됩니다.</li>
+ *       0.7.0 매핑: 대기 중 <b>좌클릭 → 1번 스킬</b>, <b>우클릭 → 2번 스킬</b>, <b>F → 보류</b>(미발동, 대기만 해제).
+ *       시간이 지나면 조용히 해제됩니다.</li>
  * </ul>
  */
 public final class SkillChainService {
@@ -41,10 +44,34 @@ public final class SkillChainService {
 
     public boolean isEnabled(UUID playerId) {
         State state = state(playerId);
-        return state.enabled != null ? state.enabled : plugin.rpgConfig().fChainDefaultEnabled();
+        return state.enabled != null ? state.enabled : savedEnabled(playerId);
     }
 
-    /** 스킬 모드를 명시적으로 켜거나 끕니다. 대기 상태는 초기화됩니다. */
+    /** DB에 저장된 마지막 스킬 모드 값(없으면 config 기본값 — 0.7.0 기본 OFF). */
+    private boolean savedEnabled(UUID playerId) {
+        if (plugin.toggles() != null) {
+            return plugin.toggles().skillModeEnabled(playerId);
+        }
+        return plugin.rpgConfig().fChainDefaultEnabled();
+    }
+
+    /**
+     * 0.7.0: 접속 시 DB에 저장된 마지막 스킬 모드 값을 불러옵니다.
+     * 최초 접속(저장값 없음)은 config 기본값(OFF)입니다. (저장은 하지 않음)
+     */
+    public void loadFromSaved(Player player) {
+        if (player == null) {
+            return;
+        }
+        State state = state(player.getUniqueId());
+        state.enabled = savedEnabled(player.getUniqueId());
+        state.armedUntilMillis = 0L;
+    }
+
+    /**
+     * 스킬 모드를 명시적으로 켜거나 끄고 마지막 값을 DB에 저장합니다. 대기 상태는 초기화됩니다.
+     * (접속 시 불러오기는 {@link #loadFromSaved(Player)}를 씁니다.)
+     */
     public boolean setEnabled(Player player, boolean enabled) {
         if (player == null) {
             return false;
@@ -52,6 +79,9 @@ public final class SkillChainService {
         State state = state(player.getUniqueId());
         state.enabled = enabled;
         state.armedUntilMillis = 0L;
+        if (plugin.toggles() != null) {
+            plugin.toggles().setSkillMode(player.getUniqueId(), enabled);
+        }
         return enabled;
     }
 

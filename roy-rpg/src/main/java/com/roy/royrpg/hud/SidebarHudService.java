@@ -130,6 +130,7 @@ public final class SidebarHudService {
             case LUMBER -> "벌목";
             case FISHING -> "낚시";
             case FARMING -> "농사";
+            case ELITE_HUNT -> "정예";
         };
     }
 

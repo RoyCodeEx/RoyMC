@@ -41,16 +41,16 @@ import org.bukkit.inventory.InventoryHolder;
  *
  * <p><b>0.2.1 기본값 — F 커맨드 체인 ({@code skills.input-mode: "f_chain"}):</b> EliteMobs와 같은 방식.</p>
  * <ul>
- *   <li>{@code Shift+F} 두 번({@code toggle-double-tap-ms}, 기본 600ms) → 스킬 모드 ON ↔ OFF</li>
+ *   <li>{@code Shift+F} 두 번({@code toggle-double-tap-ms}, 기본 600ms) → 스킬 모드 ON ↔ OFF (마지막 값은 DB 저장, 최초 접속 기본 OFF)</li>
  *   <li>스킬 모드 OFF: F·Shift+F 모두 바닐라 손 바꾸기 그대로 (무기 미소지 시에도 바닐라 통과)</li>
  *   <li>스킬 모드 ON + 스킬 무기 소지: {@code F} → 스킬 입력 대기({@code window-ms}, 기본 2초)
  *     <ul>
- *       <li>대기 중 {@code F} → 1번 스킬(FIRST)</li>
- *       <li>대기 중 {@code 좌클릭} → 2번 스킬(SECOND)</li>
- *       <li>대기 중 {@code 우클릭} → 3번 스킬(THIRD) 예약 슬롯 — 비어 있으면 안내 + 실패음</li>
+ *       <li>대기 중 <b>{@code 좌클릭} → 1번 스킬(FIRST)</b> (0.7.0 — 기존 F에서 이동)</li>
+ *       <li>대기 중 <b>{@code 우클릭} → 2번 스킬(SECOND)</b> (0.7.0 — 기존 좌클릭에서 이동)</li>
+ *       <li>대기 중 <b>{@code F} → 보류(THIRD)</b> — 미발동, 대기만 조용히 해제하고 짧게 안내 (스킬 미정)</li>
  *     </ul>
  *   </li>
- *   <li>2초가 지나면 조용히 대기 해제(평상시 액션바로 복귀). 대기 중 상호작용 블록 우클릭은 보호 우선.</li>
+ *   <li>2초가 지나면 조용히 대기 해제(평상시 액션바로 복귀). 대기 중 상호작용 블록 우클릭은 보호 우선(대기 유지).</li>
  * </ul>
  *
  * <p><b>0.2.0 B안 ({@code skills.input-mode: "direct"}):</b> 그대로 유지.</p>
@@ -165,7 +165,7 @@ public final class SkillInputDispatcher implements Listener {
         return result;
     }
 
-    /** 대기 중 좌클릭/우클릭 처리 (f_chain). */
+    /** 대기 중 좌클릭/우클릭 처리 (f_chain) — 0.7.0: 좌클릭 = 1번 스킬(FIRST), 우클릭 = 2번 스킬(SECOND). */
     private void handleChainInteract(Player player, PlayerInteractEvent event, Action action, boolean right) {
         WeaponCategory category = plugin.skills().mainWeaponCategory(player);
         if (category == null) {
@@ -186,22 +186,17 @@ public final class SkillInputDispatcher implements Listener {
                     && isInteractableBlock(event.getClickedBlock())) {
                 return;
             }
-            // 대기 중 우클릭 = 3번 스킬(THIRD) 예약 슬롯
+            // 대기 중 우클릭 = 2번 스킬(SECOND). 우클릭의 아이템 사용(방패·음식·활 당기기)은 막습니다.
             chain.disarm(player);
-            if (plugin.skills().hasChainSkill(category, ChainSlot.THIRD)) {
-                castChainSlot(player, category, ChainSlot.THIRD);
-            } else {
-                event.setCancelled(true);
-                event.setUseInteractedBlock(Event.Result.DENY);
-                event.setUseItemInHand(Event.Result.DENY);
-                playChainSound(player, plugin.rpgConfig().fChainCancelSound(), plugin.rpgConfig().fChainCancelPitch());
-                Msg.actionBar(player, plugin, "skill-chain-empty-slot", Map.of());
-            }
+            event.setCancelled(true);
+            event.setUseInteractedBlock(Event.Result.DENY);
+            event.setUseItemInHand(Event.Result.DENY);
+            castChainSlot(player, category, ChainSlot.SECOND);
             return;
         }
-        // 대기 중 좌클릭 = 2번 스킬(SECOND). 좌클릭 자체는 블록 파괴·스윙을 막지 않도록 취소하지 않습니다.
+        // 대기 중 좌클릭 = 1번 스킬(FIRST). 좌클릭 자체는 블록 파괴·스윙을 막지 않도록 취소하지 않습니다.
         chain.disarm(player);
-        castChainSlot(player, category, ChainSlot.SECOND);
+        castChainSlot(player, category, ChainSlot.FIRST);
     }
 
     /** F(손 바꾸기) 이벤트 처리 (f_chain). */
@@ -240,9 +235,12 @@ public final class SkillInputDispatcher implements Listener {
         }
         event.setCancelled(true);
         if (chain.isArmed(player.getUniqueId(), now)) {
-            // 대기 중 F = 1번 스킬(FIRST) 발동 + 대기 종료
+            // 0.7.0: 대기 중 F → F 는 보류(아직 스킬 미정) — 미발동, 대기만 조용히 해제하고 짧게 안내합니다.
             chain.disarm(player);
-            castChainSlot(player, category, ChainSlot.FIRST);
+            playChainSound(player, plugin.rpgConfig().fChainCancelSound(), plugin.rpgConfig().fChainCancelPitch());
+            Msg.actionBar(player, plugin, "skill-chain-deferred", Map.of(
+                    "first", SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.FIRST)),
+                    "second", SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND))));
         } else {
             // F 한 번 → 스킬 입력 대기 시작 (window-ms)
             chain.arm(player, now);
@@ -260,8 +258,8 @@ public final class SkillInputDispatcher implements Listener {
     }
 
     /**
-     * 0.3.0: F 커맨드 체인 대기 중 <b>몹을 직접 좌클릭</b>했을 때도 2번 스킬(SECOND)이 발동되도록 보완합니다.
-     * PlayerInteractEvent는 몹 클릭에는 발화하지 않기 때문입니다.
+     * 0.3.0: F 커맨드 체인 대기 중 <b>몹을 직접 좌클릭</b>했을 때도 체인 스킬이 발동되도록 보완합니다.
+     * PlayerInteractEvent는 몹 클릭에는 발화하지 않기 때문입니다. (0.7.0: 좌클릭 = 1번 스킬 FIRST)
      * 대기를 먼저 소비(disarm)한 뒤 발동하므로, 같은 클릭으로 뒤따르는 PlayerInteractEvent가 와도 중복 발동하지 않습니다.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -287,9 +285,9 @@ public final class SkillInputDispatcher implements Listener {
         if (!chain.isArmed(player.getUniqueId(), now)) {
             return;
         }
-        // 1회 소비: 대기를 닫고 2번 스킬을 발동합니다.
+        // 1회 소비: 대기를 닫고 좌클릭 = 1번 스킬(FIRST)을 발동합니다.
         chain.disarm(player);
-        castChainSlot(player, category, ChainSlot.SECOND);
+        castChainSlot(player, category, ChainSlot.FIRST);
     }
 
     // ------------------------------------------------------------------

@@ -58,6 +58,7 @@ public final class RoyRpgDatabase {
             // 0.4.0: 개인별 UI 토글 (사이드바·XP 보스바, 기본 모두 1=ON)
             // 0.5.1: 사이드바 표시 항목 4개 개별 토글 컬럼 추가 (sb_job·sb_skill·sb_coins·sb_quests, 기본 1=ON)
             // 0.6.0: 파티원 표시 토글 컬럼 추가 (sb_party, 기본 1=ON)
+            // 0.7.0: 스킬 모드(F 체인 ON/OFF) 마지막 저장값 컬럼 추가 (skill_mode, 기본 0=OFF — 최초 접속 OFF, 이후 마지막 저장값 유지)
             """
             CREATE TABLE IF NOT EXISTS royrpg_player_settings (
                 player_uuid TEXT PRIMARY KEY,
@@ -68,6 +69,7 @@ public final class RoyRpgDatabase {
                 sb_coins INTEGER NOT NULL DEFAULT 1,
                 sb_quests INTEGER NOT NULL DEFAULT 1,
                 sb_party INTEGER NOT NULL DEFAULT 1,
+                skill_mode INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL
             )
             """,
@@ -101,8 +103,31 @@ public final class RoyRpgDatabase {
                 claimed INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (uuid, quest_day, slot)
             )
+            """,
+            // 0.7.0: 현상수배(ELITE_HUNT) — 플레이어별 활성 토벌 1건 (재접속·재시작 유지)
             """
-    };
+            CREATE TABLE IF NOT EXISTS royrpg_bounties (
+                uuid TEXT PRIMARY KEY,
+                quest_day TEXT NOT NULL,
+                mob_uuid TEXT,
+                world TEXT,
+                x REAL,
+                y REAL,
+                z REAL,
+                label TEXT,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+            """,
+            // 0.7.0: 정예 처치 출석 코인 일일 캡 (보조직업 royrpg_daily_coins와 분리 — special.max-daily-coins)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_special_coins (
+                player_uuid TEXT NOT NULL,
+                day TEXT NOT NULL,
+                coins INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, day)
+            )
+            """
+    }; 
 
     public record WeaponRow(String category, int level, int xp) {
     }
@@ -113,10 +138,10 @@ public final class RoyRpgDatabase {
     public record PlayerJobRow(String activeJob, long lastSwitchAt) {
     }
 
-    /** 0.4.0 개인별 UI 토글 행. 0.5.1: 사이드바 항목 4개(sbJob·sbSkill·sbCoins·sbQuests) 추가. 0.6.0: sbParty 추가. */
+    /** 0.4.0 개인별 UI 토글 행. 0.5.1: 사이드바 항목 4개(sbJob·sbSkill·sbCoins·sbQuests) 추가. 0.6.0: sbParty 추가. 0.7.0: skillMode(스킬 모드 마지막 저장값) 추가. */
     public record PlayerSettingsRow(boolean sidebar, boolean xpBar,
                                     boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests,
-                                    boolean sbParty) {
+                                    boolean sbParty, boolean skillMode) {
     }
 
     /** 0.6.0 파티 행 (royrpg_parties). */
@@ -140,6 +165,20 @@ public final class RoyRpgDatabase {
     ) {
     }
 
+    /** 0.7.0 현상수배 행 (royrpg_bounties) — 플레이어별 활성 토벌 1건. */
+    public record BountyRow(
+            UUID uuid,
+            String questDay,
+            UUID mobUuid,
+            String world,
+            double x,
+            double y,
+            double z,
+            String label,
+            boolean active
+    ) {
+    }
+
     private final Plugin plugin;
 
     public RoyRpgDatabase(Plugin plugin) {
@@ -152,6 +191,8 @@ public final class RoyRpgDatabase {
 
     /** 0.5.1/0.6.0: 기존 royrpg_player_settings 테이블에 부족한 사이드바 항목 컬럼을 안전하게 추가합니다. */
     private static final String[] SETTINGS_SIDEBAR_COLUMNS = {"sb_job", "sb_skill", "sb_coins", "sb_quests", "sb_party"};
+    /** 0.7.0: 스킬 모드 저장 컬럼 — 기본 0(OFF). 기존 행은 그대로 두고 컬럼만 추가합니다. */
+    private static final String[] SETTINGS_OFF_DEFAULT_COLUMNS = {"skill_mode"};
 
     public void initializeSchema() throws SQLException {
         db().execute(conn -> {
@@ -184,6 +225,13 @@ public final class RoyRpgDatabase {
                         statement.execute("ALTER TABLE royrpg_player_settings ADD COLUMN "
                                 + column + " INTEGER NOT NULL DEFAULT 1");
                         plugin.getLogger().info("royrpg_player_settings 테이블에 " + column + " 컬럼을 추가했습니다. (기본 1=ON)");
+                    }
+                }
+                for (String column : SETTINGS_OFF_DEFAULT_COLUMNS) {
+                    if (!existing.contains(column)) {
+                        statement.execute("ALTER TABLE royrpg_player_settings ADD COLUMN "
+                                + column + " INTEGER NOT NULL DEFAULT 0");
+                        plugin.getLogger().info("royrpg_player_settings 테이블에 " + column + " 컬럼을 추가했습니다. (기본 0=OFF)");
                     }
                 }
             }
@@ -372,7 +420,7 @@ public final class RoyRpgDatabase {
         try {
             return db().query(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, sb_party "
+                        "SELECT sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, sb_party, skill_mode "
                                 + "FROM royrpg_player_settings WHERE player_uuid = ?")) {
                     ps.setString(1, playerId.toString());
                     try (ResultSet rs = ps.executeQuery()) {
@@ -384,7 +432,8 @@ public final class RoyRpgDatabase {
                                     rs.getInt("sb_skill") != 0,
                                     rs.getInt("sb_coins") != 0,
                                     rs.getInt("sb_quests") != 0,
-                                    rs.getInt("sb_party") != 0);
+                                    rs.getInt("sb_party") != 0,
+                                    rs.getInt("skill_mode") != 0);
                         }
                     }
                 }
@@ -398,16 +447,16 @@ public final class RoyRpgDatabase {
 
     public void saveSettings(UUID playerId, boolean sidebar, boolean xpBar,
                              boolean sbJob, boolean sbSkill, boolean sbCoins, boolean sbQuests,
-                             boolean sbParty) {
+                             boolean sbParty, boolean skillMode) {
         try {
             db().execute(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, sb_party, updated_at) "
-                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "INSERT INTO royrpg_player_settings(player_uuid, sidebar, xp_bar, sb_job, sb_skill, sb_coins, sb_quests, sb_party, skill_mode, updated_at) "
+                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                                 + "ON CONFLICT(player_uuid) DO UPDATE SET sidebar = excluded.sidebar, "
                                 + "xp_bar = excluded.xp_bar, sb_job = excluded.sb_job, sb_skill = excluded.sb_skill, "
                                 + "sb_coins = excluded.sb_coins, sb_quests = excluded.sb_quests, sb_party = excluded.sb_party, "
-                                + "updated_at = excluded.updated_at")) {
+                                + "skill_mode = excluded.skill_mode, updated_at = excluded.updated_at")) {
                     ps.setString(1, playerId.toString());
                     ps.setInt(2, sidebar ? 1 : 0);
                     ps.setInt(3, xpBar ? 1 : 0);
@@ -416,7 +465,8 @@ public final class RoyRpgDatabase {
                     ps.setInt(6, sbCoins ? 1 : 0);
                     ps.setInt(7, sbQuests ? 1 : 0);
                     ps.setInt(8, sbParty ? 1 : 0);
-                    ps.setLong(9, System.currentTimeMillis());
+                    ps.setInt(9, skillMode ? 1 : 0);
+                    ps.setLong(10, System.currentTimeMillis());
                     ps.executeUpdate();
                 }
             });
@@ -682,6 +732,114 @@ public final class RoyRpgDatabase {
         } catch (SQLException ex) {
             plugin.getLogger().log(Level.WARNING, "일일 퀘스트 수령 저장 실패: " + playerId, ex);
             return false;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 0.7.0 현상수배 (royrpg_bounties) · 정예 코인 캡 (royrpg_special_coins)
+    // ------------------------------------------------------------------
+
+    public List<BountyRow> loadBounties() {
+        try {
+            return db().query(conn -> {
+                List<BountyRow> rows = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT uuid, quest_day, mob_uuid, world, x, y, z, label, active FROM royrpg_bounties");
+                     ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        UUID uuid = parseUuid(rs.getString("uuid"));
+                        if (uuid == null) {
+                            continue;
+                        }
+                        rows.add(new BountyRow(
+                                uuid,
+                                rs.getString("quest_day"),
+                                parseUuid(rs.getString("mob_uuid")),
+                                rs.getString("world"),
+                                rs.getDouble("x"),
+                                rs.getDouble("y"),
+                                rs.getDouble("z"),
+                                rs.getString("label"),
+                                rs.getInt("active") != 0));
+                    }
+                }
+                return rows;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "현상수배 불러오기 실패", ex);
+            return List.of();
+        }
+    }
+
+    public void saveBounty(BountyRow row) {
+        if (row == null || row.uuid() == null) {
+            return;
+        }
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_bounties(uuid, quest_day, mob_uuid, world, x, y, z, label, active) "
+                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                                + "ON CONFLICT(uuid) DO UPDATE SET quest_day = excluded.quest_day, "
+                                + "mob_uuid = excluded.mob_uuid, world = excluded.world, x = excluded.x, "
+                                + "y = excluded.y, z = excluded.z, label = excluded.label, active = excluded.active")) {
+                    ps.setString(1, row.uuid().toString());
+                    ps.setString(2, row.questDay());
+                    ps.setString(3, row.mobUuid() == null ? null : row.mobUuid().toString());
+                    ps.setString(4, row.world());
+                    ps.setDouble(5, row.x());
+                    ps.setDouble(6, row.y());
+                    ps.setDouble(7, row.z());
+                    ps.setString(8, row.label());
+                    ps.setInt(9, row.active() ? 1 : 0);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "현상수배 저장 실패: " + row.uuid(), ex);
+        }
+    }
+
+    public void deleteBounty(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_bounties WHERE uuid = ?", playerId);
+    }
+
+    public void deleteSpecialCoins(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_special_coins WHERE player_uuid = ?", playerId);
+    }
+
+    public int getSpecialCoins(UUID playerId, String day) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT coins FROM royrpg_special_coins WHERE player_uuid = ? AND day = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getInt("coins") : 0;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "정예 코인 조회 실패: " + playerId, ex);
+            return 0;
+        }
+    }
+
+    public void setSpecialCoins(UUID playerId, String day, int coins) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_special_coins(player_uuid, day, coins) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(player_uuid, day) DO UPDATE SET coins = excluded.coins")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    ps.setInt(3, coins);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "정예 코인 저장 실패: " + playerId, ex);
         }
     }
 

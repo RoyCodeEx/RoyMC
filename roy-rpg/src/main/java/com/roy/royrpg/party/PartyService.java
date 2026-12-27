@@ -787,7 +787,10 @@ public final class PartyService {
                 ? 1.0 : plugin.rpgConfig().partyXpMultiplier(eligible.size());
         double scaleMultiplier = plugin.mobScalingService() == null
                 ? 1.0 : plugin.mobScalingService().xpMultiplier(entity);
-        double totalMultiplier = partyMultiplier * scaleMultiplier;
+        // 0.7.0: 정예 처치 XP 2.0x / 보스 3.0x (특수 몹이 아니면 1.0)
+        double specialMultiplier = plugin.specialMobFactory() == null
+                ? 1.0 : plugin.specialMobFactory().killXpMultiplier(entity);
+        double totalMultiplier = partyMultiplier * scaleMultiplier * specialMultiplier;
         for (Player member : eligible) {
             org.bukkit.inventory.ItemStack hand = member.getInventory() == null
                     ? null : member.getInventory().getItemInMainHand();
@@ -803,6 +806,8 @@ public final class PartyService {
 
         if (plugin.questService() != null) {
             plugin.questService().onHuntKill(killer, entity);
+            // 0.7.0: 정예 토벌(ELITE_HUNT) — 현상수배 소환 정예·야생 정예 둘 다 +1, 파티 share-hunt-quest 동일 적용
+            plugin.questService().onEliteKill(killer, entity);
             if (party != null && party.size() > 1 && plugin.rpgConfig().partyShareHuntQuest()) {
                 for (UUID memberId : party.memberUuids()) {
                     if (memberId.equals(killerId)) {
@@ -816,6 +821,7 @@ public final class PartyService {
                         continue;
                     }
                     plugin.questService().onHuntKill(member, entity);
+                    plugin.questService().onEliteKill(member, entity);
                 }
             }
         }

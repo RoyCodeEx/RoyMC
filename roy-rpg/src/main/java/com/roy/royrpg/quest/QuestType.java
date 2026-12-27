@@ -14,13 +14,17 @@ import org.bukkit.Material;
  *
  * <p>사냥·광석·벌목·낚시는 <b>Frontier 월드에서만</b> 인정되고, 농사는 <b>분리 월드(worlds.disabled)를 제외한
  * 모든 허용 월드</b>에서 인정됩니다.</p>
+ *
+ * <p>0.7.0: {@link #ELITE_HUNT} 정예 토벌 — 슬롯 2 랜덤 풀에 {@code quests.daily.elite-bounty-chance}(기본 40%) 확률로 포함.
+ * 목표 1마리(정예), 보상 5~7코인. Frontier에서 나침반과 함께 현상수배로 진행합니다.</p>
  */
 public enum QuestType {
     HUNT("HUNT", "사냥", "적대 몬스터", "hostile_mobs", Material.IRON_SWORD, true),
     MINING("MINING", "채집 · 광석", "광석", "ore", Material.IRON_PICKAXE, true),
     LUMBER("LUMBER", "채집 · 벌목", "원목", "log", Material.IRON_AXE, true),
     FISHING("FISHING", "채집 · 낚시", "물고기", "fish", Material.FISHING_ROD, true),
-    FARMING("FARMING", "농사", "다 자란 작물", "crop", Material.WHEAT, false);
+    FARMING("FARMING", "농사", "다 자란 작물", "crop", Material.WHEAT, false),
+    ELITE_HUNT("ELITE_HUNT", "정예 토벌", "정예 몬스터", "elite", Material.COMPASS, true);
 
     /** 슬롯 2에서 랜덤으로 뽑히는 후보 (채집 3종 + 농사). */
     public static final List<QuestType> SLOT2_POOL = List.of(MINING, LUMBER, FISHING, FARMING);

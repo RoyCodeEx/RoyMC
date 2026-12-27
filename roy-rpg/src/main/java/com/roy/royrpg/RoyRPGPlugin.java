@@ -2,6 +2,7 @@ package com.roy.royrpg;
 
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.attendance.AttendanceShop;
+import com.roy.royrpg.bounty.BountyService;
 import com.roy.royrpg.cache.PlacedBlockCache;
 import com.roy.royrpg.cache.PlacedBlockListener;
 import com.roy.royrpg.combat.CombatState;
@@ -43,6 +44,8 @@ import com.roy.royrpg.skill.SkillHudService;
 import com.roy.royrpg.skill.SkillInputDispatcher;
 import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.skill.SkillService;
+import com.roy.royrpg.special.SpecialMobFactory;
+import com.roy.royrpg.special.SpecialMobListener;
 import com.roy.royrpg.weapon.WeaponProficiencyService;
 import java.io.File;
 import java.io.IOException;
@@ -78,15 +81,18 @@ import org.bukkit.scheduler.BukkitTask;
  * (보조직업·스킬 모드·출석 코인·일일 퀘스트 2줄) + 내 설정 GUI 토글 4개.
  * 0.6.0 — 파티 시스템(PartyService·/party·/roy 🤝 파티 GUI·사이드바 파티원 줄 sb_party·팀킬 방지·
  * 1타 인정 처치 XP 공유·HUNT 퀘스트 합산) + Frontier 전용 동적 몬스터 난이도(MobScalingService).
+ * 0.7.0 — 묶음 B: 정예 몬스터 생성기(SpecialMobFactory·SpecialMobListener — ELITE/BOSS·역할 5종·속성 4종, Frontier 전용)
+ * + Frontier 야생 자연 스폰 정예 승격(B안: 4% · 반경 64m 2마리 상한 · 관리자 토글)
+ * + 현상수배 퀘스트 ELITE_HUNT와 🧭 토벌 나침반(BountyService — CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · royrpg_bounties).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
-     * 0.6.0 config-version 7. 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml, 0.4.0(config-version 5)은
-     * config-v0.4.0.bak.yml, 0.3.0(config-version 4)은 config-v0.3.0.bak.yml, 0.2.1(config-version 3)은
-     * config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml, 0.1.0(config-version 1)은
-     * config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
+     * 0.7.0 config-version 8. 0.6.0(config-version 7)은 config-v0.6.0.bak.yml, 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml,
+     * 0.4.0(config-version 5)은 config-v0.4.0.bak.yml, 0.3.0(config-version 4)은 config-v0.3.0.bak.yml,
+     * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
+     * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 7;
+    public static final int CURRENT_CONFIG_VERSION = 8;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -123,6 +129,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private PartyMenu partyMenu;
     private PartyListener partyListener;
     private MobScalingService mobScalingService;
+    private SpecialMobFactory specialMobFactory;
+    private SpecialMobListener specialMobListener;
+    private BountyService bountyService;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -192,6 +201,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
         mobScalingService = new MobScalingService(this);
         partyMenu = new PartyMenu(this);
         partyListener = new PartyListener(this);
+        // 0.7.0: 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종) + 현상수배(ELITE_HUNT · 🧭 토벌 나침반)
+        specialMobFactory = new SpecialMobFactory(this);
+        specialMobListener = new SpecialMobListener(this, specialMobFactory);
+        bountyService = new BountyService(this, specialMobFactory);
+        bountyService.load();
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -210,6 +224,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(partyListener, this);
         getServer().getPluginManager().registerEvents(partyMenu, this);
         getServer().getPluginManager().registerEvents(mobScalingService, this);
+        getServer().getPluginManager().registerEvents(specialMobListener, this);
+        getServer().getPluginManager().registerEvents(bountyService, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -223,6 +239,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         armorEnchantTask.start();
         alertService.start();
         jobPassiveTask.start();
+        // 0.7.0: 정예 오라 파티클(경량) + 토벌 나침반 액션바/근접 발광 타이머
+        specialMobFactory.start();
+        bountyService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -237,14 +256,17 @@ public final class RoyRPGPlugin extends JavaPlugin {
             weaponProficiency.load(player);
             jobService.load(player);
             toggles.load(player);
+            skillChain.loadFromSaved(player);
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.6.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.7.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
-                + ", 동적난이도=" + rpgConfig.scalingEnabled() + ")"
+                + ", 동적난이도=" + rpgConfig.scalingEnabled()
+                + ", 정예몹=" + rpgConfig.specialEnabled() + "/야생승격" + rpgConfig.specialWildEnabled()
+                + ", 현상수배=" + rpgConfig.bountyEnabled() + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -313,6 +335,12 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (partyService != null) {
                 partyService.onDisable();
+            }
+            if (specialMobFactory != null) {
+                specialMobFactory.stop();
+            }
+            if (bountyService != null) {
+                bountyService.stop();
             }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
@@ -395,6 +423,13 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (alertService != null) {
             alertService.start();
         }
+        // 0.7.0: 정예 오라·현상수배 나침반 타이머 간격 설정 재적용
+        if (specialMobFactory != null) {
+            specialMobFactory.restartTask();
+        }
+        if (bountyService != null) {
+            bountyService.restartTask();
+        }
     }
 
     /**
@@ -420,13 +455,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 4 ? "config-v0.3.0.bak.yml"
                 : version == 5 ? "config-v0.4.0.bak.yml"
                 : version == 6 ? "config-v0.5.1.bak.yml"
+                : version == 7 ? "config-v0.6.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.6.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.7.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -440,8 +476,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
             weaponProficiency.load(player);
             jobService.load(player);
             toggles.load(player);
+            // 0.7.0: 스킬 모드(F 체인)는 최초 접속 OFF, 이후에는 마지막 저장값(skill_mode)을 따릅니다.
+            skillChain.loadFromSaved(player);
             // 0.5.0: 05:00 KST 경계가 지난 첫 접근 때 오늘의 일일 퀘스트를 생성·로드합니다.
             questService.load(player);
+            // 0.7.0: 활성 현상수배(royrpg_bounties)가 있으면 나침반을 다시 챙겨 줍니다.
+            if (bountyService != null) {
+                bountyService.onJoin(player);
+            }
             sidebarHud.refreshNow(player);
         }
 
@@ -454,6 +496,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             toggles.unload(id);
             if (questService != null) {
                 questService.unload(player);
+            }
+            if (bountyService != null) {
+                bountyService.onQuit(player);
             }
             xpBossBar.clearPlayer(player);
             sidebarHud.clearPlayer(id);
@@ -592,6 +637,16 @@ public final class RoyRPGPlugin extends JavaPlugin {
         return mobScalingService;
     }
 
+    /** 0.7.0 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종). */
+    public SpecialMobFactory specialMobFactory() {
+        return specialMobFactory;
+    }
+
+    /** 0.7.0 현상수배(ELITE_HUNT) · 🧭 토벌 나침반 서비스. */
+    public BountyService bountyService() {
+        return bountyService;
+    }
+
     /**
      * 0.4.0 관리자 초기화: RoyRPG 쪽(무기 숙련도·보조직업·활성 직업·쿨타임·일일 코인 캡)을 처음 상태로 되돌립니다.
      * RoyCore의 출석·코인까지 함께 초기화하려면 {@link RoyCorePlugin#getAttendanceService()#resetAll(UUID)} 또는
@@ -606,6 +661,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
             // 0.5.0: 일일 퀘스트 기록도 삭제 — 다음 접근 때 새 2개가 바로 재생성됩니다.
             if (questService != null) {
                 questService.resetPlayer(playerId);
+            }
+            // 0.7.0: 현상수배 행·토벌 나침반·대상 정리
+            if (bountyService != null) {
+                bountyService.resetPlayer(playerId);
             }
             Player online = getServer().getPlayer(playerId);
             if (online != null && online.isOnline()) {

@@ -152,7 +152,7 @@ public final class RpgConfig {
     }
 
     public boolean fChainDefaultEnabled() {
-        return getBoolean("skills.f-chain.default-enabled", true);
+        return getBoolean("skills.f-chain.default-enabled", false);
     }
 
     public String fChainArmSound() {
@@ -202,9 +202,9 @@ public final class RpgConfig {
     public static final String DEFAULT_FCHAIN_FORMAT_OFF =
             "<gray>✦ 스킬 모드 OFF</gray> <dark_gray>·</dark_gray> <gray>Shift+F 2번으로 켜기</gray>";
     public static final String DEFAULT_FCHAIN_FORMAT_ON =
-            "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 | {first} / {second}</gray>";
+            "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 → [좌] {first} / [우] {second}</gray>";
     public static final String DEFAULT_FCHAIN_FORMAT_ARMED =
-            "<yellow>▶</yellow> <white>[F] {first}</white> <dark_gray>·</dark_gray> <white>[좌] {second}</white> <dark_gray>·</dark_gray> <dark_gray>[우] {third}</dark_gray> <gray>({seconds}초)</gray>";
+            "<yellow>▶</yellow> <white>[좌] {first}</white> <dark_gray>·</dark_gray> <white>[우] {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>";
 
     // --- skills.hud (0.2.0) ---
     public boolean skillHudActionbarEnabled() {
@@ -613,5 +613,191 @@ public final class RpgConfig {
 
     public String sidebarPartyOffline() {
         return getString("sidebar.party-offline", "<white>{name}</white> <gray>오프라인</gray>");
+    }
+
+    // --- 0.7.0 정예 몬스터 (special.*) ---
+    public boolean specialEnabled() {
+        return getBoolean("special.enabled", true);
+    }
+
+    /** B안: Frontier 자연 스폰(NATURAL) 몹을 정예로 승격할지 여부 (관리자 GUI 토글 special.wild-enabled). */
+    public boolean specialWildEnabled() {
+        return getBoolean("special.wild-enabled", true);
+    }
+
+    public double specialWildSpawnChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("special.wild-spawn-chance", 0.04)));
+    }
+
+    public List<String> specialWildSpawnReasons() {
+        return getStringList("special.wild-spawn-reasons");
+    }
+
+    public double specialWildCapRadius() {
+        return Math.max(1.0, getDouble("special.wild-cap-radius", 64.0));
+    }
+
+    public int specialWildCapCount() {
+        return Math.max(0, getInt("special.wild-cap-count", 2));
+    }
+
+    public boolean specialNameVisible() {
+        return getBoolean("special.name-visible", true);
+    }
+
+    public String specialNameFormat() {
+        return getString("special.name-format", "[{tier}] {element} {role} {mob}");
+    }
+
+    public double specialMaxTotalHpMultiplier() {
+        return Math.max(1.0, getDouble("special.max-total-hp-multiplier", 3.0));
+    }
+
+    public int specialAuraIntervalTicks() {
+        return Math.max(5, Math.min(200, getInt("special.aura-interval-ticks", 20)));
+    }
+
+    public double specialAuraNearRadius() {
+        return Math.max(0.0, getDouble("special.aura-near-radius", 32.0));
+    }
+
+    public int specialAuraParticleCount() {
+        return Math.max(1, Math.min(16, getInt("special.aura-particle-count", 2)));
+    }
+
+    public int specialMaxDailyCoins() {
+        return Math.max(0, getInt("special.max-daily-coins", 6));
+    }
+
+    public double specialTierDouble(com.roy.royrpg.special.SpecialTier tier, String key, double def) {
+        if (tier == null) {
+            return def;
+        }
+        return getDouble("special." + tier.configKey() + "." + key, def);
+    }
+
+    public int specialTierInt(com.roy.royrpg.special.SpecialTier tier, String key, int def) {
+        if (tier == null) {
+            return def;
+        }
+        return getInt("special." + tier.configKey() + "." + key, def);
+    }
+
+    public double specialTierScale(com.roy.royrpg.special.SpecialTier tier) {
+        double def = tier == com.roy.royrpg.special.SpecialTier.BOSS ? 1.40 : 1.15;
+        return Math.max(0.5, Math.min(4.0, specialTierDouble(tier, "scale", def)));
+    }
+
+    public double specialTierHpMultiplier(com.roy.royrpg.special.SpecialTier tier) {
+        double def = tier == com.roy.royrpg.special.SpecialTier.BOSS ? 3.0 : 1.5;
+        return Math.max(1.0, specialTierDouble(tier, "hp-multiplier", def));
+    }
+
+    public double specialTierAtkMultiplier(com.roy.royrpg.special.SpecialTier tier) {
+        double def = tier == com.roy.royrpg.special.SpecialTier.BOSS ? 1.5 : 1.25;
+        return Math.max(1.0, specialTierDouble(tier, "atk-multiplier", def));
+    }
+
+    /** 정예/보스 처치 XP 배율 (ELITE 2.0 / BOSS 3.0). */
+    public double specialTierXpMultiplier(com.roy.royrpg.special.SpecialTier tier) {
+        double def = tier == com.roy.royrpg.special.SpecialTier.BOSS ? 3.0 : 2.0;
+        return Math.max(1.0, specialTierDouble(tier, "xp-multiplier", def));
+    }
+
+    public int specialTierCoinMin(com.roy.royrpg.special.SpecialTier tier) {
+        return Math.max(1, specialTierInt(tier, "coin-min", 1));
+    }
+
+    public int specialTierCoinMax(com.roy.royrpg.special.SpecialTier tier) {
+        int min = specialTierCoinMin(tier);
+        return Math.max(min, specialTierInt(tier, "coin-max", 2));
+    }
+
+    public double specialRoleDouble(com.roy.royrpg.special.SpecialRole role, String key, double def) {
+        if (role == null) {
+            return def;
+        }
+        return getDouble("special.roles." + role.configKey() + "." + key, def);
+    }
+
+    public int specialRoleInt(com.roy.royrpg.special.SpecialRole role, String key, int def) {
+        if (role == null) {
+            return def;
+        }
+        return getInt("special.roles." + role.configKey() + "." + key, def);
+    }
+
+    public String specialRoleString(com.roy.royrpg.special.SpecialRole role, String key, String def) {
+        if (role == null) {
+            return def;
+        }
+        return getString("special.roles." + role.configKey() + "." + key, def);
+    }
+
+    public double specialElementDouble(com.roy.royrpg.special.SpecialElement element, String key, double def) {
+        if (element == null) {
+            return def;
+        }
+        return getDouble("special.elements." + element.configKey() + "." + key, def);
+    }
+
+    public int specialElementInt(com.roy.royrpg.special.SpecialElement element, String key, int def) {
+        if (element == null) {
+            return def;
+        }
+        return getInt("special.elements." + element.configKey() + "." + key, def);
+    }
+
+    // --- 0.7.0 현상수배 퀘스트(ELITE_HUNT) + 🧭 토벌 나침반 (bounty.*) ---
+    /** quests.daily.elite-bounty-chance: 슬롯 2 랜덤 풀에 ELITE_HUNT가 포함될 확률 (기본 0.40). */
+    public double eliteBountyChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("quests.daily.elite-bounty-chance", 0.40)));
+    }
+
+    public boolean bountyEnabled() {
+        return getBoolean("bounty.enabled", true);
+    }
+
+    public double bountyMinDistance() {
+        return Math.max(16.0, getDouble("bounty.min-distance", 120.0));
+    }
+
+    public double bountyMaxDistance() {
+        return Math.max(bountyMinDistance(), getDouble("bounty.max-distance", 250.0));
+    }
+
+    public int bountySpawnAttempts() {
+        return Math.max(1, Math.min(128, getInt("bounty.spawn-attempts", 24)));
+    }
+
+    public String bountyCompassName() {
+        return getString("bounty.compass-name", "<aqua><bold>🧭 토벌 나침반</bold></aqua>");
+    }
+
+    public int bountyActionbarIntervalTicks() {
+        return Math.max(5, Math.min(100, getInt("bounty.actionbar-interval-ticks", 15)));
+    }
+
+    public String bountyActionbarFormat() {
+        return getString("bounty.actionbar-format",
+                "🧭 <yellow>[정예] {label}</yellow> <gray>·</gray> <white>{direction} {distance}m</white>");
+    }
+
+    public String bountyActionbarOtherWorldFormat() {
+        return getString("bounty.actionbar-other-world-format",
+                "🧭 <yellow>[정예] {label}</yellow> <gray>·</gray> <white>{world}</white>");
+    }
+
+    public String bountyActionbarMissingFormat() {
+        return getString("bounty.actionbar-missing-format",
+                "🧭 <yellow>[정예] {label}</yellow> <gray>·</gray> <red>대상 사라짐</red> <gray>(나침반 우클릭 재추적)</gray>");
+    }
+
+    public double bountyGlowRadius() {
+        return Math.max(1.0, getDouble("bounty.glow-radius", 30.0));
+    }
+
+    public long bountyRetrackCooldownMillis() {
+        return Math.max(0L, getLong("bounty.retrack-cooldown-seconds", 60L)) * 1000L;
     }
 }

@@ -10,6 +10,7 @@ import com.roy.royrpg.job.JobType;
 import com.roy.royrpg.quest.DailyQuest;
 import com.roy.royrpg.quest.QuestBoardGui;
 import com.roy.royrpg.quest.QuestService;
+import com.roy.royrpg.quest.QuestType;
 import com.roy.royrpg.settings.PlayerToggleService.SidebarItem;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.skill.SkillService;
@@ -161,6 +162,8 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_TOGGLE_SIDEBAR = 15;
     // 0.6.0: Frontier 동적 난이도 ON/OFF (scaling.enabled)
     public static final int SLOT_TOGGLE_SCALING = 16;
+    // 0.7.0: 정예 몹 스폰(Frontier) ON/OFF (special.wild-enabled — B안 야생 자연 스폰 정예 승격)
+    public static final int SLOT_TOGGLE_SPECIAL = 17;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
     private static final String MSG_NO_PERM = "<red>권한이 없습니다.</red>";
@@ -383,6 +386,7 @@ public final class RoyMenu implements Listener, TabExecutor {
         inventory.setItem(QUESTS_SLOT_INFO, icon(Material.LECTERN, "<yellow><bold>보상 수령 안내</bold></yellow>",
                 List.of("<yellow>보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.</yellow>",
                         "<gray>게시판 독서대를 우클릭해 완료된 퀘스트를 클릭하세요.</gray>",
+                        "<aqua>정예 토벌(미달성)은 여기서 클릭하면 토벌 나침반을 받습니다.</aqua>",
                         "<gray>내 잔액: <gold>" + balance + " 코인</gold></gray>"), false));
         inventory.setItem(SLOT_BACK, backButton());
     }
@@ -618,6 +622,13 @@ public final class RoyMenu implements Listener, TabExecutor {
                 List.of("<gray>scaling.enabled (Frontier 월드 전용)</gray>",
                         "<gray>Homestead·Haven·분리 월드는 100% 바닐라 유지</gray>",
                         "<dark_gray>무기 숙련도 + 장비 점수로 몹 HP/공격력 스케일링</dark_gray>"), scaling));
+        // 0.7.0: 정예 몹 스폰(Frontier) ON/OFF — special.wild-enabled (B안 자연 스폰 4% 승격)
+        boolean specialWild = plugin.getConfig().getBoolean("special.wild-enabled", true);
+        inventory.setItem(SLOT_TOGGLE_SPECIAL, icon(Material.SKELETON_SKULL,
+                "<green><bold>정예 몹 스폰(Frontier): " + onOff(specialWild) + "</bold></green>",
+                List.of("<gray>special.wild-enabled (Frontier 월드 전용)</gray>",
+                        "<gray>자연 스폰 몹 4% 확률로 [정예] 승격 · 반경 64m 2마리 상한</gray>",
+                        "<dark_gray>Homestead·Haven·분리 월드는 100% 바닐라 유지</dark_gray>"), specialWild));
         inventory.setItem(SLOT_BACK, backButton());
     }
 
@@ -775,6 +786,11 @@ public final class RoyMenu implements Listener, TabExecutor {
             } else if (quest.completed()) {
                 // 완료 상태여도 /roy에서는 수령 불가 — 반드시 등록된 마을 게시판 독서대에서만 수령합니다.
                 Msg.send(player, plugin, "quest-claim-at-board", Map.of());
+            } else if (quest.type() == QuestType.ELITE_HUNT) {
+                // 0.7.0: 미달성 정예 토벌 클릭 → Frontier에서 현상수배 소환 + 🧭 토벌 나침반 지급
+                if (plugin.bountyService() != null) {
+                    plugin.bountyService().requestBounty(player, quest);
+                }
             } else {
                 Msg.send(player, plugin, "quest-not-complete", Map.of(
                         "progress", String.valueOf(quest.progress()),
@@ -1039,6 +1055,7 @@ public final class RoyMenu implements Listener, TabExecutor {
             case SLOT_TOGGLE_LEAF -> toggleBoolean(admin, "jobs.lumberjack.fast-leaf-decay.enabled", "FastLeafDecay");
             case SLOT_TOGGLE_SPEED_JUMP -> toggleBoolean(admin, "enchants.allow-speed-with-double-jump", "신속↔2단 점프 허용(배타 OFF)");
             case SLOT_TOGGLE_SCALING -> toggleBoolean(admin, "scaling.enabled", "동적 난이도(Frontier)");
+            case SLOT_TOGGLE_SPECIAL -> toggleBoolean(admin, "special.wild-enabled", "정예 몹 스폰(Frontier)");
             case SLOT_TOGGLE_SIDEBAR -> {
                 boolean next = !plugin.rpgConfig().sidebarEnabled();
                 saveConfigValue("sidebar.enabled", next);
