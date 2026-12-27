@@ -41,6 +41,8 @@ public class RoyVisualPlugin extends JavaPlugin {
         if (Bukkit.getPluginManager().isPluginEnabled("RoyRPG")) {
             Bukkit.getPluginManager().registerEvents(new com.roy.royvisual.wave.WaveVisualListener(this), this);
             getLogger().info("RoyVisual Wave 연출 활성화");
+            Bukkit.getPluginManager().registerEvents(new com.roy.royvisual.tower.TowerVisualListener(this), this);
+            getLogger().info("RoyVisual Tower 연출 활성화");
         }
         getLogger().info("RoyVisual 계절 파티클 활성화");
     }
