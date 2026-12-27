@@ -7,4 +7,4 @@ include("roy-core")
 include("roy-rpg")
 
 // 3차 모듈 — 구현을 시작할 때 아래 주석을 해제하면 `./gradlew build`에 자동으로 포함됩니다.
-// include("roy-visual") // RoyVisual — 계절, 코스튬 (리소스팩·패킷 의존)
+include("roy-visual") // RoyVisual — 계절 파티클 (방글이 담당)
