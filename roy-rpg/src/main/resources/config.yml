@@ -1,6 +1,14 @@
 # ============================================================
-#  RoyRPG 0.7.1 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.8.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 0.8.0 변경(기본값): Frontier Wave 이벤트 (wave.*) — C-1
+#      · 도전장의 뿔피리(Material.GOAT_HORN · PDC roymc:wave_summon_item) 우클릭 — Frontier 월드 + 마을 보호 반경 밖에서만 시작
+#      · 획득 3경로: 출석 상점 50코인(royrpg:wave_horn) · 정예 20%/보스 100% 드롭 · 일일 퀘스트 WAVE_CLEAR 1개 자동 지급
+#      · 총 5웨이브 · 동시 생존 24마리 상한(초과분은 큐 대기) · 마지막 웨이브 BOSS + 정예 · 파티원 자동 참여
+#      · 정리: 전원 이탈(20초 유예) / 전멸 / 시간 초과 / 관리자 중지 / 서버 종료 → 잔여 몹 100% 제거 + 보스바 정리 + RoyWaveEndEvent
+#      · 보상: 출석 코인 5~8(하루 캡 10, royrpg_wave_coins) + 무기 숙련도 XP 보너스 60(Frontier 전용) + 보스 드롭
+#      · 커스텀 이벤트 4종(com.roy.royrpg.api.event.RoyWave{Start,Step,Boss,End}Event) — RoyVisual 연동
+#      · 웨이브 진행 중 참가자의 XP 3초 보스바 억제 → 종료 시 자동 복귀
 #  - 0.7.1 변경(기본값): 무기 숙련도 XP 월드 제한 — weapon.frontier-only-xp: true
 #      · true(기본): Frontier 월드에서만 무기 숙련도 XP(타격·처치·파티 공유) 획득 — Homestead·Haven·분리 월드(Arcade·Atelier)는 0
 #      · false: 기존(0.7.0)처럼 분리 월드(worlds.disabled) 제외 모든 월드에서 획득
@@ -29,14 +37,15 @@
 #  - 0.4.0: 5번째 보조직업 농부 · 사이드바 · XP 보스바 · 레벨업 타이틀 · /roy 통합 GUI 허브
 #  - 0.3.0: 2차 특수 인챈트 10종(총 20종) · 대기 5건 · f_chain 입력(기본) · 보조직업 4종
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
-#  - 0.7.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#  - 0.8.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#    0.7.1/0.7.0(config-version 8) → config-v0.7.1.bak.yml
 #    0.6.0(config-version 7) → config-v0.6.0.bak.yml
 #    0.5.1/0.5.0(config-version 6) → config-v0.5.1.bak.yml
 #    0.4.0(config-version 5) → config-v0.4.0.bak.yml / 0.3.0(config-version 4) → config-v0.3.0.bak.yml
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 8
+config-version: 9
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -525,6 +534,9 @@ quests:
     reset-hour: 5
     # 0.7.0: 슬롯 2(랜덤) 풀에 ELITE_HUNT(정예 토벌)가 포함될 확률 — 0.40 = 40% (0이면 기존 4종만)
     elite-bounty-chance: 0.40
+    # 0.8.0: 슬롯 2(랜덤) 후보에 WAVE_CLEAR(웨이브 돌파) 포함 여부 — true면 채집 3종·농사·웨이브 5종 중 1종
+    #  WAVE_CLEAR가 생성되면 해당 플레이어에게 도전장의 뿔피리 1개를 자동 지급합니다(DB horn_granted 플래그로 중복 방지)
+    include-wave-quest: true
     hunt:
       target-name: "적대 몬스터"
       # 일반 적대 몹만 인정 (보스·동물·소환사 등 제외)
@@ -591,6 +603,13 @@ quests:
     #  현상수배 전용 소환 정예 또는 야생 자연 스폰 정예 둘 다 처치 시 +1 (파티 share-hunt-quest 동일 적용)
     elite_hunt:
       target-name: "정예 몬스터"
+      min-goal: 1
+      max-goal: 1
+      min-reward: 5
+      max-reward: 7
+    # 0.8.0 웨이브 돌파 — 슬롯 2 후보(include-wave-quest: true). Frontier Wave 1회 클리어로 달성 (보상은 게시판 수령)
+    wave_clear:
+      target-name: "Frontier 웨이브"
       min-goal: 1
       max-goal: 1
       min-reward: 5
@@ -706,6 +725,89 @@ bounty:
   retrack-cooldown-seconds: 60
 
 # ------------------------------------------------------------
+# 0.8.0 Frontier Wave 이벤트 (WaveService · C-1)
+#  - 소환 아이템: 도전장의 뿔피리 (GOAT_HORN · PDC roymc:wave_summon_item) 우클릭
+#      · Frontier 월드 + 마을 보호 반경 밖에서만 시작 (그 외에는 소모 없이 안내만)
+#      · 이미 진행 중인 Wave(본인·같은 파티)나 동시 실행 상한 초과면 소모 없이 안내
+#      · 획득: 출석 상점 50코인(action royrpg:wave_horn) · 정예/보스 드롭 · 일일 퀘스트 WAVE_CLEAR 1개 지급
+#  - 1 ~ total-waves-1 은 일반+정예, 마지막 웨이브는 BOSS + 정예 + 일반 (SpecialMobFactory 재사용)
+#  - 동시 생존 상한(max-alive-mobs) 초과분은 큐 대기 후 처치되면 추가 스폰
+#  - 정리: 전원 이탈(leave-grace-seconds 유예) / 전멸(사망) / 시간 초과 / 관리자 중지(/royrpg wave stop) / 서버 종료
+#      → 잔여 Wave 몹 100% 제거 + 보스바 정리 + RoyWaveEndEvent 발행
+#  - 보상(클리어): 출석 코인(coin-min~coin-max · 하루 daily-coin-cap, royrpg_wave_coins 별도 캡)
+#      + 참가자 전원 무기 숙련도 XP 보너스(Frontier 전용 규칙 준수) + 보스 드롭
+#  - RoyVisual 연동 이벤트: com.roy.royrpg.api.event.RoyWave{Start,Step,Boss,End}Event
+#      (RoyVisual 미설치여도 기본 보스바 + 채팅 알림으로 동작)
+# ------------------------------------------------------------
+wave:
+  enabled: true
+  total-waves: 5
+  # 동시 생존 상한 — 초과분은 큐에 대기했다가 처치되면 추가 스폰
+  max-alive-mobs: 24
+  # 동시 실행 세션 상한 (N95·6GB 기본 1)
+  max-active-sessions: 1
+  time-limit-seconds: 300
+  # 참가자가 이 반경을 벗어나거나 오프라인이면 이탈로 보고, 전원 이탈 상태가 이 시간(초) 지속되면 실패
+  leave-grace-seconds: 20
+  # 시작 시 같은 월드 + 이 반경 안의 파티원 자동 참여
+  participant-radius: 48.0
+  # 이 반경 밖을 이탈로 판정
+  leave-radius: 64.0
+  tick-interval-ticks: 5
+  # 세션 동안 중심 청크 ± radius 강제 로드 (종료 시 해제)
+  force-load-chunks: true
+  force-load-chunk-radius: 2
+  bossbar:
+    color: "RED"            # PINK | BLUE | RED | GREEN | YELLOW | PURPLE | WHITE
+    overlay: "NOTCHED_10"   # SOLID | NOTCHED_6 | NOTCHED_10 | NOTCHED_12 | NOTCHED_20
+    format: "🌊 웨이브 {wave}/{waves} · 남은 적 {remaining} · 남은 시간 {time}"
+  spawn:
+    # 시작 위치 주변 안전 지면 탐색 반경(블록) — 용암·물·벽·공중·보호 구역 회피, 실패 시 시작자 근처 폴백
+    min-radius: 12.0
+    max-radius: 24.0
+    # 틱마다 스폰하는 최대 수 · 위치 탐색 시도 횟수
+    batch-size: 4
+    attempts: 24
+  waves:
+    normal:
+      # i번째 일반 웨이브 몹 수 = base-count + (i-1) * count-per-wave  (기본 6·8·10·12)
+      base-count: 6
+      count-per-wave: 2
+      # 이번 웨이브 몹 중 정예 비율 (반올림 — 기본 6→1·8→2·10→2·12→2)
+      elite-chance: 0.20
+      mob-types:
+        - ZOMBIE
+        - SKELETON
+        - SPIDER
+        - CREEPER
+        - HUSK
+        - DROWNED
+        - STRAY
+        - BOGGED
+        - WITCH
+        - PILLAGER
+        - VINDICATOR
+    final:
+      # 마지막 웨이브: BOSS + 정예 + 일반 (기본 1 + 2 + 4 = 7마리)
+      boss-count: 1
+      elite-count: 2
+      normal-count: 4
+      boss-type: "ZOMBIE"
+      boss-role: "CHARGER"      # CHARGER | ARMORED | BOMBER | SUMMONER | SNIPER
+      boss-element: "IRON"      # FIRE | FROST | POISON | IRON | RANDOM
+  drops:
+    # 특수 몬스터 처치 시 도전장의 뿔피리 드롭 확률
+    elite-horn-chance: 0.20
+    boss-horn-chance: 1.0
+  rewards:
+    coin-min: 5
+    coin-max: 8
+    # 웨이브 클리어 출석 코인 일일 캡 (보조직업·정예 캡과 분리 — royrpg_wave_coins 테이블)
+    daily-coin-cap: 10
+    # 클리어 시 참가자 전원에게 주는 무기 숙련도 XP 보너스 (손에 든 무기 계열 · Frontier 전용 규칙 준수)
+    weapon-xp-bonus: 60.0
+
+# ------------------------------------------------------------
 # 0.6.0 파티 시스템 (PartyService)
 #  - 최대 party.max-size명. 혼자는 솔로(1인 파티)로 배율 1.0.
 #  - persist: true면 royrpg_parties · royrpg_party_members에 저장해 재시작·재접속 후에도 유지 (false면 남은 파티 기록 정리)
@@ -818,7 +920,7 @@ messages:
   no-permission: "<red>권한이 없습니다.</red>"
   player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
   reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
-  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|info></yellow>"
+  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|info></yellow>"
   unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
   skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
   skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
@@ -936,3 +1038,26 @@ messages:
   bounty-target-lost: "<red>토벌 대상이 다른 플레이어에게 처치되었습니다.</red> <gray>📜 일일 퀘스트에서 다시 클릭해 새 대상을 받으세요.</gray>"
   bounty-not-active: "<gray>진행 중인 토벌이 없습니다.</gray> <yellow>📜 일일 퀘스트</yellow>에서 <white>정예 토벌</white>을 클릭하세요."
   bounty-spawn-failed: "<red>토벌 대상 스폰에 실패했습니다.</red> <gray>Frontier에서 다시 시도해 주세요.</gray>"
+  # ---- 0.8.0 Frontier Wave ----
+  wave-usage: "<yellow>/royrpg wave <give <플레이어> [수량]|start [플레이어]|stop></yellow>"
+  wave-disabled: "<gray>웨이브가 비활성화되어 있습니다.</gray>"
+  wave-frontier-only: "<yellow>도전장의 뿔피리는 Frontier 월드의 마을 보호 구역 밖에서만 사용할 수 있습니다.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
+  wave-protected: "<yellow>마을 보호 구역 안에서는 Wave를 시작할 수 없습니다.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
+  wave-already-active: "<yellow>이미 진행 중인 Wave에 참여 중입니다.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
+  wave-cap-reached: "<yellow>지금은 다른 Wave가 진행 중입니다. 잠시 후 다시 시도하세요.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
+  wave-started: "<gradient:#38bdf8:#818cf8><bold>🌊 Frontier Wave 시작!</bold></gradient> <gray>총 {waves}웨이브 · 제한 {time}초 · 참가자 {participants}명</gray>"
+  wave-joined: "<gray>파티원 <white>{player}</white>의 Wave에 합류했습니다. (총 {waves}웨이브)</gray>"
+  wave-step: "<aqua>🌊 웨이브 <white>{wave}/{waves}</white></aqua> <gray>· 남은 적 <white>{remaining}</white></gray>"
+  wave-boss-wave: "<dark_red><bold>☠ 최종 웨이브 — 보스 등장!</bold></dark_red> <gray>남은 적 {remaining}</gray>"
+  wave-boss-spawn: "<dark_red><bold>☠ 보스 {boss} 등장!</bold></dark_red>"
+  wave-cleared: "<gradient:#38bdf8:#818cf8><bold>🌊 Wave 클리어!</bold></gradient> <gray>{waves}웨이브 돌파 · 출석 코인 +{coins} · 무기 숙련도 +{xp} XP</gray>"
+  wave-coin-capped: "<gray>오늘 웨이브 코인 한도({cap}코인)에 도달해 추가 코인은 지급되지 않았습니다.</gray>"
+  wave-failed-dead: "<red>웨이브 실패 — 모든 참가자가 쓰러졌습니다.</red>"
+  wave-failed-timeout: "<red>웨이브 실패 — 제한 시간이 지났습니다.</red>"
+  wave-failed-left: "<red>웨이브 실패 — 모든 참가자가 이탈했습니다.</red>"
+  wave-cancelled: "<gray>웨이브가 취소되었습니다.</gray>"
+  wave-horn-given: "<green>{player}에게 도전장의 뿔피리 {amount}개를 지급했습니다.</green>"
+  wave-horn-received: "<light_purple>도전장의 뿔피리 {amount}개를 받았습니다.</light_purple>"
+  wave-horn-full-drop: "<yellow>인벤토리가 가득 차 도전장의 뿔피리를 발밑에 떨어뜨렸습니다.</yellow>"
+  wave-quest-horn-granted: "<aqua>오늘의 웨이브 퀘스트용 <white>도전장의 뿔피리</white> 1개를 받았습니다.</aqua> <gray>(/roy → 📜 일일 퀘스트)</gray>"
+  wave-stopped: "<gray>진행 중인 Wave {count}개를 중지했습니다.</gray>"

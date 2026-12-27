@@ -47,6 +47,9 @@ import com.roy.royrpg.skill.SkillService;
 import com.roy.royrpg.special.SpecialMobFactory;
 import com.roy.royrpg.special.SpecialMobListener;
 import com.roy.royrpg.weapon.WeaponProficiencyService;
+import com.roy.royrpg.wave.WaveItemFactory;
+import com.roy.royrpg.wave.WaveListener;
+import com.roy.royrpg.wave.WaveService;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -86,16 +89,19 @@ import org.bukkit.scheduler.BukkitTask;
  * + 현상수배 퀘스트 ELITE_HUNT와 🧭 토벌 나침반(BountyService — CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · royrpg_bounties).
  * 0.7.1 — 무기 숙련도 XP 월드 제한: weapon.frontier-only-xp(기본 true)면 Frontier 월드에서만 무기 숙련도 XP를 획득합니다
  * (Homestead·Haven·분리 월드 0 · 타격·처치·파티 공유 XP 모두 WeaponProficiencyService.addXp 한 곳에서 차단 · config-version 8 유지).
+ * 0.8.0 — Frontier Wave 이벤트(C-1): 도전장의 뿔피리(PDC roymc:wave_summon_item) · 5웨이브 · 동시 생존 24마리 상한 ·
+ * 마지막 웨이브 BOSS(SpecialMobFactory 재사용) · 파티 자동 참여 · 이탈/전멸/시간초과/취소 정리 · 출석 코인(일일 캡 royrpg_wave_coins)
+ * · 무기 숙련도 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종(com.roy.royrpg.api.event) · XP 보스바 억제/복귀 · 퀘스트 WAVE_CLEAR.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
-     * 0.7.1/0.7.0 config-version 8 (0.7.1은 config-version을 8로 유지 — 새 키 weapon.frontier-only-xp는 기본값 true로 안전 로드).
+     * 0.8.0 config-version 9 (0.7.1/0.7.0의 config-version 8은 config-v0.7.1.bak.yml로 백업 후 교체).
      * 0.6.0(config-version 7)은 config-v0.6.0.bak.yml, 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml,
      * 0.4.0(config-version 5)은 config-v0.4.0.bak.yml, 0.3.0(config-version 4)은 config-v0.3.0.bak.yml,
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 8;
+    public static final int CURRENT_CONFIG_VERSION = 9;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -135,6 +141,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private SpecialMobFactory specialMobFactory;
     private SpecialMobListener specialMobListener;
     private BountyService bountyService;
+    private WaveService waveService;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -209,6 +216,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         specialMobListener = new SpecialMobListener(this, specialMobFactory);
         bountyService = new BountyService(this, specialMobFactory);
         bountyService.load();
+        // 0.8.0: Frontier Wave 이벤트 서비스 (C-1) — 뿔피리 소환·5웨이브·보스·커스텀 이벤트 4종
+        waveService = new WaveService(this);
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -229,6 +238,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(mobScalingService, this);
         getServer().getPluginManager().registerEvents(specialMobListener, this);
         getServer().getPluginManager().registerEvents(bountyService, this);
+        getServer().getPluginManager().registerEvents(new WaveListener(this), this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -245,6 +255,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         // 0.7.0: 정예 오라 파티클(경량) + 토벌 나침반 액션바/근접 발광 타이머
         specialMobFactory.start();
         bountyService.start();
+        waveService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -263,13 +274,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.7.1 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.8.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
                 + ", 동적난이도=" + rpgConfig.scalingEnabled()
                 + ", 정예몹=" + rpgConfig.specialEnabled() + "/야생승격" + rpgConfig.specialWildEnabled()
                 + ", 현상수배=" + rpgConfig.bountyEnabled()
+                + ", 웨이브=" + rpgConfig.waveEnabled() + "/" + rpgConfig.waveTotalWaves() + "웨이브/생존상한" + rpgConfig.waveMaxAliveMobs()
                 + ", 무기XP=" + (rpgConfig.weaponFrontierOnlyXp() ? "Frontier전용" : "전월드") + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
@@ -346,12 +358,18 @@ public final class RoyRPGPlugin extends JavaPlugin {
             if (bountyService != null) {
                 bountyService.stop();
             }
+            if (waveService != null) {
+                // 서버 종료: 잔여 Wave 몹 100% 제거 + 보스바 정리 + RoyWaveEndEvent(CANCELLED) 발행
+                waveService.shutdown();
+            }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
                         : RoyCorePlugin.instanceOrNull().getAttendanceShop();
                 if (shop != null) {
                     shop.registerHandler("royrpg:skill_book", null);
                     shop.registerGuard("royrpg:skill_book", null);
+                    shop.registerHandler("royrpg:wave_horn", null);
+                    shop.registerGuard("royrpg:wave_horn", null);
                 }
             }
         } finally {
@@ -386,6 +404,13 @@ public final class RoyRPGPlugin extends JavaPlugin {
             return core.getAttendanceService().grantItemsSafely(player, books, "shop:" + item.id());
         });
         shop.registerGuard("royrpg:skill_book", (player, item) -> true);
+        // 0.8.0: 출석 상점 50코인 Wave 소환 아이템(도전장의 뿔피리) — RoyCore 1.4.2 shop.wave_horn.action
+        shop.registerHandler("royrpg:wave_horn", (player, item) -> {
+            int amount = Math.max(1, item.rewardAmount());
+            return core.getAttendanceService().grantItemsSafely(player, WaveItemFactory.createStacks(amount),
+                    "shop:" + item.id());
+        });
+        shop.registerGuard("royrpg:wave_horn", (player, item) -> true);
     }
 
     private SpecialEnchant pickShopEnchant() {
@@ -434,6 +459,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (bountyService != null) {
             bountyService.restartTask();
         }
+        if (waveService != null) {
+            waveService.reload();
+        }
     }
 
     /**
@@ -460,13 +488,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 5 ? "config-v0.4.0.bak.yml"
                 : version == 6 ? "config-v0.5.1.bak.yml"
                 : version == 7 ? "config-v0.6.0.bak.yml"
+                : version == 8 ? "config-v0.7.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.7.1 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.8.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -649,6 +678,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.7.0 현상수배(ELITE_HUNT) · 🧭 토벌 나침반 서비스. */
     public BountyService bountyService() {
         return bountyService;
+    }
+
+    /** 0.8.0 Frontier Wave 이벤트 서비스. */
+    public WaveService waveService() {
+        return waveService;
     }
 
     /**

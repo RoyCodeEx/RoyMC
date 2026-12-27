@@ -131,6 +131,7 @@ public final class SidebarHudService {
             case FISHING -> "낚시";
             case FARMING -> "농사";
             case ELITE_HUNT -> "정예";
+            case WAVE_CLEAR -> "웨이브";
         };
     }
 

@@ -12,9 +12,16 @@ public final class DailyQuest {
     private final int reward;
     private int progress;
     private boolean claimed;
+    /** 0.8.0: WAVE_CLEAR 퀘스트용 도전장의 뿔피리를 이미 지급했는지 (DB horn_granted 플래그). */
+    private boolean hornGranted;
 
     public DailyQuest(int slot, QuestType type, String targetId, String targetName,
                       int goal, int reward, int progress, boolean claimed) {
+        this(slot, type, targetId, targetName, goal, reward, progress, claimed, false);
+    }
+
+    public DailyQuest(int slot, QuestType type, String targetId, String targetName,
+                      int goal, int reward, int progress, boolean claimed, boolean hornGranted) {
         this.slot = slot;
         this.type = type;
         this.targetId = targetId;
@@ -23,6 +30,7 @@ public final class DailyQuest {
         this.reward = Math.max(1, reward);
         this.progress = Math.max(0, Math.min(this.goal, progress));
         this.claimed = claimed;
+        this.hornGranted = hornGranted;
     }
 
     public int slot() {
@@ -63,6 +71,15 @@ public final class DailyQuest {
 
     void setClaimed(boolean claimed) {
         this.claimed = claimed;
+    }
+
+    /** 0.8.0: WAVE_CLEAR 퀘스트 뿔피리 지급 플래그. */
+    public boolean hornGranted() {
+        return hornGranted;
+    }
+
+    void setHornGranted(boolean hornGranted) {
+        this.hornGranted = hornGranted;
     }
 
     /** 목표 달성 여부 (보상 수령 가능 상태). */

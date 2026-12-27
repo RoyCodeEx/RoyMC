@@ -108,6 +108,8 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_SETTINGS = 14;
     public static final int SLOT_QUEST = 15;
     public static final int SLOT_PARTY = 16;
+    /** 0.8.0: Frontier Wave 상태·보유 뿔피리 안내 (읽기 전용 — 클릭해도 시작하지 않음). */
+    public static final int SLOT_WAVE = 17;
     public static final int SLOT_ADMIN = 26;
     public static final int SLOT_BACK = 22;
     // QUESTS (0.5.0 — 진행 현황 보기 전용, 보상 수령은 마을 게시판 독서대에서만)
@@ -364,6 +366,20 @@ public final class RoyMenu implements Listener, TabExecutor {
             partyLore.add("<yellow>클릭 → 파티 화면</yellow>");
         }
         inventory.setItem(SLOT_PARTY, icon(Material.PLAYER_HEAD, "<aqua><bold>🤝 파티</bold></aqua>", partyLore, true));
+        // 0.8.0: Frontier Wave 상태·보유 뿔피리 안내 (소환/강제 시작 버튼 없음 — 뿔피리 우클릭으로만 발동)
+        List<String> waveLore = new ArrayList<>();
+        var waveService = plugin.waveService();
+        var myWave = waveService == null || viewer == null ? null : waveService.sessionOfPlayer(viewer.getUniqueId());
+        if (myWave != null) {
+            waveLore.add("<aqua>진행 중</aqua> <gray>웨이브 <white>" + myWave.currentWave() + "/" + myWave.totalWaves()
+                    + "</white> · 남은 적 <white>" + myWave.remainingCount() + "</white></gray>");
+        } else {
+            waveLore.add("<gray>진행 중인 Wave 없음</gray>");
+        }
+        int hornCount = viewer == null ? 0 : com.roy.royrpg.wave.WaveItemFactory.countHorns(viewer);
+        waveLore.add("<gray>보유 도전장의 뿔피리: <white>" + hornCount + "개</white></gray>");
+        waveLore.add("<dark_gray>Frontier 보호 구역 밖에서 뿔피리를 우클릭해 시작합니다.</dark_gray>");
+        inventory.setItem(SLOT_WAVE, icon(Material.GOAT_HORN, "<gold><bold>🌊 Frontier Wave</bold></gold>", waveLore, true));
         if (hasAdmin(viewer)) {
             inventory.setItem(SLOT_ADMIN, icon(Material.REDSTONE_BLOCK, "<red><bold>관리자 메뉴</bold></red>",
                     List.of("<gray>플레이어 관리 & 초기화 · 특수 인챈트 북 20종</gray>",

@@ -88,7 +88,7 @@ public final class RoyRpgDatabase {
                 joined_at INTEGER NOT NULL
             )
             """,
-            // 0.5.0: 개인 일일 퀘스트 (하루 2개: slot 1 = 사냥 고정, slot 2 = 채집/농사 랜덤)
+            // 0.8.0: royrpg_daily_quests에 horn_granted 컬럼 추가 (WAVE_CLEAR 퀘스트 뿔피리 1회 지급 플래그)
             """
             CREATE TABLE IF NOT EXISTS royrpg_daily_quests (
                 uuid TEXT NOT NULL,
@@ -101,6 +101,7 @@ public final class RoyRpgDatabase {
                 progress INTEGER NOT NULL DEFAULT 0,
                 reward INTEGER NOT NULL,
                 claimed INTEGER NOT NULL DEFAULT 0,
+                horn_granted INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (uuid, quest_day, slot)
             )
             """,
@@ -121,6 +122,15 @@ public final class RoyRpgDatabase {
             // 0.7.0: 정예 처치 출석 코인 일일 캡 (보조직업 royrpg_daily_coins와 분리 — special.max-daily-coins)
             """
             CREATE TABLE IF NOT EXISTS royrpg_special_coins (
+                player_uuid TEXT NOT NULL,
+                day TEXT NOT NULL,
+                coins INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, day)
+            )
+            """,
+            // 0.8.0: 웨이브 클리어 출석 코인 일일 캡 (보조직업·정예 캡과 분리 — wave.rewards.daily-coin-cap)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_wave_coins (
                 player_uuid TEXT NOT NULL,
                 day TEXT NOT NULL,
                 coins INTEGER NOT NULL DEFAULT 0,
@@ -152,7 +162,7 @@ public final class RoyRpgDatabase {
     public record PartyMemberRow(String partyId, UUID uuid, long joinedAt) {
     }
 
-    /** 0.5.0 일일 퀘스트 행 (royrpg_daily_quests). */
+    /** 0.5.0 일일 퀘스트 행 (royrpg_daily_quests). 0.8.0: hornGranted(WAVE_CLEAR 뿔피리 지급 플래그) 추가. */
     public record DailyQuestRow(
             int slot,
             String questType,
@@ -161,8 +171,14 @@ public final class RoyRpgDatabase {
             int goal,
             int progress,
             int reward,
-            boolean claimed
+            boolean claimed,
+            boolean hornGranted
     ) {
+        /** 0.7.1 이하 호환 생성자 (hornGranted=false). */
+        public DailyQuestRow(int slot, String questType, String targetId, String targetName,
+                             int goal, int progress, int reward, boolean claimed) {
+            this(slot, questType, targetId, targetName, goal, progress, reward, claimed, false);
+        }
     }
 
     /** 0.7.0 현상수배 행 (royrpg_bounties) — 플레이어별 활성 토벌 1건. */
@@ -203,6 +219,29 @@ public final class RoyRpgDatabase {
             }
         });
         migrateSettingsColumns();
+        migrateDailyQuestColumns();
+    }
+
+    /**
+     * 0.8.0 마이그레이션: 0.5.0~0.7.1에서 만든 royrpg_daily_quests 테이블에는 horn_granted 컬럼이 없습니다.
+     * 기존 행은 그대로 두고 빠진 컬럼만 ALTER TABLE ADD COLUMN(기본값 0=미지급)으로 추가합니다. (기존 DB 손실 0건)
+     */
+    private void migrateDailyQuestColumns() throws SQLException {
+        db().execute(conn -> {
+            java.util.Set<String> existing = new java.util.HashSet<>();
+            try (Statement statement = conn.createStatement();
+                 ResultSet rs = statement.executeQuery("PRAGMA table_info(royrpg_daily_quests)")) {
+                while (rs.next()) {
+                    existing.add(rs.getString("name"));
+                }
+            }
+            if (!existing.contains("horn_granted")) {
+                try (Statement statement = conn.createStatement()) {
+                    statement.execute("ALTER TABLE royrpg_daily_quests ADD COLUMN horn_granted INTEGER NOT NULL DEFAULT 0");
+                }
+                plugin.getLogger().info("royrpg_daily_quests 테이블에 horn_granted 컬럼을 추가했습니다. (기본 0=미지급)");
+            }
+        });
     }
 
     /**
@@ -647,7 +686,7 @@ public final class RoyRpgDatabase {
             return db().query(conn -> {
                 List<DailyQuestRow> rows = new ArrayList<>();
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT slot, quest_type, target_id, target_name, goal, progress, reward, claimed "
+                        "SELECT slot, quest_type, target_id, target_name, goal, progress, reward, claimed, horn_granted "
                                 + "FROM royrpg_daily_quests WHERE uuid = ? AND quest_day = ? ORDER BY slot")) {
                     ps.setString(1, playerId.toString());
                     ps.setString(2, questDay);
@@ -661,7 +700,8 @@ public final class RoyRpgDatabase {
                                     rs.getInt("goal"),
                                     rs.getInt("progress"),
                                     rs.getInt("reward"),
-                                    rs.getInt("claimed") != 0));
+                                    rs.getInt("claimed") != 0,
+                                    rs.getInt("horn_granted") != 0));
                         }
                     }
                 }
@@ -677,11 +717,12 @@ public final class RoyRpgDatabase {
         try {
             db().execute(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO royrpg_daily_quests(uuid, quest_day, slot, quest_type, target_id, target_name, goal, progress, reward, claimed) "
-                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "INSERT INTO royrpg_daily_quests(uuid, quest_day, slot, quest_type, target_id, target_name, goal, progress, reward, claimed, horn_granted) "
+                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                                 + "ON CONFLICT(uuid, quest_day, slot) DO UPDATE SET quest_type = excluded.quest_type, "
                                 + "target_id = excluded.target_id, target_name = excluded.target_name, goal = excluded.goal, "
-                                + "progress = excluded.progress, reward = excluded.reward, claimed = excluded.claimed")) {
+                                + "progress = excluded.progress, reward = excluded.reward, claimed = excluded.claimed, "
+                                + "horn_granted = excluded.horn_granted")) {
                     ps.setString(1, playerId.toString());
                     ps.setString(2, questDay);
                     ps.setInt(3, row.slot());
@@ -692,6 +733,7 @@ public final class RoyRpgDatabase {
                     ps.setInt(8, row.progress());
                     ps.setInt(9, row.reward());
                     ps.setInt(10, row.claimed() ? 1 : 0);
+                    ps.setInt(11, row.hornGranted() ? 1 : 0);
                     ps.executeUpdate();
                 }
             });
@@ -733,6 +775,87 @@ public final class RoyRpgDatabase {
             plugin.getLogger().log(Level.WARNING, "일일 퀘스트 수령 저장 실패: " + playerId, ex);
             return false;
         }
+    }
+
+    /**
+     * 0.8.0 WAVE_CLEAR 퀘스트 뿔피리 지급 플래그를 0 → 1로 원자적 갱신합니다.
+     * 이미 1이면 false — 같은 날 같은 퀘스트에 뿔피리를 중복 지급하지 않습니다.
+     */
+    public boolean markDailyQuestHornGranted(UUID playerId, String questDay, int slot) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_daily_quests SET horn_granted = 1 WHERE uuid = ? AND quest_day = ? AND slot = ? AND horn_granted = 0")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.setInt(3, slot);
+                    return ps.executeUpdate() > 0;
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 뿔피리 지급 플래그 저장 실패: " + playerId, ex);
+            return false;
+        }
+    }
+
+    /** 뿔피리 지급 중 실패했을 때 horn_granted를 0으로 되돌립니다. */
+    public void unmarkDailyQuestHornGranted(UUID playerId, String questDay, int slot) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_daily_quests SET horn_granted = 0 WHERE uuid = ? AND quest_day = ? AND slot = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.setInt(3, slot);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 뿔피리 지급 플래그 되돌리기 실패: " + playerId, ex);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 0.8.0 웨이브 클리어 코인 캡 (royrpg_wave_coins)
+    // ------------------------------------------------------------------
+
+    public int getWaveCoins(UUID playerId, String day) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT coins FROM royrpg_wave_coins WHERE player_uuid = ? AND day = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getInt("coins") : 0;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "웨이브 코인 조회 실패: " + playerId, ex);
+            return 0;
+        }
+    }
+
+    public void setWaveCoins(UUID playerId, String day, int coins) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_wave_coins(player_uuid, day, coins) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(player_uuid, day) DO UPDATE SET coins = excluded.coins")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    ps.setInt(3, coins);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "웨이브 코인 저장 실패: " + playerId, ex);
+        }
+    }
+
+    public void deleteWaveCoins(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_wave_coins WHERE player_uuid = ?", playerId);
     }
 
     // ------------------------------------------------------------------

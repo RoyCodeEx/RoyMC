@@ -8,6 +8,8 @@ import com.roy.royrpg.job.JobType;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.util.Msg;
+import com.roy.royrpg.wave.WaveItemFactory;
+import com.roy.royrpg.wave.WaveService;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +25,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** /royrpg <status|toggle|skill|swap|info|reload|givebook|xp|setlevel> */
+/** /royrpg <status|toggle|skill|swap|info|reload|givebook|xp|setlevel|reset|wave> */
 public final class RoyRpgCommand implements TabExecutor {
     private final RoyRPGPlugin plugin;
 
@@ -91,6 +93,12 @@ public final class RoyRpgCommand implements TabExecutor {
                     return true;
                 }
                 handleReset(sender, args);
+            }
+            case "wave" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                handleWave(sender, args);
             }
             default -> Msg.send(sender, plugin, "unknown-command", Map.of());
         }
@@ -189,20 +197,103 @@ public final class RoyRpgCommand implements TabExecutor {
     }
 
     private void sendInfo(CommandSender sender) {
-        int tables = 10;
+        int tables = 11;
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.8.0: Frontier Wave — 도전장의 뿔피리(상점 50코인 · 정예 20%·보스 100% 드롭 · 웨이브 퀘스트 1개) · 5웨이브 · 동시 생존 24마리 상한 · 마지막 웨이브 BOSS · 보상 출석 코인(일일 캡 10)·무기 XP 보너스 → 커스텀 이벤트 4종(com.roy.royrpg.api.event)</gray>"
                         + "<newline><gray>0.7.1: 무기 숙련도 XP 월드 제한(weapon.frontier-only-xp: true 기본 — Frontier에서만 무기 XP, Homestead·Haven·분리 월드는 0)</gray>"
                         + "<newline><gray>0.7.0: 정예 몬스터(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · 야생 자연 스폰 4% 승격(반경 64m 2마리 상한 · 관리자 토글) · 현상수배 ELITE_HUNT + 토벌 나침반(로데스톤 방향 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초)</gray>"
                         + "<newline><gray>0.6.0: 파티(/party · 최대 4명 · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄) · Frontier 전용 동적 난이도(무기 숙련도 + 장비 점수 · HP 2.5x · ATK 1.8x 상한)</gray>"
                         + "<newline><gray>0.5.0: 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 마을 게시판 독서대 수동 수령 · 마을 반경 보호 연동 · 분리 월드 기능 비활성</gray>"
                         + "<newline><gray>0.4.0: /roy 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 농부(5번째 보조직업)</gray>"
-                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|all|full] · /roy 관리자 메뉴(2단계 초기화)</gray>"
+                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|all|full] · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /roy 관리자 메뉴(2단계 초기화)</gray>"
                         + "<newline><gray>스킬 8종 · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
-                        + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins (" + tables + "개)</gray>"
+                        + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins, royrpg_wave_coins (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
                 Map.of());
+    }
+
+    /**
+     * 0.8.0: /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> — 관리자 전용.
+     */
+    private void handleWave(CommandSender sender, String[] args) {
+        String usage = plugin.getConfig().getString("messages.wave-usage",
+                "<yellow>/royrpg wave <give <플레이어> [수량]|start [플레이어]|stop></yellow>");
+        if (args.length < 2) {
+            Msg.sendRaw(sender, plugin, usage, Map.of());
+            return;
+        }
+        String sub = args[1].toLowerCase(java.util.Locale.ROOT);
+        WaveService waves = plugin.waveService();
+        if (waves == null) {
+            Msg.send(sender, plugin, "wave-disabled", Map.of());
+            return;
+        }
+        switch (sub) {
+            case "give" -> {
+                if (args.length < 3) {
+                    Msg.sendRaw(sender, plugin, "<yellow>/royrpg wave give <플레이어> [수량]</yellow>", Map.of());
+                    return;
+                }
+                Player target = waves.lookupPlayerByName(args[2]);
+                if (target == null) {
+                    Msg.sendRaw(sender, plugin, "<red>플레이어를 찾을 수 없습니다: " + args[2] + "</red>", Map.of());
+                    return;
+                }
+                int amount = 1;
+                if (args.length >= 4) {
+                    try {
+                        amount = Math.max(1, Math.min(64, Integer.parseInt(args[3])));
+                    } catch (NumberFormatException ex) {
+                        Msg.sendRaw(sender, plugin, "<red>수량은 1~64 정수로 입력하세요.</red>", Map.of());
+                        return;
+                    }
+                }
+                int dropped = WaveItemFactory.give(plugin, target, amount);
+                Msg.send(sender, plugin, "wave-horn-given", Map.of(
+                        "player", target.getName() == null ? args[2] : target.getName(),
+                        "amount", String.valueOf(amount)));
+                Msg.send(target, plugin, "wave-horn-received", Map.of("amount", String.valueOf(amount)));
+                if (dropped > 0) {
+                    Msg.send(target, plugin, "wave-horn-full-drop", Map.of());
+                }
+            }
+            case "start" -> {
+                Player target;
+                if (args.length >= 3) {
+                    target = waves.lookupPlayerByName(args[2]);
+                    if (target == null) {
+                        Msg.sendRaw(sender, plugin, "<red>플레이어를 찾을 수 없습니다: " + args[2] + "</red>", Map.of());
+                        return;
+                    }
+                } else if (sender instanceof Player player) {
+                    target = player;
+                } else {
+                    Msg.sendRaw(sender, plugin, "<yellow>/royrpg wave start [플레이어]</yellow>", Map.of());
+                    return;
+                }
+                WaveService.StartOutcome outcome = waves.start(target);
+                if (outcome != WaveService.StartOutcome.STARTED) {
+                    Msg.send(sender, plugin, WaveService.outcomeMessageKey(outcome), Map.of());
+                    return;
+                }
+                WaveService.WaveSession session = waves.sessionOfPlayer(target.getUniqueId());
+                boolean senderIsStarter = sender instanceof Player senderPlayer
+                        && senderPlayer.getUniqueId().equals(target.getUniqueId());
+                if (!senderIsStarter && session != null) {
+                    Msg.send(sender, plugin, "wave-started", Map.of(
+                            "waves", String.valueOf(session.totalWaves()),
+                            "time", String.valueOf(session.timeLimitSeconds()),
+                            "participants", String.valueOf(session.participants().size())));
+                }
+            }
+            case "stop" -> {
+                int count = waves.stopAll();
+                Msg.send(sender, plugin, "wave-stopped", Map.of("count", String.valueOf(count)));
+            }
+            default -> Msg.sendRaw(sender, plugin, usage, Map.of());
+        }
     }
 
     private void handleGiveBook(CommandSender sender, String[] args) {
@@ -400,7 +491,7 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "wave"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }
@@ -417,6 +508,22 @@ public final class RoyRpgCommand implements TabExecutor {
                         result.add(opt);
                     }
                 }
+            }
+            return result;
+        }
+        if (args[0].equalsIgnoreCase("wave")) {
+            if (args.length == 2) {
+                for (String opt : new String[]{"give", "start", "stop"}) {
+                    if (opt.startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) {
+                        result.add(opt);
+                    }
+                }
+            } else if (args.length == 3 && (args[1].equalsIgnoreCase("give") || args[1].equalsIgnoreCase("start"))) {
+                return matchingPlayers(args[2]);
+            } else if (args.length == 4 && args[1].equalsIgnoreCase("give")) {
+                result.add("1");
+                result.add("5");
+                result.add("10");
             }
             return result;
         }

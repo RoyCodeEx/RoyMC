@@ -4,7 +4,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
 - 루트 프로젝트 이름: `RoyMC`
-- 현재 빌드 대상: `roy-core` (RoyCore 1.4.1) + `roy-rpg` (RoyRPG 0.7.1)
+- 현재 빌드 대상: `roy-core` (RoyCore 1.4.2) + `roy-rpg` (RoyRPG 0.8.0)
 - 예정 모듈: `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
 
 ---
@@ -13,8 +13,8 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 | 단계 | 모듈 폴더 | 플러그인 (`plugin.yml` name) | 상태 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|---|
-| 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.4.1 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점, 포탈(귀환 주문서 FILLED_MAP 그림·마을 포탈·복귀 영역), 관리자 플레이어 초기화(`/roycore reset`), **마을 등록(`roycore_town`·독서대 게시판·`/roycore town register|unregister|info`·`TownBoardInteractEvent`), 월드 매핑(`worlds.*`·Haven 블록 보호·분리 월드), `/portal back` 월드 제한, 경제 재조정·조합 불가** | 없음 |
-| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.7.1 | 무기 스킬 8종(F 커맨드 체인 기본·HUD), 특수 인챈트 20종, 보조직업 5종(**농부** 포함), `/roy` 통합 GUI 허브, 우측 사이드바(항목별 토글 5개), XP 보스바, 레벨업 타이틀, 개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤 · 05:00 KST · 마을 게시판 독서대 수동 수령), 마을 반경 보호 연동, 분리 월드 기능 비활성, **파티 시스템(`/party`·최대 4명·팀킬 방지·1타 인정 처치 XP 공유·사냥 퀘스트 합산·사이드바 파티원 줄·`/roy → 🤝 파티` GUI), Frontier 전용 동적 몬스터 난이도(무기 숙련도 + 장비 점수 → HP ≤2.5x·ATK ≤1.8x·이름표 Lv.N·처치 XP 보너스), **정예 몬스터(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용 · 야생 자연 스폰 4% 승격·반경 64m 2마리 상한·관리자 토글), 현상수배 퀘스트 ELITE_HUNT + 🧭 토벌 나침반(CompassMeta 로데스톤·액션바 8방위/거리·30m 발광·재추적 60초·`royrpg_bounties`), 스킬 모드 최초 OFF·마지막 저장값 유지(`royrpg_player_settings.skill_mode`) · `f_chain` `F→좌=1번/우=2번/F=보류` · `/roy → 🤝 파티` 21번 유저 초대 목록 GUI** · **무기 숙련도 XP Frontier 전용(0.7.1 · `weapon.frontier-only-xp: true` — Homestead·Haven·분리 월드 0)** | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
+| 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.4.2 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점(5종 10/12/13/14/16 — **1.4.2 Wave 소환 아이템 `wave_horn` 50코인 슬롯 13 추가**), 포탈(귀환 주문서 FILLED_MAP 그림·마을 포탈·복귀 영역), 관리자 플레이어 초기화(`/roycore reset`), **마을 등록(`roycore_town`·독서대 게시판·`/roycore town register|unregister|info`·`TownBoardInteractEvent`), 월드 매핑(`worlds.*`·Haven 블록 보호·분리 월드), `/portal back` 월드 제한, 경제 재조정·조합 불가** | 없음 |
+| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.8.0 | 무기 스킬 8종(F 커맨드 체인 기본·HUD), 특수 인챈트 20종, 보조직업 5종(**농부** 포함), `/roy` 통합 GUI 허브(1.4.2부터 17번 읽기 전용 Wave 상태·뿔피리 안내), 우측 사이드바(항목별 토글 5개), XP 보스바, 레벨업 타이틀, 개인 일일 퀘스트 2개(사냥 고정 + 채집/농사/웨이브 랜덤 · 05:00 KST · 마을 게시판 독서대 수동 수령), 마을 반경 보호 연동, 분리 월드 기능 비활성, **파티 시스템(`/party`·최대 4명·팀킬 방지·1타 인정 처치 XP 공유·사냥 퀘스트 합산·사이드바 파티원 줄·`/roy → 🤝 파티` GUI), Frontier 전용 동적 몬스터 난이도, 정예 몬스터(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용), 현상수배 퀘스트 ELITE_HUNT + 🧭 토벌 나침반(`royrpg_bounties`), 무기 숙련도 XP Frontier 전용(`weapon.frontier-only-xp: true`) · **0.8.0 Frontier Wave 이벤트(C-1): 도전장의 뿔피리(PDC `roymc:wave_summon_item` · 상점 50코인 · 정예 20%/보스 100% 드롭 · 퀘스트 WAVE_CLEAR 1개 지급) · 5웨이브 · 동시 생존 24마리 상한(큐 대기) · 마지막 웨이브 BOSS+정예 · 파티 자동 참여 · 이탈(20초 유예)/전멸/시간 초과/취소/서버 종료 정리 · 출석 코인(일일 캡 `royrpg_wave_coins` 10) + 무기 XP 보너스 60 + 보스 드롭 · RoyVisual 연동 커스텀 이벤트 4종(`com.roy.royrpg.api.event.RoyWave{Start,Step,Boss,End}Event`) · XP 보스바 억제/복귀** | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 예정 (README만 있음) | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
 ### 저장소 구조
@@ -28,14 +28,14 @@ RoyMC/
 ├─ build.sh / build.bat       # 루트에서 한 번에 빌드
 ├─ .gitignore                 # build/, .gradle/, *.jar(wrapper 제외) 등
 ├─ README.md                  # 이 문서
-├─ roy-core/                  # 1차 코어 모듈 (RoyCore 1.4.1)
-│  ├─ build.gradle.kts        # group com.roy.roycore, version 1.4.1, archivesName RoyCore, Paper API 26.3 의존성
+├─ roy-core/                  # 1차 코어 모듈 (RoyCore 1.4.2)
+│  ├─ build.gradle.kts        # group com.roy.roycore, version 1.4.2, archivesName RoyCore, Paper API 26.3 의존성
 │  ├─ README.md               # RoyCore 상세 문서 (기능·명령어·config·public API·체크리스트)
 │  └─ src/main/
 │     ├─ java/com/roy/roycore/...
 │     └─ resources/{plugin.yml, config.yml}
-├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.7.1)
-│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.7.1, archivesName RoyRPG
+├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.8.0)
+│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.8.0, archivesName RoyRPG
 │  ├─ README.md               # RoyRPG 구현 범위·명령어·config·테스트 체크리스트
 │  └─ src/main/
 │     ├─ java/com/roy/royrpg/...
@@ -80,9 +80,9 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 ### 빌드 결과물
-- `roy-core/build/libs/RoyCore-1.4.1.jar`, `roy-rpg/build/libs/RoyRPG-0.7.1.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
+- `roy-core/build/libs/RoyCore-1.4.2.jar`, `roy-rpg/build/libs/RoyRPG-0.8.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
 - jar 파일은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외).
-- 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.4.1.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
+- 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.4.2.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
 
 ---
 
@@ -140,12 +140,13 @@ api-version: '26.3'
 ./gradlew :roy-rpg:build
 ```
 
-→ `roy-rpg/build/libs/RoyRPG-0.7.1.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.4.1.jar`와 함께 넣고 서버를 재시작하세요.
+→ `roy-rpg/build/libs/RoyRPG-0.8.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.4.2.jar`와 함께 넣고 서버를 재시작하세요.
 
 ---
 
 ## 5. 변경 이력
 
+- **2026-12-27 (RoyCore 1.4.2 + RoyRPG 0.8.0 — C-1: Frontier Wave 이벤트)** — ① **RoyCore 1.4.2**(최소 변경): 출석 상점 `attendance.shop.items.wave_horn` 추가(`enabled: true` · **`slot: 13`** · **`cost: 50`** · `action: "royrpg:wave_horn"` · GOAT_HORN) — 기존 4개(10/12/14/16) 유지 + 가운데 13 = **5개 대칭 10/12/13/14/16**. RoyCore에는 Wave 로직 없음(상점 액션 브리지만), `config-version: 9`(1.4.1 v8은 `config-v1.4.1.bak.yml` 백업 후 교체). ② **RoyRPG 0.8.0**: **도전장의 뿔피리**(PDC `roymc:wave_summon_item`) — Frontier + 마을 보호 반경 밖에서 우클릭 시 1개 소모 후 시작(그 외/Homestead/Haven/분리 월드/보호 구역/이미 진행 중/동시 상한 초과는 **소모 없이 안내**). 획득 3경로: 상점 50코인(`royrpg:wave_horn` 핸들러) · 정예 20%/보스 100% 드롭 · 일일 퀘스트 `WAVE_CLEAR` 1개 자동 지급(DB `royrpg_daily_quests.horn_granted` 플래그로 중복 방지, 인벤 가득 시 발밑 드롭). 진행: 총 5웨이브 · **동시 생존 24마리 상한**(초과분 큐 대기 후 처치 시 추가 스폰) · 12~24블록 안전 지면 스폰(용암·물·벽·공중·보호 구역 회피, 실패 시 시작자 폴백) · 모든 몹 `setTarget(최근접 참가자)` · 1~4 일반+정예 / 5 BOSS 1 + 정예 2 + 일반 4(`SpecialMobFactory` 재사용) · 같은 월드·48블록 내 파티원 자동 참여. 안전 정리: 전원 이탈(64블록 밖 20초 유예) / 전멸 / 시간 초과(300초) / 관리자 중지 / 서버 종료 → 잔여 몹 100% 제거 + 보스바 정리 + `RoyWaveEndEvent`. 보상: 출석 코인 5~8(하루 캡 10, `royrpg_wave_coins`) + 무기 숙련도 XP 보너스 60 + 보스 드롭. **커스텀 이벤트 4종** `com.roy.royrpg.api.event.RoyWave{Start,Step,Boss,End}Event`(End `Result`: CLEARED/FAILED_DEAD/FAILED_TIMEOUT/FAILED_LEFT/CANCELLED) — RoyVisual 연동, 미설치여도 기본 보스바+채팅으로 동작. 웨이브 중 XP 3초 보스바 억제 → 종료 시 자동 복귀. 관리자 `/royrpg wave give <닉> [수량]|start [닉]|stop`(`royrpg.admin`). `/roy` 17번은 읽기 전용 Wave 상태·보유 뿔피리 안내(소환 버튼 없음). `config-version: 9`(0.7.1 v8은 `config-v0.7.1.bak.yml` 백업). 자동 검증: 신규 **165/165**, 0.7.1 config·DB 승계 **17/17**, Paper 26.3 build 278 예외 0건, 컴파일 경고 0건.
 - **2026-12-27 (RoyRPG 0.7.1 — 무기 숙련도 XP Frontier 전용, RoyCore·RoyVisual 변경 없음)** — ① **무기 숙련도 XP 월드 제한**: `weapon.frontier-only-xp: true`(기본) — `Frontier` 월드에서만 무기 숙련도 XP(타격 `addCombatXp` · 처치 `addKillXp` · 파티 공유 XP 모두 `WeaponProficiencyService.addXp` 한 곳에서 차단)를 획득하고 `Homestead` · `Haven` · 분리 월드(`Arcade` · `Atelier`) 및 그 외 월드는 0. `false`로 바꾸면 기존(0.7.0) 동작 복귀(분리 월드는 기존 `WorldGuard` 가드 유지) ② `config-version: 8` 유지 — 기존 0.7.0 `config.yml`에 키가 없어도 기본값 `true`로 안전 로드(백업·교체 없음) ③ `RpgConfig.weaponFrontierOnlyXp()` · `/royrpg info` 0.7.1 줄 · 시작 로그 `무기XP=Frontier전용` · 자동 검증: 신규 서버 **70/70** · 0.7.0 config 승계 **14/14** ALL PASS, Paper 26.3 build 278 예외 0건, 컴파일 경고 0건. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyRPG 0.7.0 — 묶음 B: 정예 몬스터 + 현상수배 + 🧭 토벌 나침반, RoyCore 변경 없음)** — ① **정예 몬스터 생성기** `SpecialMobFactory`·`SpecialMobListener`(`special.*`): **Frontier 월드 전용**(`RoyCore.isFrontierWorld` — Homestead·Haven·분리 월드는 100% 바닐라) · 등급 **ELITE**(`Attribute.SCALE 1.15` · HP 1.5x · ATK 1.25x) · **BOSS**(1.40 · 3.0x · 1.5x, 4·5단계 웨이브·탑용 공개 API `createBoss`) · PDC `roymc:special_tier`/`special_role`/`special_element`/`bounty_owner`/`special_summon`/`special_role_used` · 역할 5종 **CHARGER**(이속 +25% · 공격 넉백 +0.6 · 적중 추가 넉백 1.1) · **SNIPER**(원거리 몹 우선 · 투사체 1.25x) · **BOMBER**(HP 25% 이하 1회 · **블록 파괴 없는 폭발** `createExplosion(power, false, false)`) · **SUMMONER**(HP 50% 이하 1회 · 미니 몹 2마리 · 주변 `special_summon` 6마리 상한으로 무한 분열 방지) · **ARMORED**(ARMOR +6 · 피해 20% 감소 · 특수 인챈트 **파쇄** 도끼가 무시) · 속성 4종 **FIRE**(2초 연소) · **FROST**(2초 둔화) · **POISON**(3초 독) · **IRON**(넉백 저항 0.4 · ARMOR +4) · 장비 일부(가죽/금/철 2부위 · 드롭 0) · 경량 오라 파티클(20틱 · 32m 내 플레이어가 있을 때만 2개) · 이름표 `[정예] 화염 돌격병 좀비` · 기존 동적 난이도와 **곱 합산**(총 HP 3.0x 상한 · PDC `roymc:mob_scale` 중복 방지 · 이름표 유지) · 처치 보상 **XP 2.0x** · 출석 코인 **+1~2**(`special.max-daily-coins: 6` 별도 캡 · `royrpg_special_coins`) · 철/금/청금석 보너스 드롭 ② **B안 Frontier 야생 자연 스폰**: `CreatureSpawnEvent`(NATURAL) 적대 몹 `special.wild-spawn-chance: 0.04`(4%) 확률 ELITE 승격 · 반경 `special.wild-cap-radius: 64.0` 안 `special.wild-cap-count: 2`마리 상한 · `/roy → 관리자 → 핵심 설정 토글` **17번 `정예 몹 스폰(Frontier)`** ON/OFF(`special.wild-enabled`, 주석 보존 저장) ③ **A안 현상수배 `ELITE_HUNT` + `🧭 토벌 나침반`** `BountyService`(`bounty.*`): `quests.daily.elite-bounty-chance: 0.40` — 슬롯 2에 `ELITE_HUNT`(목표 1 · 보상 5~7코인) · 전용 소환 정예와 야생 정예 **둘 다** 처치 시 +1(파티 `share-hunt-quest` 동일) · `/roy → 📜 일일 퀘스트` 또는 마을 게시판에서 미달성 퀘스트 클릭 → Frontier에서 120~250블록 안전 지형(물·용암·베드록·비고체·보호 구역 회피 · 청크 안전 로드)에 전용 정예 1마리 + `🧭 토벌 나침반`(COMPASS · PDC `roymc:bounty_compass` · `CompassMeta.setLodestone`+`setLodestoneTracked(false)`) · 다른 월드면 Frontier 안내 · 나침반 소지 시 15틱 액션바 `🧭 [정예] 화염 좀비 · 북동쪽 142m`(8방위 한글 + m · 다른 월드는 `· Frontier`) · 30m 진입 시 발광 + 근처 알림 1회 · 처치/완료 시 자동 회수 + 타깃 정리 · 대상이 사라지면 나침반 우클릭으로 재추적(60초 쿨타임) · `royrpg_bounties` DB 영속(재시작·재접속·사망 대비) · `resetAll` 시 정리 ④ **추가 확정 UX**: 스킬 모드 최초 접속 **OFF**(`skills.f-chain.default-enabled: false`) + 전환할 때마다 `royrpg_player_settings.skill_mode`(기본 0) 저장 → 접속·재시작 시 **마지막 저장값** 유지(기존 DB 행은 컬럼만 추가·무손실) · `f_chain` 매핑 변경: `F → 좌클릭` = **1번 스킬**, `F → 우클릭` = **2번 스킬**(상호작용 블록은 보호 우선·대기 유지), `F → F` = **보류**(미발동, 대기 해제 + 짧은 안내 `skill-chain-deferred`, 구 `skill-chain-empty-slot` 삭제), HUD `format-on`/`format-armed`·`skill-chain-on/off/armed-hint` 문구 갱신 · `/roy → 🤝 파티` **21번 `[➕ 유저 초대]`(LIME_DYE)** — 빈자리 있을 때만 노출, 클릭 시 27칸 `🤝 파티 초대` 목록 GUI(본인·파티 중·오프라인 제외 온라인 유저 이름순 머리, 클릭 → `partyService.invite` + 결과 메시지 + 목록 갱신, 22번 `[← 뒤로]` → 파티 메뉴) ⑤ `config-version: 8`(v7 → `config-v0.6.0.bak.yml` 자동 백업) · README 갱신 · 자동 검증: 신규 서버 **247/247** · 재시작 유지 **9/9** · 마이그레이션(0.6.0 DB·config) **13/13** ALL PASS, Paper 26.3 build 278 예외 0건, 컴파일 경고 0건. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyRPG 0.6.0 — 묶음 A: 파티 + Frontier 동적 난이도, RoyCore 변경 없음)** — ① **파티 시스템**: `royrpg_parties`·`royrpg_party_members` 테이블(`party.persist: true`면 재시작·재접속 유지) · 최대 4명(`party.max-size`) · **`/party`** (별칭 `/p`, 탭 완성): `create`·`invite <플레이어>`(초대 60초 만료)·`accept`/`deny`·`leave`(리더 위임/혼자면 해산)·`kick`(리더만)·`disband`(리더만)·`info`·`chat`(`[파티] 닉네임: 내용`) · **팀킬 방지**(`party.friendly-fire: false`, 근접·투사체·스킬 피해 취소) · **1타 인정 처치 XP 공유**(`party.require-hit: true`, `WeakHashMap` 타격 기록, 같은 월드 + 반경 48블록, 배율 1인 1.0/2인 0.75/3인 0.65/4인 0.55) · **HUNT 퀘스트 합산**(`party.share-hunt-quest: true`)·채집 공유 옵션(`party.share-gather-quest: false`) · 사이드바 **파티원 줄**(`royrpg_player_settings.sb_party` 자동 컬럼 마이그레이션, `/roy → 내 설정` 21번 토글, 같은 월드 `이름 ❤HP 거리m`·다른 월드·오프라인) · `/roy` MAIN 16번 **`🤝 파티`** → `PartyMenu` 27칸(파티 없으면 `[파티 만들기]`, 있으면 파티원 머리·리더 👑·`[탈퇴]`·`[해산]`·`[뒤로]`) ② **Frontier 전용 동적 몬스터 난이도** `MobScalingService`(`scaling.*`): `RoyCore.isFrontierWorld`일 때만 동작(Homestead·Haven·분리 월드는 100% 바닐라), `CreatureSpawnEvent`(NATURAL·SPAWNER·REINFORCEMENTS)의 적대 `Monster`만, PDC `roymc:mob_scale` 중복 방지, 반경 64블록 가장 가까운 플레이어(파티면 같은 반경·월드 평균), `weaponScore`(최고 무기 숙련도 레벨) + `gearScore`(갑옷 다이아 1·네더라이트 2 + 주무기 티어·인챈트, 상한 10) → `hpMult = clamp(1 + w×0.08 + g×0.12, 1, 2.5)` · `atkMult = clamp(1 + w×0.04 + g×0.06, 1, 1.8)` transient 모디파이어 + 현재 체력 최대치로 충전, scale ≥ 1.25면 `Lv.N 몹이름` 이름표(`customNameVisible: false`), 처치 XP 배율 `min(1 + (scale-1)×0.5, 1.8)`, `/roy → 관리자 → 핵심 설정 토글` 16번 `동적 난이도(Frontier)` ON/OFF ③ `config-version: 7`(v6 → `config-v0.5.1.bak.yml` 자동 백업) · README 갱신 · 자동 검증: 신규 서버 254/254 · 재시작 유지 9/9 · 마이그레이션(0.5.1 DB·config) 19/19 ALL PASS, Paper 26.3 build 278 예외 0건, 컴파일 경고 0건. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).

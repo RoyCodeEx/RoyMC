@@ -6,6 +6,7 @@ import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.protection.ProtectionGuard;
 import com.roy.royrpg.util.Msg;
+import com.roy.royrpg.wave.WaveItemFactory;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.List;
 import java.util.Map;
@@ -322,12 +323,29 @@ public final class SpecialMobListener implements Listener {
             return;
         }
         factory.unregister(entity);
+        // 0.8.0: 특수 몬스터 드롭 — 도전장의 뿔피리 (ELITE 20% · BOSS 100%, config wave.drops.*)
+        rollWaveHornDrop(tier, drops);
         if (tier == SpecialTier.ELITE && killer != null && killer.isOnline() && plugin.rpgConfig().specialEnabled()) {
             grantEliteCoins(killer, tier);
             addBonusDrops(drops);
         }
         if (plugin.bountyService() != null) {
             plugin.bountyService().onBountyTargetKilled(entity, killer);
+        }
+    }
+
+    /** 0.8.0: 정예/보스 처치 시 확률에 따라 도전장의 뿔피리를 드롭 목록에 추가합니다 (wave.enabled일 때만). */
+    private void rollWaveHornDrop(SpecialTier tier, List<ItemStack> drops) {
+        if (drops == null || tier == null || !plugin.rpgConfig().waveEnabled()) {
+            return;
+        }
+        double chance = tier == SpecialTier.BOSS ? plugin.rpgConfig().waveDropBossHornChance()
+                : tier == SpecialTier.ELITE ? plugin.rpgConfig().waveDropEliteHornChance() : 0.0;
+        if (chance <= 0.0) {
+            return;
+        }
+        if (chance >= 1.0 || ThreadLocalRandom.current().nextDouble() < chance) {
+            drops.addAll(WaveItemFactory.createStacks(1));
         }
     }
 

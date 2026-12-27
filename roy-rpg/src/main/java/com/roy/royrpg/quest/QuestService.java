@@ -5,6 +5,7 @@ import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.db.RoyRpgDatabase;
 import com.roy.royrpg.protection.WorldGuard;
 import com.roy.royrpg.util.Msg;
+import com.roy.royrpg.wave.WaveItemFactory;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -167,7 +168,7 @@ public final class QuestService {
             }
             fresh.quests.put(row.slot(), new DailyQuest(
                     row.slot(), type, row.targetId(), row.targetName(),
-                    row.goal(), row.reward(), row.progress(), row.claimed()));
+                    row.goal(), row.reward(), row.progress(), row.claimed(), row.hornGranted()));
         }
         // 슬롯 1/2 중 빠진 것이 있으면(첫 접근 · 부분 데이터) 결정적 시드로 생성해 저장합니다.
         // 시드는 슬롯별이 아니라 (uuid, questDay) 하나만 쓰므로 같은 날 재접속해도 같은 2개가 나옵니다.
@@ -175,8 +176,13 @@ public final class QuestService {
             int seed = Objects.hash(uuid, day);
             Random rng = new Random(seed);
             // 생성 순서를 고정해야 같은 시드에서 같은 결과가 나옵니다: 슬롯 2 종류 선택 → 슬롯 1 → 슬롯 2
+            // 0.8.0: include-wave-quest(기본 true)면 슬롯 2 후보에 WAVE_CLEAR(웨이브 돌파) 포함 (5종 중 1종)
+            List<QuestType> slot2Pool = new ArrayList<>(QuestType.SLOT2_POOL);
+            if (plugin.rpgConfig().waveQuestEnabled()) {
+                slot2Pool.add(QuestType.WAVE_CLEAR);
+            }
+            QuestType normalSlot2 = slot2Pool.get(rng.nextInt(slot2Pool.size()));
             // 0.7.0: elite-bounty-chance(기본 0.40) 확률로 슬롯 2에 ELITE_HUNT(정예 토벌 · 목표 1 · 보상 5~7코인) 포함
-            QuestType normalSlot2 = QuestType.SLOT2_POOL.get(rng.nextInt(QuestType.SLOT2_POOL.size()));
             double eliteRoll = rng.nextDouble();
             boolean elitePick = plugin.rpgConfig().specialEnabled() && plugin.rpgConfig().bountyEnabled()
                     && eliteRoll < plugin.rpgConfig().eliteBountyChance();
@@ -193,7 +199,39 @@ public final class QuestService {
             }
         }
         cache.put(uuid, fresh);
+        // 0.8.0: WAVE_CLEAR 퀘스트가 있으면 도전장의 뿔피리 1개를 자동 지급 (DB horn_granted 플래그로 중복 지급 방지)
+        ensureWaveQuestHorn(player, day, fresh);
         return fresh;
+    }
+
+    /**
+     * 0.8.0: 오늘의 슬롯 2 퀘스트가 WAVE_CLEAR이고 아직 뿔피리를 안 줬으면
+     * 1회만 지급합니다. 인벤토리가 가득 차면 발밑에 떨어뜨립니다.
+     */
+    private void ensureWaveQuestHorn(Player player, String day, PlayerState state) {
+        DailyQuest quest = state.quests.get(SLOT_RANDOM);
+        if (quest == null || quest.type() != QuestType.WAVE_CLEAR || quest.hornGranted()) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        // DB에서 0 → 1 조건부 갱신이 성공한 때만 지급합니다 (중복 지급 방지)
+        if (!plugin.database().markDailyQuestHornGranted(uuid, day, SLOT_RANDOM)) {
+            quest.setHornGranted(true);
+            return;
+        }
+        try {
+            int dropped = WaveItemFactory.give(plugin, player, 1);
+            quest.setHornGranted(true);
+            Msg.send(player, plugin, "wave-quest-horn-granted", Map.of());
+            if (dropped > 0) {
+                Msg.send(player, plugin, "wave-horn-full-drop", Map.of());
+            }
+        } catch (RuntimeException ex) {
+            // 지급 실패 시 플래그를 되돌려 다음 접근에 다시 시도합니다.
+            quest.setHornGranted(false);
+            plugin.database().unmarkDailyQuestHornGranted(uuid, day, SLOT_RANDOM);
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "웨이브 퀘스트용 뿔피리 지급 실패: " + uuid, ex);
+        }
     }
 
     private DailyQuest roll(Random rng, int slot, QuestType type) {
@@ -205,13 +243,13 @@ public final class QuestService {
         int goal = minGoal + (maxGoal > minGoal ? rng.nextInt(maxGoal - minGoal + 1) : 0);
         int reward = minReward + (maxReward > minReward ? rng.nextInt(maxReward - minReward + 1) : 0);
         String targetName = plugin.rpgConfig().questString(key, "target-name", type.defaultTargetName());
-        return new DailyQuest(slot, type, type.targetId(), targetName, goal, reward, 0, false);
+        return new DailyQuest(slot, type, type.targetId(), targetName, goal, reward, 0, false, false);
     }
 
     private void save(UUID uuid, String day, DailyQuest quest) {
         plugin.database().saveDailyQuest(uuid, day, new RoyRpgDatabase.DailyQuestRow(
                 quest.slot(), quest.type().id(), quest.targetId(), quest.targetName(),
-                quest.goal(), quest.progress(), quest.reward(), quest.claimed()));
+                quest.goal(), quest.progress(), quest.reward(), quest.claimed(), quest.hornGranted()));
     }
 
     /** 짧은 주기(30초) 또는 퇴장 시 호출: dirty 진행도를 DB에 씁니다. */
@@ -242,6 +280,7 @@ public final class QuestService {
         }
         cache.remove(playerId);
         plugin.database().deleteDailyQuests(playerId);
+        plugin.database().deleteWaveCoins(playerId);
     }
 
     // ------------------------------------------------------------------
@@ -349,9 +388,29 @@ public final class QuestService {
         }
     }
 
+    /**
+     * 0.8.0 웨이브 돌파(WAVE_CLEAR): Frontier Wave를 클리어하면 호출.
+     * 슬롯 2 진행 중인 WAVE_CLEAR 퀘스트가 있으면 진행도 +1 (목표 1이면 즉시 완료 가능 상태 — 보상은 게시판에서 수령).
+     */
+    public void onWaveCleared(Player player, int clearedWaves) {
+        if (player == null || clearedWaves <= 0) {
+            return;
+        }
+        if (!canCountInWorld(player, QuestType.WAVE_CLEAR)) {
+            return;
+        }
+        DailyQuest quest = activeQuest(player, SLOT_RANDOM);
+        if (quest != null && quest.type() == QuestType.WAVE_CLEAR) {
+            advance(player, quest, 1, false);
+        }
+    }
+
     /** 이 월드·퀘스트 종류의 집계가 허용되는지 (분리 월드 차단 + 퀘스트별 월드 정책). */
     public boolean canCountInWorld(Player player, QuestType type) {
         if (player == null || type == null || !plugin.rpgConfig().questsEnabled()) {
+            return false;
+        }
+        if (type == QuestType.WAVE_CLEAR && !plugin.rpgConfig().waveEnabled()) {
             return false;
         }
         RoyCorePlugin core = RoyCorePlugin.instanceOrNull();

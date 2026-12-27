@@ -71,7 +71,16 @@ public final class XpBossBarService {
         if (!plugin.rpgConfig().xpBossBarEnabled()) {
             return false;
         }
+        // 0.8.0: Wave 진행 중에는 참가자의 XP 3초 보스바를 억제합니다 (종료 시 자동 복귀).
+        if (isSuppressedByWave(player)) {
+            return false;
+        }
         return plugin.toggles() == null || plugin.toggles().xpBarEnabled(player.getUniqueId());
+    }
+
+    /** 0.8.0: 이 플레이어가 진행 중인 Frontier Wave의 참가자면 XP 보스바를 숨깁니다. */
+    public boolean isSuppressedByWave(Player player) {
+        return player != null && plugin.waveService() != null && plugin.waveService().isParticipant(player.getUniqueId());
     }
 
     /** 보조직업 XP 획득 표시. ratio = 다음 레벨까지 진행률(0~1). */
@@ -107,6 +116,9 @@ public final class XpBossBarService {
     public void show(Player player, String rawText, double ratio) {
         if (player == null || !player.isOnline() || rawText == null || rawText.isBlank()) {
             return;
+        }
+        if (isSuppressedByWave(player)) {
+            return; // 0.8.0: Wave 보스바에 양보 — 웨이브 종료 후 자동 복귀
         }
         UUID id = player.getUniqueId();
         BossBar bar = bars.get(id);

@@ -805,4 +805,153 @@ public final class RpgConfig {
     public long bountyRetrackCooldownMillis() {
         return Math.max(0L, getLong("bounty.retrack-cooldown-seconds", 60L)) * 1000L;
     }
+
+    // --- 0.8.0 Frontier Wave (wave.*) ---
+    public boolean waveEnabled() {
+        return getBoolean("wave.enabled", true);
+    }
+
+    public int waveTotalWaves() {
+        return Math.max(1, Math.min(20, getInt("wave.total-waves", 5)));
+    }
+
+    /** 동시 생존 상한 (기본 24). 초과분은 큐에 대기하다가 처치되면 추가 스폰합니다. */
+    public int waveMaxAliveMobs() {
+        return Math.max(1, Math.min(64, getInt("wave.max-alive-mobs", 24)));
+    }
+
+    public int waveMaxActiveSessions() {
+        return Math.max(1, Math.min(4, getInt("wave.max-active-sessions", 1)));
+    }
+
+    public int waveTimeLimitSeconds() {
+        return Math.max(1, getInt("wave.time-limit-seconds", 300));
+    }
+
+    public int waveLeaveGraceSeconds() {
+        return Math.max(0, Math.min(600, getInt("wave.leave-grace-seconds", 20)));
+    }
+
+    /** 시작 시 같은 월드·이 반경 안의 파티원이 자동 참여합니다. */
+    public double waveParticipantRadius() {
+        return Math.max(8.0, getDouble("wave.participant-radius", 48.0));
+    }
+
+    /** 참가자가 이 반경을 벗어나면 이탈로 판정합니다 (leave-grace-seconds 유예 후 전원 이탈 시 FAILED_LEFT). */
+    public double waveLeaveRadius() {
+        return Math.max(waveParticipantRadius(), getDouble("wave.leave-radius", 64.0));
+    }
+
+    public int waveTickIntervalTicks() {
+        return Math.max(1, Math.min(100, getInt("wave.tick-interval-ticks", 5)));
+    }
+
+    public boolean waveForceLoadChunks() {
+        return getBoolean("wave.force-load-chunks", true);
+    }
+
+    public int waveForceLoadChunkRadius() {
+        return Math.max(0, Math.min(8, getInt("wave.force-load-chunk-radius", 2)));
+    }
+
+    public String waveBossbarColor() {
+        return getString("wave.bossbar.color", "RED");
+    }
+
+    public String waveBossbarOverlay() {
+        return getString("wave.bossbar.overlay", "NOTCHED_10");
+    }
+
+    public String waveBossbarFormat() {
+        return getString("wave.bossbar.format", "🌊 웨이브 {wave}/{waves} · 남은 적 {remaining} · 남은 시간 {time}");
+    }
+
+    public double waveSpawnMinRadius() {
+        return Math.max(1.0, getDouble("wave.spawn.min-radius", 12.0));
+    }
+
+    public double waveSpawnMaxRadius() {
+        return Math.max(waveSpawnMinRadius(), getDouble("wave.spawn.max-radius", 24.0));
+    }
+
+    public int waveSpawnBatch() {
+        return Math.max(1, Math.min(24, getInt("wave.spawn.batch-size", 4)));
+    }
+
+    public int waveSpawnAttempts() {
+        return Math.max(1, Math.min(128, getInt("wave.spawn.attempts", 24)));
+    }
+
+    public int waveNormalBaseCount() {
+        return Math.max(1, getInt("wave.waves.normal.base-count", 6));
+    }
+
+    public int waveNormalCountPerWave() {
+        return Math.max(0, getInt("wave.waves.normal.count-per-wave", 2));
+    }
+
+    public double waveNormalEliteChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("wave.waves.normal.elite-chance", 0.20)));
+    }
+
+    public List<String> waveNormalMobTypes() {
+        return getStringList("wave.waves.normal.mob-types");
+    }
+
+    public int waveFinalBossCount() {
+        return Math.max(0, Math.min(4, getInt("wave.waves.final.boss-count", 1)));
+    }
+
+    public int waveFinalEliteCount() {
+        return Math.max(0, Math.min(32, getInt("wave.waves.final.elite-count", 2)));
+    }
+
+    public int waveFinalNormalCount() {
+        return Math.max(0, Math.min(32, getInt("wave.waves.final.normal-count", 4)));
+    }
+
+    public String waveBossType() {
+        return getString("wave.waves.final.boss-type", "ZOMBIE");
+    }
+
+    public String waveBossRole() {
+        return getString("wave.waves.final.boss-role", "CHARGER");
+    }
+
+    public String waveBossElement() {
+        return getString("wave.waves.final.boss-element", "IRON");
+    }
+
+    /** 정예 처치 시 도전장의 뿔피리 드롭 확률 (기본 0.20 = 20%). */
+    public double waveDropEliteHornChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("wave.drops.elite-horn-chance", 0.20)));
+    }
+
+    /** 보스 처치 시 도전장의 뿔피리 드롭 확률 (기본 1.0 = 100%). */
+    public double waveDropBossHornChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("wave.drops.boss-horn-chance", 1.0)));
+    }
+
+    public int waveRewardCoinMin() {
+        return Math.max(0, getInt("wave.rewards.coin-min", 5));
+    }
+
+    public int waveRewardCoinMax() {
+        return Math.max(waveRewardCoinMin(), getInt("wave.rewards.coin-max", 8));
+    }
+
+    /** 웨이브 클리어 출석 코인 일일 캡 (별도 테이블 royrpg_wave_coins, 기본 10). */
+    public int waveRewardDailyCoinCap() {
+        return Math.max(0, getInt("wave.rewards.daily-coin-cap", 10));
+    }
+
+    /** 웨이브 클리어 시 참가자 전원에게 주는 무기 숙련도 XP 보너스 (Frontier 전용 규칙 준수). */
+    public double waveRewardWeaponXpBonus() {
+        return Math.max(0.0, getDouble("wave.rewards.weapon-xp-bonus", 60.0));
+    }
+
+    /** 0.8.0: 일일 퀘스트 슬롯 2 후보에 WAVE_CLEAR를 포함할지 (quests.daily.include-wave-quest, 기본 true). */
+    public boolean waveQuestEnabled() {
+        return waveEnabled() && getBoolean("quests.daily.include-wave-quest", true);
+    }
 }

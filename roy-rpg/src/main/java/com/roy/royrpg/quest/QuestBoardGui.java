@@ -152,6 +152,8 @@ public final class QuestBoardGui implements Listener {
             lore.add("<yellow>▶ 클릭해서 보상 " + quest.reward() + " 코인을 받으세요!</yellow>");
         } else if (quest.type() == QuestType.ELITE_HUNT) {
             lore.add("<aqua>▶ 클릭 → 토벌 나침반 받기 (Frontier)</aqua>");
+        } else if (quest.type() == QuestType.WAVE_CLEAR) {
+            lore.add("<aqua>▶ Frontier 보호 구역 밖에서 도전장의 뿔피리를 우클릭해 Wave를 클리어하세요.</aqua>");
         } else {
             lore.add("<gray>목표 달성 시 마을 게시판(독서대)에서 보상을 받으세요.</gray>");
         }
@@ -174,6 +176,7 @@ public final class QuestBoardGui implements Listener {
             case FISHING -> "마리 낚기";
             case FARMING -> "개 수확";
             case ELITE_HUNT -> "마리 토벌";
+            case WAVE_CLEAR -> "회 돌파";
         };
     }
 
