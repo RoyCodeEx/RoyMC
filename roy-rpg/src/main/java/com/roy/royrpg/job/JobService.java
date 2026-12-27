@@ -148,6 +148,10 @@ public final class JobService {
         if (player == null || job == null || amount <= 0) {
             return;
         }
+        // 0.5.0: 분리 월드(Arcade·Atelier 등 worlds.disabled)에서는 보조직업 XP를 주지 않습니다.
+        if (com.roy.royrpg.protection.WorldGuard.isDisabled(plugin, player)) {
+            return;
+        }
         PlayerJobs data = data(player.getUniqueId());
         if (data == null || data.activeJob != job) {
             return;
@@ -315,6 +319,10 @@ public final class JobService {
 
     public int grantJobCoins(Player player, int requested) {
         if (player == null || requested <= 0) {
+            return 0;
+        }
+        // 0.5.0: 분리 월드에서는 보조직업 코인 보상을 주지 않습니다.
+        if (com.roy.royrpg.protection.WorldGuard.isDisabled(plugin, player)) {
             return 0;
         }
         int cap = plugin.rpgConfig().jobDailyCoinCap();

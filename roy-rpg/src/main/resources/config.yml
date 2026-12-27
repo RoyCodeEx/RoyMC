@@ -1,23 +1,23 @@
 # ============================================================
-#  RoyRPG 0.4.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.5.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
-#  - 0.4.0 변경(기본값):
-#    · 5번째 보조직업 농부(farmer · 괭이): jobs.farmer.* / jobs.xp.crop: 6
-#        - Lv.3 수확량 보너스(drop-bonus-chance 0.20) / Lv.5 드롭 차감 자동 다시 심기
-#        - Lv.8 3×3 넓은 범위 수확(Shift+괭이, area-durability-mode: per_crop | per_use)
-#        - Lv.10 희귀 수확 보너스(rare-chance 0.03)
-#    · 벌목꾼 자동 묘목: 인벤 우선 → FastLeafDecay 잎 드롭의 첫 묘목 1개를 가로채 밑둥에 자동 심기
-#    · XP 획득 상단 보스바(xp-bossbar.*, 3초 뒤 자동 숨김) / 레벨업 중앙 타이틀·사운드·파티클(levelup.*)
-#    · 우측 3줄 미니 사이드바(sidebar.*, 기본 ON, 개인별 토글은 /roy → 내 설정)
-#    · /roy 통합 GUI 허브(일반 메뉴 + 관리자 메뉴·2단계 초기화·인챈트 북 20종·핵심 설정 토글·리로드)
-#    · /royrpg reset <플레이어> [weapons|jobs|all|full] (full = RoyCore 초기화 + RoyRPG 초기화)
+#  - 0.5.0 변경(기본값):
+#    · 개인 일일 퀘스트 2개: slot 1 = 사냥(HUNT) 고정 · slot 2 = 채집(MINING/LUMBER/FISHING) 또는 농사(FARMING) 랜덤
+#        - 05:00 KST 경계(quests.daily.reset-hour: 5) — 경계 지난 첫 접근 때 날짜 시드로 생성·저장
+#        - 사냥·광석·벌목·낚시는 Frontier 월드에서만, 농사는 분리 월드 제외 전 허용 월드에서 인정
+#        - 조건 달성 시 자동 지급 없음 → 등록된 마을 게시판 독서대를 우클릭해 수동 수령 (royrpg_daily_quests 테이블)
+#    · /roy 메인 메뉴에 「일일 퀘스트」 진행 현황 추가 (보상 수령은 독서대 전용)
+#    · ProtectionGuard가 등록된 마을 반경(RoyCore TownService)도 보호 구역으로 판정
+#    · 분리 월드(RoyCore worlds.disabled: Arcade·Atelier 등)에서는 스킬·보조직업·퀘스트 XP/집계 비활성
+#  - 0.4.0: 5번째 보조직업 농부 · 사이드바 · XP 보스바 · 레벨업 타이틀 · /roy 통합 GUI 허브
 #  - 0.3.0: 2차 특수 인챈트 10종(총 20종) · 대기 5건 · f_chain 입력(기본) · 보조직업 4종
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
-#  - 0.3.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
-#    0.3.0(config-version 4) → config-v0.3.0.bak.yml / 0.2.1(config-version 3) → config-v0.2.1.bak.yml
-#    0.2.0(config-version 2) → config-v0.2.0.bak.yml / 0.1.0(config-version 1) → config-v0.1.0.bak.yml
+#  - 0.4.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#    0.4.0(config-version 5) → config-v0.4.0.bak.yml / 0.3.0(config-version 4) → config-v0.3.0.bak.yml
+#    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
+#    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 5
+config-version: 6
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -476,6 +476,84 @@ levelup:
   fade-out-ticks: 10
 
 # ------------------------------------------------------------
+# 0.5.0 일일 퀘스트 (개인 · 하루 2개)
+#  - slot 1(고정): 사냥(HUNT) — Frontier 월드에서만 집계
+#  - slot 2(랜덤): 채집(MINING/LUMBER/FISHING) 또는 농사(FARMING) 중 1개
+#      · 채집 3종은 Frontier 월드에서만 / 농사는 분리 월드(worlds.disabled) 제외 전 월드에서 인정
+#  - 날짜 경계 05:00 KST: (KST 현재 시각 - reset-hour시간)의 날짜 = quest_day
+#    서버가 5시에 꺼져 있어도 경계가 지난 첫 접근 때 결정적 시드(Objects.hash(uuid, questDay))로 생성·저장
+#  - 전날 미완료 퀘스트는 유지하지 않고 무조건 새 2개로 재생성
+#  - 조건 달성 시 자동 지급하지 않음 — 마을 게시판(등록된 독서대)을 우클릭해 수동 수령 (출석 코인)
+# ------------------------------------------------------------
+quests:
+  enabled: true
+  daily:
+    # 하루 경계 시각(KST, 0~23). 기본 5 = 새벽 05:00 KST
+    reset-hour: 5
+    hunt:
+      target-name: "적대 몬스터"
+      # 일반 적대 몹만 인정 (보스·동물·소환사 등 제외)
+      mobs:
+        - ZOMBIE
+        - SKELETON
+        - CREEPER
+        - SPIDER
+        - HUSK
+        - STRAY
+        - DROWNED
+        - BOGGED
+        - ZOMBIFIED_PIGLIN
+        - WITCH
+      min-goal: 8
+      max-goal: 15
+      min-reward: 3
+      max-reward: 5
+    mining:
+      target-name: "광석"
+      materials:
+        - COAL_ORE
+        - DEEPSLATE_COAL_ORE
+        - COPPER_ORE
+        - DEEPSLATE_COPPER_ORE
+        - IRON_ORE
+        - DEEPSLATE_IRON_ORE
+        - GOLD_ORE
+        - DEEPSLATE_GOLD_ORE
+        - REDSTONE_ORE
+        - DEEPSLATE_REDSTONE_ORE
+        - LAPIS_ORE
+        - DEEPSLATE_LAPIS_ORE
+        - DIAMOND_ORE
+        - DEEPSLATE_DIAMOND_ORE
+        - EMERALD_ORE
+        - DEEPSLATE_EMERALD_ORE
+        - NETHER_QUARTZ_ORE
+        - NETHER_GOLD_ORE
+        - ANCIENT_DEBRIS
+      min-goal: 10
+      max-goal: 20
+      min-reward: 3
+      max-reward: 4
+    lumber:
+      target-name: "원목"
+      min-goal: 12
+      max-goal: 24
+      min-reward: 3
+      max-reward: 4
+    fishing:
+      target-name: "물고기"
+      min-goal: 5
+      max-goal: 10
+      min-reward: 3
+      max-reward: 5
+    farming:
+      target-name: "다 자란 작물"
+      min-goal: 10
+      max-goal: 20
+      min-reward: 3
+      max-reward: 4
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # ------------------------------------------------------------
 messages:
@@ -542,3 +620,13 @@ messages:
   reset-success-full: "<green>{player}를 처음 접속한 캐릭터 상태로 되돌렸습니다.</green> <gray>(코인·출석·레벨 전부 초기화 · 인벤토리 유지)</gray>"
   reset-failed: "<red>{player}의 {type} 초기화에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
   info-header: "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>"
+  world-disabled-blocked: "<red>이 월드에서는 사용할 수 없습니다.</red> <gray>(분리 월드 · 보상 없음)</gray>"
+  quest-complete-notify: "<gold>✦ 일일 퀘스트 달성!</gold> <gray>마을 게시판(독서대)에서 보상을 받으세요.</gray>"
+  quest-complete-title: "<gold><bold>일일 퀘스트 달성!</bold></gold>"
+  quest-complete-subtitle: "<gray>마을 게시판(독서대)에서 보상을 받으세요.</gray>"
+  quest-claimed: "<green>일일 퀘스트 <white>{quest}</white> 보상 <gold>+{reward} 코인</gold>을 받았습니다.</green> <gray>(잔액 {balance} 코인)</gray>"
+  quest-claimed-actionbar: "<gold>✦ 일일 퀘스트 보상 +{reward} 코인!</gold> <gray>(잔액 {balance} 코인)</gray>"
+  quest-already-claimed: "<gray>이미 보상을 받은 퀘스트입니다.</gray>"
+  quest-not-complete: "<gray>아직 완료하지 못한 퀘스트입니다.</gray> <white>({progress}/{goal})</white>"
+  quest-claim-at-board: "<yellow>보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.</yellow> <gray>게시판 독서대를 우클릭해 주세요.</gray>"
+  quest-board-opened: "<aqua>마을 게시판을 열었습니다.</aqua>"

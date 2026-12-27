@@ -1,14 +1,46 @@
-# roy-rpg — RoyRPG 0.4.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.5.0 (Paper 26.3 / Java 25)
 
-`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.2의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)** 입니다. RoyCore 1.3.0의 공개 API 위에 붙습니다.
+`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.4.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, **0.5.0의 개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
 
-## 0. 0.4.0 변경 요약 (0.3.0 → 0.4.0)
+## 0. 0.5.0 변경 요약 (0.4.0 → 0.5.0)
+
+**개인 일일 퀘스트(하루 2개) + 등록된 마을 게시판 독서대 GUI + 마을 반경 보호 연동 + 분리 월드 기능 비활성**을 넣은 버전입니다. RoyCore 1.4.0과 함께 배포합니다.
+
+### 0-1. 개인 일일 퀘스트 (`QuestService`, `royrpg_daily_quests`)
+
+| 항목 | 내용 |
+|---|---|
+| 하루 2개 구성 | **슬롯 1(고정) `HUNT` 사냥** — `Frontier` 월드에서만 집계(설정 `quests.daily.hunt.mobs`: 좀비·스켈레톤·크리퍼·거미 등 일반 적대 몹 10종, 목표 8~15, 보상 3~5코인) · **슬롯 2(랜덤)** `채집`(`MINING`/`LUMBER`/`FISHING`) 또는 `농사`(`FARMING`) 중 1개. `채집 3종은 Frontier 월드에서만`(자연 광물·자연 원목만 — `PlacedBlockCache` 설치 블록 제외, 낚시는 `CAUGHT_FISH`) · `농사는 분리 월드(worlds.disabled) 제외 전 허용 월드`에서 다 자란 작물 수확만(설치 완성 작물 제외) |
+| 05:00 KST 경계 | `questDayKey(epochMillis)` = `(KST 현재 시각 - reset-hour시간, 기본 5)`의 날짜(`YYYY-MM-DD`). 서버가 새벽 5시에 꺼져 있어도 **경계가 지난 첫 접근 때 생성·저장**(누락 0건). 전날 미완료 퀘스트는 유지하지 않고 무조건 새 2개로 재생성 |
+| 결정적 시드 | `Objects.hash(uuid, questDay)` 로 슬롯 2 종류·목표·보상을 결정 → 같은 날 재접속·재생성 시 같은 2개 유지 |
+| 자동 지급 없음 · 수동 수령 | 목표 달성 시 `상태: 완료 가능 (게시판으로!)` + 액션바 `✦ 일일 퀘스트 달성! 마을 게시판(독서대)에서 보상을 받으세요.` + `UI_TOAST_CHALLENGE_COMPLETE` 효과음만 보냄. **등록된 마을 게시판 독서대**(`RoyCore.getTownService().isTownBoard(block)`)를 우클릭 → **27칸 일일 퀘스트 GUI**(`QuestBoardGui`) → 달성된 퀘스트 클릭 → `RoyCore.addCoins(uuid, name, reward, "royrpg:quest")` + `claimed=1` 저장 + 축하 효과음/액션바. **중복 수령 절대 차단**(DB `claimed=0` 조건부 1행 갱신 + 메모리 확인) |
+| 게시판 활성화 | RoyCore가 등록된 독서대 우클릭 시에만 `TownBoardInteractEvent`를 발행(바닐라 책 열기 취소). `QuestBoardGui`가 이 이벤트를 받아 GUI를 엽니다. **아무 독서대나(미등록)는 열리지 않음** |
+| `/roy` 연동 | MAIN 15번 슬롯에 `📜 일일 퀘스트` 추가 → `QUESTS` 화면에서 오늘의 2개 진행 현황 확인. **클릭해도 수령 불가** — `보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.` 안내만 표시 |
+| 관리자 초기화 | `RoyRPG.resetAll(UUID)`(`/royrpg reset <닉> full`) 시 `royrpg_daily_quests`의 해당 플레이어 행을 삭제하고 캐시를 비워 다음 접근 때 새 2개가 즉시 재생성 |
+| 저장 방식 | 인메모리 캐시 + `dirty` 플래그 → 완료·수령·퇴장 시 즉시 저장, 그 외에는 30초 주기 `flushAll` |
+
+### 0-2. 보호 구역·월드 가드
+
+- **`ProtectionGuard`**: `RoyCore.getTownService().isInTownRadius(location)`를 먼저 확인해 **등록된 마을 반경(게시판 중심 3D 거리)** 도 보호 구역으로 판정(기존 `safe-radius`·복귀 영역과 함께). 마을 반경 내 범위 스킬·파괴·대시 제한 유지.
+- **분리 월드 기능 비활성** (`WorldGuard`): `RoyCore.isDisabledWorld(world)`(`worlds.disabled`: `Arcade`, `Atelier`, 추가 한 줄)에서는 `JobService.addXp`·`grantJobCoins`·`WeaponProficiencyService.addXp`·`SkillService.tryCast`(BLOCKED + `world-disabled-blocked` 액션바)·퀘스트 집계가 모두 비활성됩니다.
+- **설치 블록 캐시 순서 버그 수정(0.5.0)**: `PlacedBlockListener.onBreak`의 기록 삭제를 다음 틱으로 미뤄 같은 `BlockBreakEvent`의 `MONITOR` 단계에서 보조직업·퀘스트가 `isPlaced()`를 먼저 읽도록 했습니다(이전에는 설치 광석·원목이 자연 블록으로 오인되어 XP·퀘스트에 집계될 수 있었음).
+
+### 0-3. 기타
+
+- `config-version: 6` — 0.4.0(`config-version: 5`) 설정은 `config-v0.4.0.bak.yml`로 자동 백업 후 교체(DB 유지).
+- 새 SQLite 테이블: `royrpg_daily_quests` (기존 5개 + 1 = 총 6개).
+- 새 클래스: `QuestService`, `QuestType`, `DailyQuest`, `QuestBoardGui`(quest), `WorldGuard`(protection).
+- 새 메시지: `quest-complete-notify`, `quest-complete-title`, `quest-complete-subtitle`, `quest-claimed`, `quest-claimed-actionbar`, `quest-already-claimed`, `quest-not-complete`, `quest-claim-at-board`, `quest-board-opened`, `world-disabled-blocked`.
+
+---
+
+## 0-A. 0.4.0 변경 요약 (0.3.0 → 0.4.0)
 
 ### 0-1. `/roy` 통합 GUI 허브 (별칭 `/roygui`, `/roymenu`)
 
@@ -301,7 +333,7 @@
 | `/royrpg xp <플레이어> <weapon\|job> <계열\|직업> <수치>` | XP 지급 (admin) |
 | `/royrpg setlevel <플레이어> <weapon\|job> <계열\|직업> <레벨>` | 레벨 설정 (admin) — 스킬 해금 테스트에 사용 |
 | **`/royrpg reset <플레이어> [weapons\|jobs\|all\|full]`** | **0.4.0** 관리자 플레이어 초기화(기본 `all`). `full` = RoyCore 출석·코인 + RoyRPG 전체 원샷 리셋. 인벤토리 아이템은 유지 (admin) |
-| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 |
+| **`/roy`** (별칭 `/roygui`, `/roymenu`, `/roy admin`) | **0.4.0** 통합 GUI 허브 — 출석 달력/상점·숙련도/스킬·보조직업(농부 포함)·내 설정·관리자 메뉴 · **0.5.0**: `📜 일일 퀘스트` 진행 현황(보상 수령은 독서대 전용 안내) |
 | `/job status` | 보조직업 상태 |
 | `/job list` | 직업별 해금 목록 |
 | `/job choose <벌목꾼\|광부\|발굴가\|낚시꾼\|농부>` / `/job switch <직업>` | 직업 선택·전환 |
@@ -312,11 +344,18 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 5`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 6`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
-| `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 |
+| `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 (0.5.0부터 RoyCore 등록 마을 반경도 함께 적용) |
+| **`quests.enabled`** | `true` | **0.5.0** 일일 퀘스트 활성화 |
+| **`quests.daily.reset-hour`** | `5` | **0.5.0** 하루 경계 시각(KST, 0~23) — 05:00 KST |
+| **`quests.daily.hunt.{target-name,mobs,min-goal,max-goal,min-reward,max-reward}`** | `적대 몬스터`, 10종, 8~15, 3~5 | **0.5.0** 슬롯 1 사냥(고정, Frontier 전용) |
+| **`quests.daily.mining.*`** | 광석 19종, 10~20, 3~4 | **0.5.0** 슬롯 2 채집(광석, Frontier 전용) |
+| **`quests.daily.lumber.*`** | 원목, 12~24, 3~4 | **0.5.0** 슬롯 2 채집(원목, Frontier 전용) |
+| **`quests.daily.fishing.*`** | 물고기, 5~10, 3~5 | **0.5.0** 슬롯 2 채집(낚시, Frontier 전용) |
+| **`quests.daily.farming.*`** | 다 자란 작물, 10~20, 3~4 | **0.5.0** 슬롯 2 농사(분리 월드 제외 전 허용 월드) |
 | `placed-block-cache.ttl-minutes` | 240 | 설치 블록 TTL 캐시 만료(분) |
 | `weapon.max-level` / `xp-per-damage` / `xp-per-kill` | 20 / 0.25 / 12 | 무기 숙련도 |
 | `skills.unlock-skill1-level` / `unlock-skill2-level` | 5 / 12 | 스킬 해금 레벨 |
@@ -341,6 +380,13 @@
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.4.0 → 0.5.0 config 변경 키
+
+- **값 변경**: `config-version` 5→6
+- **신규 퀘스트**: `quests.enabled: true` · `quests.daily.reset-hour: 5` · `quests.daily.hunt.{target-name,mobs,min-goal,max-goal,min-reward,max-reward}` · `quests.daily.mining.{target-name,materials,min-goal,max-goal,min-reward,max-reward}` · `quests.daily.lumber.*` · `quests.daily.fishing.*` · `quests.daily.farming.*`
+- **신규 메시지**: `world-disabled-blocked`, `quest-complete-notify`, `quest-complete-title`, `quest-complete-subtitle`, `quest-claimed`, `quest-claimed-actionbar`, `quest-already-claimed`, `quest-not-complete`, `quest-claim-at-board`, `quest-board-opened`
+- 마이그레이션: 0.4.0(`config-version: 5`) → `config-v0.4.0.bak.yml` 자동 백업 후 교체(DB 유지)
 
 ### 0.3.0 → 0.4.0 config 변경 키
 
@@ -388,6 +434,7 @@
 | `royrpg_player_job` | `player_uuid` → `active_job`, `last_switch_at` |
 | `royrpg_daily_coins` | `(player_uuid, day)` → `coins` (Asia/Seoul 날짜 기준) |
 | **`royrpg_player_settings`** | **0.4.0** `player_uuid` → `sidebar`, `xp_bar`(1=ON), `updated_at` — 개인별 UI 토글 |
+| **`royrpg_daily_quests`** | **0.5.0** `(uuid, quest_day, slot)` PK → `quest_type`, `target_id`, `target_name`, `goal`, `progress`(기본 0), `reward`, `claimed`(기본 0). 하루 2개(슬롯 1 사냥 고정, 슬롯 2 채집/농사 랜덤), `quest_day`는 05:00 KST 경계 날짜 키(`YYYY-MM-DD`) |
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
 - 0.2.0·0.2.1에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯·F 체인 스킬 모드/대기 상태는 메모리 상태입니다(재접속 시 선택 슬롯 `FIRST`, 스킬 모드는 `skills.f-chain.default-enabled`).
@@ -399,13 +446,29 @@
 - 속박은 `Attribute.MOVEMENT_SPEED` transient 모디파이어(`royrpg:root`, `ADD_SCALAR -1.0`)입니다. `setAI(false)`는 사용하지 않습니다. 재시작·청크 언로드 시 자동 해제되며, 사망·제거·텔레포트·회오리·플러그인 종료 시 명시적으로 해제합니다.
 - 후방 사격 화살은 `launchProjectile`로 생성하므로 화살 PDC(`royrpg:shot_kind`, `royrpg:shot_enchants`)에 인챈트를 실어 `ProjectileHitEvent`에서 판정합니다. 픽업은 `PickupStatus.DISALLOWED`, 무기는 `setWeapon(실제 무기)`로 기록합니다(석궁은 무기 아이템으로 구분).
 - 표식의 발광은 Paper API 제약으로 전원 공유(`Entity#setGlowing`)이며 `enchants.mark-glow`로 끌 수 있습니다(끄면 피해 증가만 적용).
-- 보호 구역은 RoyCore `PortalService.getReturnRegion()` + `getTownSpot()`/`getDestination()` 반경입니다. 코어는 수정하지 않았습니다.
+- 보호 구역은 RoyCore `PortalService.getReturnRegion()` + `getTownSpot()`/`getDestination()` 반경 + **(0.5.0) RoyCore `TownService.isInTownRadius()` 등록 마을 반경**입니다.
+- (0.5.0) 일일 퀘스트 진행도는 인메모리 캐시 + dirty 플래그로 모았다가 완료·수령·퇴장 시 즉시, 그 외에는 30초 주기로 `royrpg_daily_quests`에 저장합니다. 보상 수령은 등록된 마을 게시판 독서대 GUI(`BoardHolder.fromBoard() == true`)에서만 가능하며 `claimed=0 → 1` 조건부 갱신으로 중복 수령을 막습니다.
+- (0.5.0) 분리 월드(`RoyCore worlds.disabled`)에서는 스킬 발동·보조직업 XP/코인·무기 숙련도 XP·퀘스트 집계가 꺼집니다.
 - 승천·견인 속도는 `CombatImpulse.scheduleOneTickLater`로 1틱 뒤 적용합니다.
 - 특수 인챈트 북의 PDC 키는 0.1.0과 동일한 `royrpg:skill_book`(STRING)이며, 아이콘만 `BOOK` → `ENCHANTED_BOOK`으로 바뀌었습니다.
 
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.5.0 일일 퀘스트 · 마을 게시판 독서대 · 월드 가드
+- [ ] 업데이트 후 확인 (0.4.0 → 0.5.0): 첫 기동 로그에 `구버전(config-version=5) config.yml을 config-v0.4.0.bak.yml(으)로 백업...` + `RoyRPG 활성화 완료 — 0.5.0 (... 일일퀘스트=true), config-version=6` 확인. `roycore.db`에 `royrpg_daily_quests` 테이블 생성·기존 데이터 유지
+- [ ] `Frontier`에서 적대 몹(Zombie/Skeleton/Creeper/Spider 등) 처치 → `/roy` → `📜 일일 퀘스트`에서 슬롯 1(사냥) 진행도 증가. `Homestead`·`Haven`·`Arcade`에서 같은 처치는 증가하지 않음
+- [ ] 슬롯 2가 `채집 · 광석/벌목/낚시`면 **Frontier에서만** 진행도 증가(자연 광물·자연 원목·낚시 성공만, 플레이어가 설치한 블록은 제외), `농사`면 `Homestead`·`Frontier` 등 분리 월드 제외 전 허용 월드에서 다 자란 작물 수확 시 증가(덜 자란 작물·완성 설치 작물 제외)
+- [ ] 목표 달성 순간: 코인이 **자동 지급되지 않고**, 액션바 `✦ 일일 퀘스트 달성! 마을 게시판(독서대)에서 보상을 받으세요.` + 효과음, 체크리스트 상태가 `[완료 가능]`으로 표시
+- [ ] **등록되지 않은 일반 독서대** 우클릭 → 책이 열리거나 아무 일 없음(일일 퀘스트 GUI 안 열림)
+- [ ] `/roycore town register`로 등록한 **마을 게시판 독서대** 우클릭 → 책이 열리지 않고 27칸 `📜 마을 게시판 · 오늘의 퀘스트` GUI 열림. `[완료 가능]` 퀘스트 클릭 → 출석 코인 지급 + 축하 효과음/액션바 + `[수령 완료]`로 변경
+- [ ] 같은 퀘스트를 다시 클릭 → `이미 보상을 받은 퀘스트입니다.`만 나오고 **코인 중복 지급 없음**
+- [ ] `/roy` → `📜 일일 퀘스트` 화면에서는 진행 현황만 보이고, 완료 퀘스트를 클릭해도 코인이 지급되지 않음(`보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.` 안내만)
+- [ ] `Arcade`·`Atelier`(worlds.disabled)에서 스킬 발동 차단(`이 월드에서는 사용할 수 없습니다.`), 보조직업 XP·코인·무기 숙련도 XP·퀘스트 집계 0
+- [ ] 등록된 마을 반경 안에서 범위 스킬(Chop Tree·VeinMine·3×3 수확·회오리·대지 강타 등) 차단 확인
+- [ ] `/royrpg reset <닉> full` 후 해당 플레이어 기록이 지워지고 다시 `/roy`를 열면 새 퀘스트 2개(진행도 0)가 재생성됨
+- [ ] 같은 날 재접속·재시작 후에도 같은 2개 퀘스트 유지(진행도·수령 여부 포함), 다음 날 05:00 KST 이후 첫 접근 시 새 2개로 재생성
 
 ### 0.4.0 `/roy` GUI · 농부 · 초기화 · 가시성
 - [ ] `/roy` → 27칸 통합 메뉴: 출석 달력/출석 상점 클릭 시 각각 RoyCore GUI가 바로 열림

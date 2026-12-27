@@ -154,11 +154,13 @@ public final class LumberjackAbility implements Listener {
         if (CHOPPING.get()) {
             if (!placed) {
                 jobs.addXp(player, JobType.LUMBERJACK, plugin.rpgConfig().jobXp("chop-tree-log", 4));
+                plugin.questService().onLumber(player, block);
             }
             return;
         }
         if (!placed) {
             jobs.addXp(player, JobType.LUMBERJACK, plugin.rpgConfig().jobXp("log", 8));
+            plugin.questService().onLumber(player, block);
             double bonusChance = plugin.rpgConfig().jobDouble("lumberjack", "drop-bonus-chance", 0.15);
             if (jobs.activeAt(player, JobType.LUMBERJACK, 3) && Math.random() < bonusChance) {
                 JobSupport.dropAt(block, new ItemStack(type));

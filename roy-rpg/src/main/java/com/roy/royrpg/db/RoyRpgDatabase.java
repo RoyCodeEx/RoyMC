@@ -63,6 +63,22 @@ public final class RoyRpgDatabase {
                 xp_bar INTEGER NOT NULL DEFAULT 1,
                 updated_at INTEGER NOT NULL
             )
+            """,
+            // 0.5.0: 개인 일일 퀘스트 (하루 2개: slot 1 = 사냥 고정, slot 2 = 채집/농사 랜덤)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_daily_quests (
+                uuid TEXT NOT NULL,
+                quest_day TEXT NOT NULL,
+                slot INTEGER NOT NULL,
+                quest_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                target_name TEXT NOT NULL,
+                goal INTEGER NOT NULL,
+                progress INTEGER NOT NULL DEFAULT 0,
+                reward INTEGER NOT NULL,
+                claimed INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (uuid, quest_day, slot)
+            )
             """
     };
 
@@ -77,6 +93,19 @@ public final class RoyRpgDatabase {
 
     /** 0.4.0 개인별 UI 토글 행. */
     public record PlayerSettingsRow(boolean sidebar, boolean xpBar) {
+    }
+
+    /** 0.5.0 일일 퀘스트 행 (royrpg_daily_quests). */
+    public record DailyQuestRow(
+            int slot,
+            String questType,
+            String targetId,
+            String targetName,
+            int goal,
+            int progress,
+            int reward,
+            boolean claimed
+    ) {
     }
 
     private final Plugin plugin;
@@ -334,6 +363,124 @@ public final class RoyRpgDatabase {
 
     public void deleteDailyCoins(UUID playerId) {
         deleteByPlayer("DELETE FROM royrpg_daily_coins WHERE player_uuid = ?", playerId);
+    }
+
+    // ------------------------------------------------------------------
+    // 0.5.0 일일 퀘스트 (royrpg_daily_quests)
+    // ------------------------------------------------------------------
+
+    public List<DailyQuestRow> loadDailyQuests(UUID playerId, String questDay) {
+        try {
+            return db().query(conn -> {
+                List<DailyQuestRow> rows = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT slot, quest_type, target_id, target_name, goal, progress, reward, claimed "
+                                + "FROM royrpg_daily_quests WHERE uuid = ? AND quest_day = ? ORDER BY slot")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            rows.add(new DailyQuestRow(
+                                    rs.getInt("slot"),
+                                    rs.getString("quest_type"),
+                                    rs.getString("target_id"),
+                                    rs.getString("target_name"),
+                                    rs.getInt("goal"),
+                                    rs.getInt("progress"),
+                                    rs.getInt("reward"),
+                                    rs.getInt("claimed") != 0));
+                        }
+                    }
+                }
+                return rows;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 불러오기 실패: " + playerId + " / " + questDay, ex);
+            return List.of();
+        }
+    }
+
+    public void saveDailyQuest(UUID playerId, String questDay, DailyQuestRow row) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_daily_quests(uuid, quest_day, slot, quest_type, target_id, target_name, goal, progress, reward, claimed) "
+                                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                                + "ON CONFLICT(uuid, quest_day, slot) DO UPDATE SET quest_type = excluded.quest_type, "
+                                + "target_id = excluded.target_id, target_name = excluded.target_name, goal = excluded.goal, "
+                                + "progress = excluded.progress, reward = excluded.reward, claimed = excluded.claimed")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.setInt(3, row.slot());
+                    ps.setString(4, row.questType());
+                    ps.setString(5, row.targetId());
+                    ps.setString(6, row.targetName());
+                    ps.setInt(7, row.goal());
+                    ps.setInt(8, row.progress());
+                    ps.setInt(9, row.reward());
+                    ps.setInt(10, row.claimed() ? 1 : 0);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 저장 실패: " + playerId + " / " + questDay, ex);
+        }
+    }
+
+    public void updateDailyQuestProgress(UUID playerId, String questDay, int slot, int progress) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_daily_quests SET progress = ? WHERE uuid = ? AND quest_day = ? AND slot = ?")) {
+                    ps.setInt(1, progress);
+                    ps.setString(2, playerId.toString());
+                    ps.setString(3, questDay);
+                    ps.setInt(4, slot);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 진행 저장 실패: " + playerId, ex);
+        }
+    }
+
+    /** claimed = 1로 표시합니다. 이미 수령한 행이면 false를 돌려줘 중복 수령을 막습니다. */
+    public boolean markDailyQuestClaimed(UUID playerId, String questDay, int slot) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_daily_quests SET claimed = 1 WHERE uuid = ? AND quest_day = ? AND slot = ? AND claimed = 0")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.setInt(3, slot);
+                    return ps.executeUpdate() > 0;
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 수령 저장 실패: " + playerId, ex);
+            return false;
+        }
+    }
+
+    /** 출석 코인 지급 실패 시 claimed를 되돌립니다. */
+    public void unmarkDailyQuestClaimed(UUID playerId, String questDay, int slot) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_daily_quests SET claimed = 0 WHERE uuid = ? AND quest_day = ? AND slot = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.setInt(3, slot);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 수령 되돌리기 실패: " + playerId, ex);
+        }
+    }
+
+    public void deleteDailyQuests(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_daily_quests WHERE uuid = ?", playerId);
     }
 
     private void deleteByPlayer(String sql, UUID playerId) {

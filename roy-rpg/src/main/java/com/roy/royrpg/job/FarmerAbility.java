@@ -220,6 +220,7 @@ public final class FarmerAbility implements Listener {
         boolean reward = !placedAsMature;
         if (reward) {
             jobs.addXp(player, JobType.FARMER, plugin.rpgConfig().jobXp("crop", 6));
+            plugin.questService().onFarming(player, base);
         }
         harvestBase(event, player, base, tool, cropType, reward);
 
@@ -360,6 +361,7 @@ public final class FarmerAbility implements Listener {
         HARVESTING.set(Boolean.TRUE);
         try {
             jobs.addXp(player, JobType.FARMER, plugin.rpgConfig().jobXp("crop", 6));
+            plugin.questService().onFarming(player, block);
             List<ItemStack> drops = computeDrops(block, tool, player);
             boolean replant = false;
             if (jobs.activeAt(player, JobType.FARMER, 5)) {

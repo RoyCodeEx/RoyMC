@@ -93,6 +93,10 @@ public final class WeaponProficiencyService {
         if (player == null || category == null || amount <= 0) {
             return;
         }
+        // 0.5.0: 분리 월드(Arcade·Atelier 등 worlds.disabled)에서는 무기 숙련도 XP를 주지 않습니다.
+        if (com.roy.royrpg.protection.WorldGuard.isDisabled(plugin, player)) {
+            return;
+        }
         RpgConfig cfg = plugin.rpgConfig();
         int maxLevel = cfg.weaponMaxLevel();
         Progress current = get(player.getUniqueId(), category);

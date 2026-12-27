@@ -7,6 +7,9 @@ import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.JobType;
+import com.roy.royrpg.quest.DailyQuest;
+import com.roy.royrpg.quest.QuestBoardGui;
+import com.roy.royrpg.quest.QuestService;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.skill.SkillService;
 import com.roy.royrpg.util.ConfigFileEditor;
@@ -42,7 +45,8 @@ import org.bukkit.inventory.meta.SkullMeta;
  * 0.4.0 통합 GUI 허브 <b>/roy</b> (별칭 /roygui, /roymenu) — 일반 유저 메뉴 + 관리자 전용 메뉴.
  *
  * <pre>
- * MAIN (27칸) : 출석 달력 · 출석 상점 · 내 숙련도/스킬 · 보조직업 선택/전환 · 내 설정 · [관리자 메뉴]
+ * MAIN (27칸) : 출석 달력 · 출석 상점 · 내 숙련도/스킬 · 보조직업 선택/전환 · 내 설정 · 일일 퀘스트 · [관리자 메뉴]
+ * QUESTS      : 0.5.0 오늘의 일일 퀘스트 2개 진행 현황 (보상 수령은 마을 게시판 독서대에서만)
  * SKILLS      : 무기 4계열 Lv·XP·해금 스킬
  * JOBS        : 5개 직업(벌목꾼·광부·발굴가·낚시꾼·농부) 클릭 즉시 선택/전환
  * SETTINGS    : 스킬 모드 ON/OFF · 사이드바 ON/OFF · XP 보스바 ON/OFF
@@ -54,7 +58,7 @@ import org.bukkit.inventory.meta.SkullMeta;
  */
 public final class RoyMenu implements Listener, TabExecutor {
     public enum Screen {
-        MAIN, SKILLS, JOBS, SETTINGS, ADMIN, ADMIN_PLAYERS, ADMIN_PLAYER_ACTION,
+        MAIN, QUESTS, SKILLS, JOBS, SETTINGS, ADMIN, ADMIN_PLAYERS, ADMIN_PLAYER_ACTION,
         ADMIN_CONFIRM, ADMIN_BOOKS, ADMIN_TOGGLES
     }
 
@@ -100,8 +104,13 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_SKILLS = 12;
     public static final int SLOT_JOBS = 13;
     public static final int SLOT_SETTINGS = 14;
+    public static final int SLOT_QUEST = 15;
     public static final int SLOT_ADMIN = 26;
     public static final int SLOT_BACK = 22;
+    // QUESTS (0.5.0 — 진행 현황 보기 전용, 보상 수령은 마을 게시판 독서대에서만)
+    public static final int QUESTS_SLOT_1 = 10;
+    public static final int QUESTS_SLOT_2 = 12;
+    public static final int QUESTS_SLOT_INFO = 14;
     // SKILLS
     public static final int SKILLS_FIRST_SLOT = 10;
     // JOBS
@@ -197,6 +206,11 @@ public final class RoyMenu implements Listener, TabExecutor {
         open(player, new MenuHolder(Screen.SKILLS, null, null));
     }
 
+    /** 0.5.0: /roy → 일일 퀘스트 진행 현황 화면. */
+    public void openQuests(Player player) {
+        open(player, new MenuHolder(Screen.QUESTS, null, null));
+    }
+
     public void openJobs(Player player) {
         open(player, new MenuHolder(Screen.JOBS, null, null));
     }
@@ -246,6 +260,7 @@ public final class RoyMenu implements Listener, TabExecutor {
         fillFiller(inventory);
         switch (holder.screen()) {
             case MAIN -> buildMain(inventory, viewer);
+            case QUESTS -> buildQuests(inventory, viewer);
             case SKILLS -> buildSkills(inventory, viewer);
             case JOBS -> buildJobs(inventory, viewer);
             case SETTINGS -> buildSettings(inventory, viewer);
@@ -262,6 +277,7 @@ public final class RoyMenu implements Listener, TabExecutor {
     private String titleFor(MenuHolder holder) {
         return switch (holder.screen()) {
             case MAIN -> "<dark_aqua><bold>✦ RoyMC</bold></dark_aqua> <gray>· 통합 메뉴</gray>";
+            case QUESTS -> "<dark_aqua><bold>📜 일일 퀘스트</bold></dark_aqua> <gray>· 진행 현황</gray>";
             case SKILLS -> "<dark_aqua><bold>내 숙련도 / 스킬</bold></dark_aqua>";
             case JOBS -> "<dark_aqua><bold>보조직업 선택 / 전환</bold></dark_aqua>";
             case SETTINGS -> "<dark_aqua><bold>내 설정</bold></dark_aqua>";
@@ -304,11 +320,46 @@ public final class RoyMenu implements Listener, TabExecutor {
                 List.of("<gray>벌목꾼·광부·발굴가·낚시꾼·농부 중 하나를 고릅니다.</gray>"), true));
         inventory.setItem(SLOT_SETTINGS, icon(Material.COMPARATOR, "<light_purple><bold>내 설정</bold></light_purple>",
                 List.of("<gray>스킬 모드 · 사이드바 · XP 보스바 ON/OFF</gray>"), true));
+        // 0.5.0: 일일 퀘스트 진행 현황 (보상 수령은 마을 게시판 독서대에서만 가능)
+        List<String> questLore = new ArrayList<>();
+        List<DailyQuest> quests = viewer == null ? List.of() : plugin.questService().quests(viewer);
+        if (quests.isEmpty()) {
+            questLore.add("<gray>오늘의 퀘스트를 불러오는 중입니다.</gray>");
+        } else {
+            for (DailyQuest quest : quests) {
+                String status = quest.claimed() ? "<green>✔ 수령 완료</green>"
+                        : quest.completed() ? "<yellow>▶ 완료 가능</yellow>"
+                        : "<gray>진행 중</gray>";
+                questLore.add("<white>" + quest.type().displayName() + "</white> <gray>" + quest.progress() + "/" + quest.goal()
+                        + "</gray> " + status);
+            }
+            questLore.add("<dark_gray>보상 수령은 마을 게시판 독서대에서만 가능합니다.</dark_gray>");
+        }
+        inventory.setItem(SLOT_QUEST, icon(Material.BOOK, "<gold><bold>📜 일일 퀘스트</bold></gold>", questLore, true));
         if (hasAdmin(viewer)) {
             inventory.setItem(SLOT_ADMIN, icon(Material.REDSTONE_BLOCK, "<red><bold>관리자 메뉴</bold></red>",
                     List.of("<gray>플레이어 관리 & 초기화 · 특수 인챈트 북 20종</gray>",
                             "<gray>핵심 설정 토글 · 플러그인 리로드</gray>"), true));
         }
+    }
+
+    /** 0.5.0: /roy 일일 퀘스트 현황 화면 — 진행 상황만 확인하고, 보상 수령은 여기서 할 수 없습니다. */
+    private void buildQuests(Inventory inventory, Player viewer) {
+        QuestService quests = plugin.questService();
+        DailyQuest first = quests.quest(viewer, QuestService.SLOT_HUNT);
+        DailyQuest second = quests.quest(viewer, QuestService.SLOT_RANDOM);
+        if (first != null) {
+            inventory.setItem(QUESTS_SLOT_1, QuestBoardGui.questIcon(first));
+        }
+        if (second != null) {
+            inventory.setItem(QUESTS_SLOT_2, QuestBoardGui.questIcon(second));
+        }
+        long balance = core().getBalance(viewer.getUniqueId());
+        inventory.setItem(QUESTS_SLOT_INFO, icon(Material.LECTERN, "<yellow><bold>보상 수령 안내</bold></yellow>",
+                List.of("<yellow>보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.</yellow>",
+                        "<gray>게시판 독서대를 우클릭해 완료된 퀘스트를 클릭하세요.</gray>",
+                        "<gray>내 잔액: <gold>" + balance + " 코인</gold></gray>"), false));
+        inventory.setItem(SLOT_BACK, backButton());
     }
 
     private void buildSkills(Inventory inventory, Player viewer) {
@@ -576,6 +627,9 @@ public final class RoyMenu implements Listener, TabExecutor {
             case MAIN -> {
                 return handleMainClick(player, slot);
             }
+            case QUESTS -> {
+                return handleQuestsClick(player, slot);
+            }
             case SKILLS -> {
                 if (slot == SLOT_BACK) {
                     openMain(player);
@@ -634,12 +688,43 @@ public final class RoyMenu implements Listener, TabExecutor {
             openSettings(player);
             return true;
         }
+        if (slot == SLOT_QUEST) {
+            openQuests(player);
+            return true;
+        }
         if (slot == SLOT_ADMIN) {
             if (!hasAdmin(player)) {
                 Msg.send(player, plugin, "no-permission", Map.of());
                 return true;
             }
             openAdmin(player);
+            return true;
+        }
+        return false;
+    }
+
+    /** 0.5.0: /roy 일일 퀘스트 화면 클릭 — 보상 수령은 절대 하지 않고 독서대 안내만 보냅니다. */
+    private boolean handleQuestsClick(Player player, int slot) {
+        if (slot == SLOT_BACK) {
+            openMain(player);
+            return true;
+        }
+        if (slot == QUESTS_SLOT_1 || slot == QUESTS_SLOT_2) {
+            int questSlot = slot == QUESTS_SLOT_1 ? QuestService.SLOT_HUNT : QuestService.SLOT_RANDOM;
+            DailyQuest quest = plugin.questService().quest(player, questSlot);
+            if (quest == null) {
+                return true;
+            }
+            if (quest.claimed()) {
+                Msg.send(player, plugin, "quest-already-claimed", Map.of());
+            } else if (quest.completed()) {
+                // 완료 상태여도 /roy에서는 수령 불가 — 반드시 등록된 마을 게시판 독서대에서만 수령합니다.
+                Msg.send(player, plugin, "quest-claim-at-board", Map.of());
+            } else {
+                Msg.send(player, plugin, "quest-not-complete", Map.of(
+                        "progress", String.valueOf(quest.progress()),
+                        "goal", String.valueOf(quest.goal())));
+            }
             return true;
         }
         return false;

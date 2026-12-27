@@ -131,6 +131,11 @@ public final class SkillService {
         if (category == null) {
             return CastResult.PASS;
         }
+        // 0.5.0: 분리 월드(Arcade·Atelier 등 worlds.disabled)에서는 스킬을 사용할 수 없습니다.
+        if (com.roy.royrpg.protection.WorldGuard.isDisabled(plugin, player)) {
+            Msg.actionBar(player, plugin, "world-disabled-blocked", Map.of());
+            return CastResult.BLOCKED;
+        }
         String id = skillId(category, slot);
         int unlock = plugin.rpgConfig().skillUnlockLevel(slot.index() + 1);
         int current = plugin.weaponProficiency().level(player.getUniqueId(), category);

@@ -3,6 +3,7 @@ package com.roy.royrpg.cache;
 import com.roy.royrpg.RoyRPGPlugin;
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.event.EventHandler;
@@ -18,9 +19,11 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 
 /** Keeps {@link PlacedBlockCache} in sync with world changes. */
 public final class PlacedBlockListener implements Listener {
+    private final RoyRPGPlugin plugin;
     private final PlacedBlockCache cache;
 
     public PlacedBlockListener(RoyRPGPlugin plugin) {
+        this.plugin = plugin;
         this.cache = plugin.placedBlockCache();
     }
 
@@ -31,7 +34,14 @@ public final class PlacedBlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
-        cache.remove(event.getBlock());
+        // 0.5.0: 같은 BlockBreakEvent의 MONITOR 단계에서 보조직업/퀘스트가 isPlaced()를 먼저 읽을 수 있도록
+        //        기록 삭제를 다음 틱으로 미룹니다. (이 리스너가 능력 리스너보다 먼저 등록되어 있어
+        //        여기서 바로 지우면 설치 블록이 자연 블록으로 오인되어 XP·퀘스트에 집계됨)
+        Block broken = event.getBlock();
+        if (broken == null) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> cache.remove(broken));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

@@ -456,6 +456,8 @@ public final class EnchantCombatListener implements Listener {
         if (killer == null) {
             return;
         }
+        // 0.5.0: 일일 사냥 퀘스트 집계 (Frontier 월드 한정, 일반 적대 몹만 — 내부에서 검증)
+        plugin.questService().onHuntKill(killer, entity);
         WeaponCategory category = WeaponCategory.of(killer.getInventory().getItemInMainHand().getType());
         if (category != null) {
             plugin.weaponProficiency().addKillXp(killer, category, entity.getType());

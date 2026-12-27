@@ -445,4 +445,26 @@ public final class RpgConfig {
     public int levelUpFadeOutTicks() {
         return Math.max(0, Math.min(100, getInt("levelup.fade-out-ticks", 10)));
     }
+
+    // --- 0.5.0 일일 퀘스트 (quests.*) ---
+    public boolean questsEnabled() {
+        return getBoolean("quests.enabled", true);
+    }
+
+    /** 일일 퀘스트 하루 경계 시각(시, KST). 기본 5 = 새벽 05:00 KST. */
+    public int questResetHour() {
+        return Math.max(0, Math.min(23, getInt("quests.daily.reset-hour", 5)));
+    }
+
+    public int questInt(String questTypeId, String key, int def) {
+        return getInt("quests.daily." + questTypeId.toLowerCase(java.util.Locale.ROOT) + "." + key, def);
+    }
+
+    public String questString(String questTypeId, String key, String def) {
+        return getString("quests.daily." + questTypeId.toLowerCase(java.util.Locale.ROOT) + "." + key, def);
+    }
+
+    public List<String> questStringList(String questTypeId, String key) {
+        return getStringList("quests.daily." + questTypeId.toLowerCase(java.util.Locale.ROOT) + "." + key);
+    }
 }

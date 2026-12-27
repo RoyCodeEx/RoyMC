@@ -62,6 +62,7 @@ public final class MinerAbility implements Listener {
         if (VEINING.get()) {
             if (!placed) {
                 jobs.addXp(player, JobType.MINER, plugin.rpgConfig().jobXp("vein-ore", 5));
+                plugin.questService().onMining(player, block);
             }
             return;
         }
@@ -74,6 +75,7 @@ public final class MinerAbility implements Listener {
                 baseXp += (int) Math.round(baseXp * mult);
             }
             jobs.addXp(player, JobType.MINER, baseXp);
+            plugin.questService().onMining(player, block);
 
             // Lv.8 행운 시너지: 행운 인챈트 곡괭이로 캘 때 추가 드롭 최대 1개
             if (jobs.activeAt(player, JobType.MINER, 8) && tool.containsEnchantment(Enchantment.FORTUNE)) {

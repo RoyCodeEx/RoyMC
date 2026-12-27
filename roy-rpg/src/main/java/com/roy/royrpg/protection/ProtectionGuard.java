@@ -2,6 +2,7 @@ package com.roy.royrpg.protection;
 
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.portal.PortalService;
+import com.roy.roycore.town.TownService;
 import com.roy.royrpg.RoyRPGPlugin;
 import org.bukkit.Location;
 
@@ -20,6 +21,11 @@ public final class ProtectionGuard {
         RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
         if (core == null) {
             return false;
+        }
+        // 0.5.0: 등록된 마을 반경(RoyCore TownService)을 먼저 확인 — 게시판 등록 독서대가 중심입니다.
+        TownService towns = core.getTownService();
+        if (towns != null && towns.isInTownRadius(loc)) {
+            return true;
         }
         PortalService portal = core.getPortalService();
         if (portal == null) {

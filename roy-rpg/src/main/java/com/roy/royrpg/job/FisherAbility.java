@@ -49,6 +49,7 @@ public final class FisherAbility implements Listener {
             caught = item.getItemStack().clone();
         }
         jobs.addXp(player, JobType.FISHER, plugin.rpgConfig().jobXp("fish", 10));
+        plugin.questService().onFishing(player);
         if (caught == null) {
             return;
         }
