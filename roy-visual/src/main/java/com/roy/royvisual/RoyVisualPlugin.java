@@ -182,7 +182,7 @@ public class RoyVisualPlugin extends JavaPlugin {
                     return true;
                 }
                 player.getPersistentDataContainer().set(toggleKey, PersistentDataType.INTEGER, value);
-                sender.sendMessage("계절 파티클: " + args[1].toLowerCase());
+                sender.sendMessage("연출/파티클: " + args[1].toLowerCase());
                 return true;
             }
             default -> {

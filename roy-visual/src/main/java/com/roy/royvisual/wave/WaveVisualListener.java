@@ -46,13 +46,14 @@ public final class WaveVisualListener implements Listener {
 
     @EventHandler
     public void onStep(RoyWaveStepEvent event) {
+        if (event.getRemainingCount() == 0) return; // 클리어 시점 Step 연출 생략
         for (Player player : participants(event.getParticipants())) {
             if (event.isBossWave()) {
                 title(player, "마지막 웨이브", "보스가 다가옵니다");
                 sound(player, Sound.ENTITY_WITHER_SPAWN, 0.7f, 1.2f);
             } else {
                 title(player, "제 " + event.getWaveIndex() + " / " + event.getTotalWaves() + " 웨이브",
-                        "적 " + event.getSpawnedCount() + "마리");
+                        "적 " + event.getRemainingCount() + "마리");
                 sound(player, Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.0f);
             }
             ring(player, event.getCenter(), Particle.SOUL_FIRE_FLAME, 24);
