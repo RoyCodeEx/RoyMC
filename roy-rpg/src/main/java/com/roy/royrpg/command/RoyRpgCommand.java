@@ -4,6 +4,7 @@ import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.JobType;
+import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.weapon.WeaponCategory;
@@ -19,7 +20,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** /royrpg <status|info|reload|givebook|xp|setlevel> */
+/** /royrpg <status|toggle|skill|swap|info|reload|givebook|xp|setlevel> */
 public final class RoyRpgCommand implements TabExecutor {
     private final RoyRPGPlugin plugin;
 
@@ -55,6 +56,7 @@ public final class RoyRpgCommand implements TabExecutor {
                 }
             }
             case "swap" -> handleSwap(sender);
+            case "toggle" -> handleToggle(sender);
             case "info" -> sendInfo(sender);
             case "reload" -> {
                 if (!requireAdmin(sender)) {
@@ -98,6 +100,23 @@ public final class RoyRpgCommand implements TabExecutor {
         }
     }
 
+    /** 0.2.1: /royrpg toggle — F 커맨드 체인 스킬 모드 ON/OFF. */
+    private void handleToggle(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            Msg.send(sender, plugin, "player-only", Map.of());
+            return;
+        }
+        if (plugin.rpgConfig().skillInputMode() != SkillInputMode.F_CHAIN) {
+            Msg.send(player, plugin, "skill-chain-direct-mode", Map.of());
+            return;
+        }
+        boolean on = plugin.skillChain().toggle(player);
+        Msg.send(player, plugin, on ? "skill-chain-on" : "skill-chain-off", Map.of());
+        if (plugin.rpgConfig().skillHudActionbarEnabled()) {
+            plugin.skillHud().refreshNow(player);
+        }
+    }
+
     private boolean requireAdmin(CommandSender sender) {
         if (!sender.hasPermission("royrpg.admin")) {
             Msg.send(sender, plugin, "no-permission", Map.of());
@@ -137,6 +156,11 @@ public final class RoyRpgCommand implements TabExecutor {
         sb.append("<newline><dark_gray>장착 특수 인챈트: ")
                 .append(describeEnchants(player.getInventory().getItemInMainHand()))
                 .append("</dark_gray>");
+        sb.append("<newline><gray>입력 모드: <white>").append(plugin.rpgConfig().skillInputMode().id()).append("</white>");
+        if (plugin.rpgConfig().skillInputMode() == SkillInputMode.F_CHAIN) {
+            sb.append(" · 스킬 모드 ").append(plugin.skillChain().isEnabled(player) ? "<green>ON</green>" : "<red>OFF</red>");
+        }
+        sb.append("</gray>");
         Msg.sendRaw(player, plugin, sb.toString(), Map.of());
     }
 
@@ -160,7 +184,8 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
-                        + "<newline><gray>0.2.0: 스킬 8종 · 무기 인챈트 6종 · 방어구 인챈트 4종 · 보조직업 4종(Lv.1~10) · B안 입력/HUD · ENCHANTED_BOOK 특수 북</gray>"
+                        + "<newline><gray>0.2.1: F 커맨드 체인 입력(기본 · Shift+F×2 모드 토글 · F→F/좌/우) / direct(B안) 선택 가능 · 견인 target-distance 2.6(A안)</gray>"
+                        + "<newline><gray>스킬 8종 · 무기 인챈트 6종 · 방어구 인챈트 4종 · 보조직업 4종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
                         + "<newline><gray>10초 되돌리기(undo): 미구현(확정 제외) · 2차 보류 10종/자동 제련/자석/추가 직업: 미구현</gray>"
                         + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
@@ -295,7 +320,7 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }

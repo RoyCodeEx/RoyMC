@@ -1,14 +1,53 @@
-# roy-rpg — RoyRPG 0.2.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.2.1 (Paper 26.3 / Java 25)
 
-`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.0의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 그리고 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**입니다.
+`RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` 1.2.1의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`) 위에 붙습니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 그리고 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
 
-## 0. 0.2.0 변경 요약 (1차 실전 테스트 피드백 반영)
+## 0. 0.2.1 변경 요약 (0.2.0 → 0.2.1)
+
+### 0-1. 스킬 발동 방식 기본값 = EliteMobs식 F 커맨드 체인 (`skills.input-mode: "f_chain"`)
+
+| 입력 | 동작 |
+|---|---|
+| `Shift + F` 두 번 (600ms 이내, `toggle-double-tap-ms`) | **스킬 모드 ON ↔ OFF** 토글 (무기 소지 시). ON=높은 음(1.4) / OFF=낮은 음(0.8) |
+| `Shift + F` 한 번 | 토글하지 않고 `Shift+F 한 번 더 → 스킬 모드 ON/OFF` 힌트만 (이벤트는 취소) |
+| 스킬 모드 **OFF**일 때 `F` | 바닐라 손 바꾸기 그대로 통과 |
+| 스킬 모드 **ON**, 평상시 `F` | 이벤트 취소 → **스킬 입력 대기** 진입 (`window-ms`, 기본 2초). 차임음 + 액션바 `▶ [F] 검기 · [좌] 발도 · [우] — (2.0초)` |
+| 대기 중 `F` | **1번 스킬(FIRST)** 발동, 대기 종료 |
+| 대기 중 `좌클릭` | **2번 스킬(SECOND)** 발동, 대기 종료 (좌클릭 이벤트는 취소하지 않아 블록 파괴·스윙 방해 없음) |
+| 대기 중 `우클릭` | **3번 스킬(THIRD) 예약 슬롯** — 비어 있어 `3번 스킬 슬롯이 비어 있습니다.` + 낮은 실패음, 대기 종료. 상자·문·작업대 등 상호작용 블록 우클릭은 보호 우선으로 대기를 소비하지 않고 바닐라 동작 |
+| 2초 경과 | 조용히 대기 해제, 액션바가 평상시 스킬 모드 ON HUD로 복귀 (별도 스팸 메시지 없음) |
+| 무기 미소지 | `F`·`Shift+F` 모두 바닐라 손 바꾸기 그대로 (건축·생활 편의) |
+
+- **스킬 모드 기본값**: `skills.f-chain.default-enabled: true` — 접속 직후부터 `F` 대기 사용 가능. `/royrpg toggle`로도 ON/OFF.
+- **HUD 액션바** (`f_chain`):
+  - OFF: `✦ 스킬 모드 OFF · Shift+F 2번으로 켜기`
+  - ON: `✦ 스킬 모드 ON · [F] 선택 | 검기 / 발도`
+  - 대기 중: `▶ [F] 검기 · [좌] 발도 · [우] — (1.9초)` — 미해금은 `발도 Lv.12`, 쿨타임은 `검기 (3.2초)`로 표시
+  - 형식은 `skills.f-chain.format-off / format-on / format-armed`에서 변경 (`{first} {second} {third} {category} {seconds}`)
+- **효과음**: `skills.f-chain.arm-sound`(`BLOCK_NOTE_BLOCK_HAT`) · `toggle-sound`(`BLOCK_NOTE_BLOCK_PLING`) · `cancel-sound`(`BLOCK_NOTE_BLOCK_BASS`), `volume`·`arm-pitch`·`toggle-on-pitch`·`toggle-off-pitch`·`cancel-pitch`. 빈 문자열이면 소리 없음.
+- **기존 0.2.0 B안 유지**: `skills.input-mode: "direct"`로 바꾸면 우클릭/좌클릭 발동·Shift+우클릭 전환·HUD(`skills.hud.format-*`)·`/royrpg swap`이 0.2.0과 완전히 동일하게 동작합니다. `direct` 모드에서 `/royrpg toggle`을 쓰면 f_chain 전용이라고 안내합니다.
+- 새 클래스: `SkillInputMode`, `ChainSlot`(FIRST=F / SECOND=좌클릭 / THIRD=우클릭 예약), `SkillChainService`(플레이어별 스킬 모드·대기·더블탭 상태). `SkillService.tryCastSlot(Player, ChainSlot)` — 향후 3번 스킬은 `ChainSlot.THIRD`의 `skillSlot()` 연결만 채우면 됩니다.
+
+### 0-2. 창 `견인` A안 — 목표 거리 2.6
+
+- `enchants.pull.target-distance` 기본값 **1.8 → 2.6** (창 2.0~4.5 스윗스팟). `guard-margin: 0.25`(→ 2.85 이내면 밀어내지 않음), `y-lift: 0.30`, 1틱 지연·궤적 이펙트는 그대로.
+- 이미 앞쪽 2.85블록 안에 있으면 밀려나지 않고, 2.95블록부터 다시 2.6 지점으로 끌어옵니다. 멀수록 조금 더 강하게(최대 `speed` 0.9) 끌어옵니다.
+
+### 0-3. 기타
+
+- `/royrpg status`에 `입력 모드: f_chain · 스킬 모드 ON/OFF` 줄 추가, `/royrpg info` 0.2.1 표기.
+- `config-version: 3`. 0.2.0(`config-version: 2`) 설정은 첫 실행 시 **`config-v0.2.0.bak.yml`** 로 자동 백업 후 0.2.1 기본 config로 교체(DB 유지). 0.1.0은 `config-v0.1.0.bak.yml`.
+- 검증: Paper 26.3 build 278에서 자동 검증 통과(마이그레이션 서버 181건·재부팅 181건, 신규 서버 180건, 실패 0·예외 0) — F-chain 상태 머신 전체·HUD·사운드·타임아웃, direct 모드 0.2.0 회귀(발동·전환·F/Q 미간섭·HUD·swap·스킬 8종·인챈트 북·모루·상점), 견인 2.6 벡터, 0.2.0→0.2.1 config 백업.
+
+---
+
+## 0-A. 0.2.0 변경 요약 (1차 실전 테스트 피드백 반영)
 
 ### 0-1. 입력 B안 — 스킬 선택 + 우클릭/좌클릭 발동
 
@@ -39,7 +78,7 @@
 ### 0-3. 승천·견인 버그 수정
 
 - **승천(철퇴)**: `EntityDamageByEntityEvent` 안에서 바로 `setVelocity`를 부르면 바닐라 공격 넉백이 덮어쓰던 문제 → **1틱 지연(`runTaskLater(..., 1L)`)** 적용(`CombatImpulse`). `enchants.ascend.velocity` 기본값 `0.9 → 1.2`. 천장 체크(`ceiling-check-height`)·제외 대상 유지. 상승 시 나선형 `CLOUD` + `GUST` + `GUST_EMITTER_SMALL` + `ENTITY_BREEZE_WIND_BURST`/`PLAYER_ATTACK_KNOCKBACK`.
-- **견인(창, 삼지창 제외)**: ① 1틱 지연 적용 ② 플레이어 앞쪽 **`target-distance`(기본 1.8블록)** 지점으로 끌어당기는 벡터 ③ 대상이 `target-distance + guard-margin`(기본 2.05블록) 이내면 **밀어내지 않음**(`PullVector.compute`가 `null`) ④ `y-lift`(기본 0.30, 공중 0.15)로 바닥 마찰 방지 ⑤ 벽이 있으면 목표 거리를 벽 앞으로 줄임 ⑥ 적→플레이어 직선 `SOUL_FIRE_FLAME`/`CRIT`/`SOUL` 궤적 + `ITEM_TRIDENT_RETURN`·`BLOCK_CHAIN_PLACE` 소리. 기존 `min-distance`/`max-distance` 키는 제거되었습니다.
+- **견인(창, 삼지창 제외)**: ① 1틱 지연 적용 ② 플레이어 앞쪽 **`target-distance`(0.2.0: 1.8블록 → 0.2.1: 2.6블록)** 지점으로 끌어당기는 벡터 ③ 대상이 `target-distance + guard-margin`(0.2.0: 2.05블록 → 0.2.1: 2.85블록) 이내면 **밀어내지 않음**(`PullVector.compute`가 `null`) ④ `y-lift`(기본 0.30, 공중 0.15)로 바닥 마찰 방지 ⑤ 벽이 있으면 목표 거리를 벽 앞으로 줄임 ⑥ 적→플레이어 직선 `SOUL_FIRE_FLAME`/`CRIT`/`SOUL` 궤적 + `ITEM_TRIDENT_RETURN`·`BLOCK_CHAIN_PLACE` 소리. 기존 `min-distance`/`max-distance` 키는 제거되었습니다.
 
 ### 0-4. 전체 스킬·인챈트 이펙트 강화 (순수 Paper API)
 
@@ -78,7 +117,7 @@
 
 ---
 
-## 1. 구현 범위 (0.1.0 + 0.2.0)
+## 1. 구현 범위 (0.1.0 + 0.2.0 + 0.2.1)
 
 ### 1-1. 기본 스킬 8종 — 4계열 × 2
 
@@ -102,7 +141,7 @@
 | 승천 | 철퇴 | 1틱 지연으로 대상 띄움(velocity 1.2) + 낙하 피해, 보스·Warden·길들인 동물·주민·이름표·플레이어 제외, 대상당 내부 쿨 3초, 천장 체크 |
 | 표식 | 활·석궁 | 맞힌 대상 발광(전원 공유) + 받는 피해 +10%, 8초 |
 | 냉기 화살 | 활 | 착탄 지점 둔화 장판(`AreaEffectCloud`, 반경 2.5 · 5초 · 둔화 2초), 보호 구역 비활성 |
-| 견인 | 창(삼지창 제외) | 앞쪽 1.8블록 목표점으로 1틱 지연 끌어당김(가까우면 밀어내지 않음, Y 보정 0.30), 보스·비행·중량(노크백 저항 ≥0.8) 제외, PvP 기본 제외 |
+| 견인 | 창(삼지창 제외) | 앞쪽 **2.6블록(0.2.1 A안)** 목표점으로 1틱 지연 끌어당김(2.85블록 이내면 밀어내지 않음, Y 보정 0.30), 보스·비행·중량(노크백 저항 ≥0.8) 제외, PvP 기본 제외 |
 
 ### 1-3. 방어구 특수 인챈트 4종
 
@@ -147,11 +186,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.2.0.jar, roy-rpg/build/libs/RoyRPG-0.2.0.jar
+# 결과: roy-core/build/libs/RoyCore-1.2.1.jar, roy-rpg/build/libs/RoyRPG-0.2.1.jar
 ```
 
-- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.2.0` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
-- 서버 `plugins/`에 `RoyCore-1.2.0.jar` + `RoyRPG-0.2.0.jar`를 함께 넣고 재시작합니다.
+- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.2.1` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
+- 서버 `plugins/`에 `RoyCore-1.2.1.jar` + `RoyRPG-0.2.1.jar`를 함께 넣고 재시작합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 60`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -162,7 +201,8 @@
 |---|---|
 | `/royrpg status` (또는 `/royrpg`) | 무기 숙련도 4계열·보조직업·장착 특수 인챈트 상태 |
 | `/royrpg skill` | `/royrpg status`와 동일 (`/royrpg skill swap`은 전환) |
-| `/royrpg swap` | **0.2.0** 손에 든 무기의 선택 스킬 슬롯 1↔2 전환 |
+| `/royrpg swap` | **0.2.0** 손에 든 무기의 선택 스킬 슬롯 1↔2 전환 (direct 모드용으로 유지) |
+| `/royrpg toggle` | **0.2.1** F 커맨드 체인 스킬 모드 ON/OFF (`f_chain` 모드 전용) |
 | `/royrpg info` | 버전·구현 범위·DB 테이블·캐시 상태 |
 | `/royrpg reload` | config 재로드 + HUD 갱신 주기 재적용 (admin) |
 | `/royrpg givebook <플레이어> <인챈트id\|이름> [수량]` | 특수 인챈트 북 지급 (admin). 수량만큼 ENCHANTED_BOOK 단품 지급 |
@@ -178,7 +218,7 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 2`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 3`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -186,8 +226,12 @@
 | `placed-block-cache.ttl-minutes` | 240 | 설치 블록 TTL 캐시 만료(분) |
 | `weapon.max-level` / `xp-per-damage` / `xp-per-kill` | 20 / 0.25 / 12 | 무기 숙련도 |
 | `skills.unlock-skill1-level` / `unlock-skill2-level` | 5 / 12 | 스킬 해금 레벨 |
-| **`skills.inputs.melee.cast` / `.switch`** | `RIGHT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** 근접(검·도끼·철퇴) 입력 |
-| **`skills.inputs.ranged.cast` / `.switch`** | `LEFT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** 원거리·조준(활·석궁·삼지창) 입력 |
+| **`skills.input-mode`** | `"f_chain"` | **0.2.1** 스킬 입력 방식 — `f_chain`(기본, F 커맨드 체인) / `direct`(0.2.0 B안) |
+| **`skills.f-chain.toggle-double-tap-ms`** / **`window-ms`** / **`default-enabled`** | 600 / 2000 / true | **0.2.1** Shift+F 두 번 간격 · F 대기 시간 · 접속 시 스킬 모드 초기값 |
+| **`skills.f-chain.arm-sound` / `toggle-sound` / `cancel-sound` + `volume`/`*pitch`** | `BLOCK_NOTE_BLOCK_HAT` / `BLOCK_NOTE_BLOCK_PLING` / `BLOCK_NOTE_BLOCK_BASS`, 0.8, 1.2/1.4/0.8/0.8 | **0.2.1** F 체인 짧은 효과음 (빈 문자열=무음) |
+| **`skills.f-chain.format-off` / `format-on` / `format-armed`** | 표 0-1 참조 | **0.2.1** F 체인 HUD 형식 (`{first}`,`{second}`,`{third}`,`{category}`,`{seconds}`) |
+| **`skills.inputs.melee.cast` / `.switch`** | `RIGHT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** (direct 모드) 근접(검·도끼·철퇴) 입력 |
+| **`skills.inputs.ranged.cast` / `.switch`** | `LEFT_CLICK` / `SHIFT_RIGHT_CLICK` | **0.2.0** (direct 모드) 원거리·조준(활·석궁·삼지창) 입력 |
 | **`skills.block-interaction-guard`** | `true` | **0.2.0** 상호작용 블록 우클릭은 바닐라 통과 |
 | `skills.debounce-ms` / **`switch-debounce-ms`** | 175 / 150 | 발동·전환 디바운스 |
 | **`skills.hud.actionbar-enabled`** / **`refresh-ticks`** / **`message-hold-ticks`** | true / 10 / 30 | **0.2.0** 스킬 HUD 액션바 |
@@ -197,12 +241,19 @@
 | `enchants.max-trigger-per-item` / `max-total-per-item` | 2 / 4 | 인챈트 개수 상한 |
 | `enchants.<id>.*` | | 각 인챈트 수치 |
 | **`enchants.ascend.velocity`** | **1.2** (0.1.0: 0.9) | **0.2.0** 승천 상승 속도 |
-| **`enchants.pull.target-distance` / `guard-margin` / `y-lift` / `speed`** | **1.8 / 0.25 / 0.30 / 0.9** | **0.2.0** 견인 목표 거리·가까울 때 미작동 여유·Y 보정·속도 (`min-distance`/`max-distance` 삭제) |
+| **`enchants.pull.target-distance` / `guard-margin` / `y-lift` / `speed`** | **2.6** / 0.25 / 0.30 / 0.9 | **0.2.1 A안** 견인 목표 거리(0.2.0: 1.8)·가까울 때 미작동 여유(2.85 이내)·Y 보정·속도 (`min-distance`/`max-distance` 삭제) |
 | `jobs.xp-curve-base` / `xp-curve-exponent` / `xp-round-to` | 80 / 1.4 / 10 | 보조직업 XP 곡선 |
 | `jobs.switch-cooldown-minutes` / `switch-combat-lock-seconds` | 15 / 10 | 직업 전환 제약 |
 | `jobs.daily-coin-cap` | 5 | 보조직업 코인 일일 캡 |
 | `jobs.lumberjack.*` / `miner.*` / `excavator.*` / `fisher.*` | | 직업별 범위·확률·쿨타임 |
 | `skill-book-shop.enchant` / `pool` | `random` / 1차 10종 | 출석 상점 `royrpg:skill_book` 지급 대상 |
+
+### 0.2.0 → 0.2.1 config 변경 키
+
+- **추가**: `skills.input-mode`, `skills.f-chain.{toggle-double-tap-ms,window-ms,default-enabled,arm-sound,toggle-sound,cancel-sound,volume,arm-pitch,toggle-on-pitch,toggle-off-pitch,cancel-pitch,format-off,format-on,format-armed}`
+- **값 변경**: `config-version` 2→3, `enchants.pull.target-distance` 1.8→**2.6**
+- **메시지 추가**: `skill-chain-on`, `skill-chain-off`, `skill-chain-shift-hint`, `skill-chain-empty-slot`, `skill-chain-armed-hint`, `skill-chain-direct-mode` / `unknown-command` 문구에 `toggle` 추가
+- 0.2.0 `config.yml`은 첫 실행 시 `config-v0.2.0.bak.yml`로 자동 백업되고 새 기본 config로 교체됩니다(DB 유지).
 
 ### 0.1.0 → 0.2.0 config 변경 키
 
@@ -224,7 +275,7 @@
 | `royrpg_daily_coins` | `(player_uuid, day)` → `coins` (Asia/Seoul 날짜 기준) |
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
-- 0.2.0에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯은 메모리 상태(재접속 시 `FIRST`)입니다.
+- 0.2.0·0.2.1에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯·F 체인 스킬 모드/대기 상태는 메모리 상태입니다(재접속 시 선택 슬롯 `FIRST`, 스킬 모드는 `skills.f-chain.default-enabled`).
 
 ---
 
@@ -241,6 +292,22 @@
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
 
+### 0.2.1 F 커맨드 체인 (기본값 `skills.input-mode: "f_chain"`)
+- [ ] 검을 들면 액션바 `✦ 스킬 모드 ON · [F] 선택 | 검기 / 발도` (기본 `default-enabled: true`)
+- [ ] **F** 한 번 → 손 바꾸기 대신 대기 진입: 차임음 + `▶ [F] 검기 · [좌] 발도 · [우] — (2.0초)` (초가 줄어듦)
+- [ ] 대기 중 **F** → 검기 발동(쿨타임 10초, HUD에 `검기 (…초)` 표시) / 대기 중 **좌클릭** → 발도 대시 / 대기 중 **우클릭** → `3번 스킬 슬롯이 비어 있습니다.` + 낮은 실패음
+- [ ] 대기 중 상자·문·작업대 우클릭 → 스킬을 소비하지 않고 상자·문이 정상 열림. 돌·허공 우클릭은 3번 빈 슬롯 안내
+- [ ] 2초 동안 입력하지 않으면 안내 없이 액션바가 `✦ 스킬 모드 ON …`로 돌아가고, 이후 좌클릭은 일반 공격·블록 파괴
+- [ ] **Shift+F 두 번**(빠르게) → `✦ 스킬 모드 OFF`, 낮은 음 / 다시 두 번 → ON, 높은 음. 한 번만 누르면 `Shift+F 한 번 더 → OFF/ON` 힌트만
+- [ ] 스킬 모드 OFF에서 **F**는 바닐라 손 바꾸기(방패·횃불 스왑), 액션바는 `✦ 스킬 모드 OFF · Shift+F 2번으로 켜기`
+- [ ] 맨손·비무기 상태에서 F·Shift+F는 바닐라 그대로(무기 소지 시에만 가로챔)
+- [ ] `/royrpg setlevel <닉> weapon sword 5` → HUD에 `발도 Lv.12`, 대기 중 좌클릭 → 해금 안내·실패음. `/royrpg setlevel <닉> weapon sword 12`로 두 스킬 모두 확인
+- [ ] 자루(비무기)로 바꾸면 액션바가 사라지고, 다시 무기를 들면 HUD가 돌아옴
+- [ ] `/royrpg toggle`로 ON/OFF, `/royrpg status`에 `입력 모드: f_chain · 스킬 모드 ON` 표시
+- [ ] (선택) `skills.input-mode: "direct"` + `/royrpg reload` → 아래 0.2.0 B안 체크리스트 그대로 동작, `/royrpg toggle`은 direct 안내만
+
+### 0.2.0 B안 (direct 모드) / 공통
+
 1. **키 B안(근접)**: 검(또는 도끼·철퇴)을 들고 액션바에 `✦ 검기 준비됨 · 전환 발도 (Shift+우클릭)` 표시 확인 → **우클릭**으로 검기 발동·쿨타임 10초 → **Shift+우클릭**으로 `스킬 전환 » 발도 (2/2)`·클릭음(높은 피치) → 다시 **우클릭**으로 발도 대시 발동 → **Shift+우클릭**으로 1번 복귀(낮은 피치).
 2. **해금 가드**: `/royrpg setlevel <닉> weapon sword 5` 상태에서 Shift+우클릭 → `발도은(는) 검 숙련도 Lv.12에서 해금됩니다. (현재 Lv.5)`와 낮은 실패음, 선택은 검기 유지. Lv.1에서는 우클릭해도 스킬 미발동(검 휘두름만). `/royrpg setlevel <닉> weapon sword 12` 후 두 스킬 모두 확인.
 3. **F/Q 비충돌**: 위 상태에서 **F**(손 바꾸기)·**Shift+F**·**Q**(버리기)·**Shift+Q**가 모두 바닐라 그대로 동작하는지 확인(EliteMobs의 F 입력과 충돌 없음). `config.yml`에서 일부러 `SHIFT_F`를 지정했을 때만 동작하는 것도 확인.
@@ -249,11 +316,11 @@
 6. **HUD**: 무기를 들어 액션바 확인, 핫바에서 다른 아이템으로 바꾸면 액션바가 사라지는지, 스킬 안내 메시지(대상 없음·쿨타임 등)가 1.5초간 유지된 뒤 HUD로 돌아오는지 확인.
 7. **`/royrpg swap`**: 명령어로도 1↔2 전환, 무기 없이 쓰면 안내 문구.
 8. **승천(철퇴)**: 철퇴에 `ascend` 북 적용 → 몹 타격 시 1틱 뒤 나선형 구름·바람 이펙트와 함께 확실히 상승(기존보다 높이 1.2), 천장 있으면 미발동, 플레이어·보스·주민·길들인 동물은 제외.
-9. **견인(창)**: 창에 `pull` 북 적용 → 5블록 거리 몹 타격 시 궤적 파티클과 함께 앞쪽으로 끌려옴, 이미 2블록 이내로 가까운 몹은 밀려나지 않음, 벽 뒤로는 과하게 당기지 않음.
+9. **견인(창)**: 창에 `pull` 북 적용 → 5블록 거리 몹 타격 시 궤적 파티클과 함께 앞쪽 **2.6블록(0.2.1 A안)** 쪽으로 끌려옴, 이미 2.85블록(2.6+0.25) 이내로 가까운 몹은 밀려나지 않음, 3블록 전후 몹은 조금만 끌려오고 4~5블록 몹은 빠르게 끌려옴, 벽 뒤로는 과하게 당기지 않음.
 10. **이펙트**: 8종 스킬 각각 발동 시 표 0-4의 파티클·사운드가 보이는지(검기 호 궤적, 대지 강타 동심원, 회오리 소용돌이 등), 흡혈·번개 일격·표식·냉기 화살 이펙트 확인.
 11. **ENCHANTED_BOOK 특수 북**: `/royrpg givebook <닉> lifesteal` → 인챈트 책 아이콘(보라 빛 책)에 `특수 인챈트 북 · 흡혈` 이름·로어 확인, 2권 지급 시 2칸으로 따로 지급(스택 안 됨). 모루 왼쪽 검 + 오른쪽 특수 북 → 결과에 `✦ 흡혈` 로어 + 글로우, XP 비용 0레벨, 꺼내면 책 1권만 소모. 같은 북 재적용 시 "이미 같은 특수 인챈트" 차단, 검에 `ascend` 시도 시 "적용 대상 아님" 차단.
 12. **구형 BOOK 북 호환**: 0.1.0에서 받아 둔 일반 책(이름 `특수 인챈트 북 · ...`)이 인벤에 있으면 그대로 모루에서 합성되는지 확인.
 13. **바닐라 인챈트 북 미간섭**: 일반 마법부여 책(바닐라)으로 모루 합성 시 기존 바닐라 동작 그대로 동작하는지 확인. 특수 책을 왼쪽 칸·다른 책을 오른쪽 칸에 두면 차단 안내(`enchant-anvil-book-input`)가 뜨고 결과가 비워지는지 확인.
 14. **출석 상점**: `/attendance shop`에서 `특수 인챈트 북` 60코인 구매 → ENCHANTED_BOOK 아이콘으로 지급 → 모루 합성.
 15. **보조직업·기존 기능**: 0.1.0 체크리스트(직업 4종·전환·슬롯·재접속 유지) 그대로 정상 동작 확인.
-16. **업데이트 후 확인**: 첫 기동 로그에 `구버전(config-version=1) config.yml을 config-v0.1.0.bak.yml(으)로 백업...`이 찍히고, `plugins/RoyRPG/config.yml`이 `config-version: 2`·`enchants.ascend.velocity: 1.2`·`skills.inputs.melee/ranged`로 새로 생성되었는지 확인. 이전에 직접 바꾼 설정이 있으면 백업에서 옮기고 `/royrpg reload`.
+16. **업데이트 후 확인 (0.2.0 → 0.2.1)**: 첫 기동 로그에 `구버전(config-version=2) config.yml을 config-v0.2.0.bak.yml(으)로 백업...`과 `RoyRPG 활성화 완료 — 0.2.1 (... 입력=f_chain, 견인 target-distance=2.6), config-version=3`이 찍히고, `plugins/RoyRPG/config.yml`이 `config-version: 3`·`skills.input-mode: "f_chain"`·`skills.f-chain.*`·`enchants.pull.target-distance: 2.6`으로 새로 생성되었는지 확인. 이전에 직접 바꾼 설정이 있으면 백업에서 옮기고 `/royrpg reload`.

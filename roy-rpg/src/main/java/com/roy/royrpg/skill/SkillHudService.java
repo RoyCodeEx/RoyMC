@@ -140,6 +140,9 @@ public final class SkillHudService {
             return null;
         }
         RpgConfig cfg = plugin.rpgConfig();
+        if (cfg.skillInputMode() == SkillInputMode.F_CHAIN) {
+            return buildChainHud(player, category, cfg);
+        }
         UUID id = player.getUniqueId();
         SkillSlot slot = plugin.skillSelection().effectiveSlot(player, category);
         String skillId = SkillService.skillId(category, slot);
@@ -172,6 +175,50 @@ public final class SkillHudService {
         ph.put("level", String.valueOf(level));
         ph.put("unlock", String.valueOf(unlockSelected));
         return fill(cooling ? cfg.skillHudFormatCooldown() : cfg.skillHudFormatReady(), ph);
+    }
+
+    /**
+     * 0.2.1 F 커맨드 체인 HUD.
+     * OFF → {@code ✦ 스킬 모드 OFF · Shift+F 2번으로 켜기}
+     * ON → {@code ✦ 스킬 모드 ON · [F] 선택 | 검기 / 발도}
+     * 대기 중 → {@code ▶ [F] 검기 · [좌] 발도 · [우] — (2.0초)} (쿨타임·미해금 표시 포함)
+     */
+    private String buildChainHud(Player player, WeaponCategory category, RpgConfig cfg) {
+        UUID id = player.getUniqueId();
+        Map<String, String> ph = new HashMap<>();
+        ph.put("category", category.displayName());
+        if (!plugin.skillChain().isEnabled(id)) {
+            return fill(cfg.fChainFormatOff(), ph);
+        }
+        int level = plugin.weaponProficiency().level(id, category);
+        ph.put("first", chainSkillLabel(player, category, SkillSlot.FIRST, level));
+        ph.put("second", chainSkillLabel(player, category, SkillSlot.SECOND, level));
+        ph.put("third", "—");
+        ph.put("level", String.valueOf(level));
+        ph.put("unlock1", String.valueOf(cfg.skillUnlockLevel(1)));
+        ph.put("unlock2", String.valueOf(cfg.skillUnlockLevel(2)));
+        long now = System.currentTimeMillis();
+        if (plugin.skillChain().isArmed(id, now)) {
+            long remaining = plugin.skillChain().armedRemainingMillis(player, now);
+            ph.put("seconds", String.format("%.1f", Math.max(0.0, remaining / 1000.0)));
+            return fill(cfg.fChainFormatArmed(), ph);
+        }
+        ph.put("seconds", String.format("%.1f", cfg.fChainWindowMillis() / 1000.0));
+        return fill(cfg.fChainFormatOn(), ph);
+    }
+
+    /** 대기 HUD용 스킬 이름. 미해금이면 {@code 이름 Lv.N}, 쿨타임 중이면 {@code 이름 (3.2초)}. */
+    private String chainSkillLabel(Player player, WeaponCategory category, SkillSlot slot, int level) {
+        String skillId = SkillService.skillId(category, slot);
+        String name = SkillService.skillDisplayName(skillId);
+        int unlock = plugin.rpgConfig().skillUnlockLevel(slot.index() + 1);
+        if (level < unlock) {
+            return name + " Lv." + unlock;
+        }
+        if (plugin.skillCooldowns().isCooling(player, skillId)) {
+            return name + " (" + String.format("%.1f", plugin.skillCooldowns().remainingSeconds(player, skillId)) + "초)";
+        }
+        return name;
     }
 
     private static String fill(String template, Map<String, String> placeholders) {

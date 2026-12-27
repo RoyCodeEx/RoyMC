@@ -2,6 +2,7 @@ package com.roy.royrpg.config;
 
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.skill.InputPreset;
+import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.EnumSet;
 import java.util.List;
@@ -132,6 +133,79 @@ public final class RpgConfig {
         return Math.max(0L, getLong("skills.switch-debounce-ms", 150L));
     }
 
+    // --- skills.input-mode (0.2.1) ---
+    /**
+     * 0.2.1 입력 방식. 기본값 F_CHAIN(EliteMobs식 F 커맨드 체인).
+     * DIRECT를 지정하면 0.2.0 B안(우클릭/좌클릭 발동·Shift+우클릭 전환)을 그대로 사용합니다.
+     */
+    public SkillInputMode skillInputMode() {
+        return SkillInputMode.parse(getString("skills.input-mode", "f_chain"), SkillInputMode.F_CHAIN);
+    }
+
+    // --- skills.f-chain (0.2.1) ---
+    public long fChainToggleDoubleTapMillis() {
+        return Math.max(0L, getLong("skills.f-chain.toggle-double-tap-ms", 600L));
+    }
+
+    public long fChainWindowMillis() {
+        return Math.max(50L, Math.min(10_000L, getLong("skills.f-chain.window-ms", 2000L)));
+    }
+
+    public boolean fChainDefaultEnabled() {
+        return getBoolean("skills.f-chain.default-enabled", true);
+    }
+
+    public String fChainArmSound() {
+        return getString("skills.f-chain.arm-sound", "BLOCK_NOTE_BLOCK_HAT");
+    }
+
+    public String fChainToggleSound() {
+        return getString("skills.f-chain.toggle-sound", "BLOCK_NOTE_BLOCK_PLING");
+    }
+
+    public String fChainCancelSound() {
+        return getString("skills.f-chain.cancel-sound", "BLOCK_NOTE_BLOCK_BASS");
+    }
+
+    public float fChainArmPitch() {
+        return (float) getDouble("skills.f-chain.arm-pitch", 1.2);
+    }
+
+    public float fChainToggleOnPitch() {
+        return (float) getDouble("skills.f-chain.toggle-on-pitch", 1.4);
+    }
+
+    public float fChainToggleOffPitch() {
+        return (float) getDouble("skills.f-chain.toggle-off-pitch", 0.8);
+    }
+
+    public float fChainCancelPitch() {
+        return (float) getDouble("skills.f-chain.cancel-pitch", 0.8);
+    }
+
+    public float fChainVolume() {
+        return (float) Math.max(0.0, Math.min(1.0, getDouble("skills.f-chain.volume", 0.8)));
+    }
+
+    public String fChainFormatOff() {
+        return getString("skills.f-chain.format-off", DEFAULT_FCHAIN_FORMAT_OFF);
+    }
+
+    public String fChainFormatOn() {
+        return getString("skills.f-chain.format-on", DEFAULT_FCHAIN_FORMAT_ON);
+    }
+
+    public String fChainFormatArmed() {
+        return getString("skills.f-chain.format-armed", DEFAULT_FCHAIN_FORMAT_ARMED);
+    }
+
+    public static final String DEFAULT_FCHAIN_FORMAT_OFF =
+            "<gray>✦ 스킬 모드 OFF</gray> <dark_gray>·</dark_gray> <gray>Shift+F 2번으로 켜기</gray>";
+    public static final String DEFAULT_FCHAIN_FORMAT_ON =
+            "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 | {first} / {second}</gray>";
+    public static final String DEFAULT_FCHAIN_FORMAT_ARMED =
+            "<yellow>▶</yellow> <white>[F] {first}</white> <dark_gray>·</dark_gray> <white>[좌] {second}</white> <dark_gray>·</dark_gray> <dark_gray>[우] {third}</dark_gray> <gray>({seconds}초)</gray>";
+
     // --- skills.hud (0.2.0) ---
     public boolean skillHudActionbarEnabled() {
         return getBoolean("skills.hud.actionbar-enabled", true);
@@ -172,9 +246,9 @@ public final class RpgConfig {
     public static final String DEFAULT_FORMAT_LOCKED =
             "<gray>✦ {category} 스킬 해금 Lv.{unlock}</gray> <dark_gray>(현재 Lv.{level})</dark_gray>";
 
-    // --- 견인 인챈트 (0.2.0) ---
+    // --- 견인 인챈트 (0.2.0, 0.2.1 A안 target-distance 2.6) ---
     public double pullTargetDistance() {
-        return Math.max(0.5, enchantDouble("pull", "target-distance", 1.8));
+        return Math.max(0.5, enchantDouble("pull", "target-distance", 2.6));
     }
 
     public double pullGuardMargin() {

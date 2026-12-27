@@ -150,6 +150,25 @@ public final class SkillService {
         return CastResult.CAST;
     }
 
+    /**
+     * 0.2.1 F 커맨드 체인: 체인 슬롯(FIRST=F / SECOND=좌클릭 / THIRD=우클릭 예약)으로 스킬을 발동합니다.
+     * THIRD처럼 아직 스킬이 없는 예약 슬롯은 PASS를 돌려주며, 향후 스킬 추가 시 이 연결만 넓히면 됩니다.
+     */
+    public CastResult tryCastSlot(Player player, ChainSlot slot) {
+        if (player == null || slot == null) {
+            return CastResult.PASS;
+        }
+        if (!hasChainSkill(mainWeaponCategory(player), slot)) {
+            return CastResult.PASS;
+        }
+        return tryCast(player, slot.skillSlot());
+    }
+
+    /** 해당 무기군에서 이 체인 슬롯에 발동할 스킬이 있는지. */
+    public boolean hasChainSkill(WeaponCategory category, ChainSlot slot) {
+        return category != null && slot != null && slot.hasSkill();
+    }
+
     private boolean execute(Player player, String id, WeaponCategory category) {
         return switch (id) {
             case "sword_slash" -> swordSlash(player);

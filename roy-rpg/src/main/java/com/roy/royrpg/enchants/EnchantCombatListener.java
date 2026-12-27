@@ -187,6 +187,7 @@ public final class EnchantCombatListener implements Listener {
         }
 
         // 견인 (창 전용, 삼지창 제외) — 0.2.0: 1틱 지연 + 앞쪽 목표점 벡터 + 가까우면 밀림 방지
+        // 0.2.1 A안: 기본 target-distance 2.6 (config enchants.pull.target-distance)
         if (enchants.contains(SpecialEnchant.PULL) && WeaponCategory.isSpear(weapon.getType())
                 && !isPullExcluded(victim)) {
             applyPull(attacker, victim);

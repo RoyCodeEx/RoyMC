@@ -1,16 +1,20 @@
 package com.roy.royrpg.skill;
 
+import com.roy.roycore.util.SoundResolver;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.skill.SkillSelectionService.SwitchResult;
 import com.roy.royrpg.skill.SkillService.CastResult;
+import com.roy.royrpg.skill.SkillService.SkillSlot;
+import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.Set;
+import java.util.UUID;
 import org.bukkit.GameMode;
 import org.bukkit.Input;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -18,6 +22,7 @@ import org.bukkit.block.data.Openable;
 import org.bukkit.block.data.type.Switch;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -31,11 +36,29 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryHolder;
 
 /**
- * 0.2.0 입력 디스패처(B안):
- * - 근접(검·도끼·철퇴) 기본값: 우클릭 = 현재 선택 스킬 발동, Shift+우클릭 = 스킬 1↔2 전환
- * - 원거리·조준(활·석궁·삼지창) 기본값: 좌클릭 = 현재 선택 스킬 발동, Shift+우클릭 = 전환 (우클릭은 절대 가로채지 않음)
- * - 기본값에서는 F(손 바꾸기)·Q(아이템 버리기)를 전혀 가로채지 않음 (EliteMobs 등 타 플러그인 충돌 방지)
- * - 모든 프리셋은 config.yml skills.inputs.<melee|ranged>.<cast|switch>에서 변경 가능
+ * 스킬 입력 디스패처.
+ *
+ * <p><b>0.2.1 기본값 — F 커맨드 체인 ({@code skills.input-mode: "f_chain"}):</b> EliteMobs와 같은 방식.</p>
+ * <ul>
+ *   <li>{@code Shift+F} 두 번({@code toggle-double-tap-ms}, 기본 600ms) → 스킬 모드 ON ↔ OFF</li>
+ *   <li>스킬 모드 OFF: F·Shift+F 모두 바닐라 손 바꾸기 그대로 (무기 미소지 시에도 바닐라 통과)</li>
+ *   <li>스킬 모드 ON + 스킬 무기 소지: {@code F} → 스킬 입력 대기({@code window-ms}, 기본 2초)
+ *     <ul>
+ *       <li>대기 중 {@code F} → 1번 스킬(FIRST)</li>
+ *       <li>대기 중 {@code 좌클릭} → 2번 스킬(SECOND)</li>
+ *       <li>대기 중 {@code 우클릭} → 3번 스킬(THIRD) 예약 슬롯 — 비어 있으면 안내 + 실패음</li>
+ *     </ul>
+ *   </li>
+ *   <li>2초가 지나면 조용히 대기 해제(평상시 액션바로 복귀). 대기 중 상호작용 블록 우클릭은 보호 우선.</li>
+ * </ul>
+ *
+ * <p><b>0.2.0 B안 ({@code skills.input-mode: "direct"}):</b> 그대로 유지.</p>
+ * <ul>
+ *   <li>근접(검·도끼·철퇴) 기본값: 우클릭 = 현재 선택 스킬 발동, Shift+우클릭 = 스킬 1↔2 전환</li>
+ *   <li>원거리·조준(활·석궁·삼지창) 기본값: 좌클릭 = 현재 선택 스킬 발동, Shift+우클릭 = 전환</li>
+ *   <li>기본값에서는 F(손 바꾸기)·Q(아이템 버리기)를 가로채지 않음</li>
+ *   <li>모든 프리셋은 config.yml {@code skills.inputs.<melee|ranged>.<cast|switch>}에서 변경 가능</li>
+ * </ul>
  */
 public final class SkillInputDispatcher implements Listener {
     /** BlockData 인터페이스·태그로 판별되지 않는 상호작용 블록(작업대·모루·화로류 외 설치형 UI 블록). */
@@ -53,6 +76,14 @@ public final class SkillInputDispatcher implements Listener {
     public SkillInputDispatcher(RoyRPGPlugin plugin) {
         this.plugin = plugin;
     }
+
+    private boolean isDirectMode() {
+        return plugin.rpgConfig().skillInputMode() == SkillInputMode.DIRECT;
+    }
+
+    // ------------------------------------------------------------------
+    // 0.2.0 B안 (direct 모드) helpers
+    // ------------------------------------------------------------------
 
     private void handleCast(Player player, Cancellable event, boolean cancel) {
         if (plugin.skillCooldowns().isDebounced(player)) {
@@ -84,6 +115,153 @@ public final class SkillInputDispatcher implements Listener {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 0.2.1 F 커맨드 체인 helpers
+    // ------------------------------------------------------------------
+
+    private void playChainSound(Player player, String soundName, float pitch) {
+        if (soundName == null || soundName.isBlank()) {
+            return;
+        }
+        Sound sound = SoundResolver.resolve(plugin.getLogger(), soundName, null);
+        if (sound == null) {
+            return;
+        }
+        player.playSound(player.getLocation(), sound, plugin.rpgConfig().fChainVolume(), pitch);
+    }
+
+    /**
+     * 대기 중 선택된 체인 슬롯 스킬을 발동합니다.
+     * 미해금이면 해금 안내 + 실패음, 쿨타임·대상 없음은 tryCast가 안내합니다.
+     */
+    private CastResult castChainSlot(Player player, WeaponCategory category, ChainSlot slot) {
+        if (plugin.skillCooldowns().isDebounced(player)) {
+            return CastResult.BLOCKED;
+        }
+        SkillSlot mapped = slot.skillSlot();
+        if (mapped == null || !plugin.skills().hasChainSkill(category, slot)) {
+            return CastResult.PASS;
+        }
+        int unlock = plugin.rpgConfig().skillUnlockLevel(mapped.index() + 1);
+        int level = plugin.weaponProficiency().level(player.getUniqueId(), category);
+        if (level < unlock) {
+            String skillName = SkillService.skillDisplayName(SkillService.skillId(category, mapped));
+            Msg.actionBar(player, plugin, "skill-locked", Map.of(
+                    "skill", skillName,
+                    "category", category.displayName(),
+                    "level", String.valueOf(unlock),
+                    "current", String.valueOf(level)));
+            playChainSound(player, plugin.rpgConfig().fChainCancelSound(), plugin.rpgConfig().fChainCancelPitch());
+            return CastResult.PASS;
+        }
+        CastResult result = plugin.skills().tryCastSlot(player, slot);
+        if (result == CastResult.CAST) {
+            plugin.skillCooldowns().markDebounce(player);
+        } else if (result == CastResult.PASS) {
+            // 발동하지 못했고 별도 안내도 없으면 액션바를 평상시(스킬 모드 ON)로 되돌립니다.
+            plugin.skillHud().refreshNow(player);
+        }
+        return result;
+    }
+
+    /** 대기 중 좌클릭/우클릭 처리 (f_chain). */
+    private void handleChainInteract(Player player, PlayerInteractEvent event, Action action, boolean right) {
+        WeaponCategory category = plugin.skills().mainWeaponCategory(player);
+        if (category == null) {
+            return;
+        }
+        SkillChainService chain = plugin.skillChain();
+        if (!chain.isEnabled(player)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!chain.isArmed(player.getUniqueId(), now)) {
+            // 대기 상태가 아니면 클릭은 전부 바닐라(공격·블록 파괴·상호작용) 그대로 통과합니다.
+            return;
+        }
+        if (right) {
+            // 상호작용 블록(상자·문·작업대 등)은 보호 우선 — 대기를 소비하지 않고 바닐라 동작에 맡깁니다.
+            if (action == Action.RIGHT_CLICK_BLOCK && plugin.rpgConfig().skillBlockInteractionGuard()
+                    && isInteractableBlock(event.getClickedBlock())) {
+                return;
+            }
+            // 대기 중 우클릭 = 3번 스킬(THIRD) 예약 슬롯
+            chain.disarm(player);
+            if (plugin.skills().hasChainSkill(category, ChainSlot.THIRD)) {
+                castChainSlot(player, category, ChainSlot.THIRD);
+            } else {
+                event.setCancelled(true);
+                event.setUseInteractedBlock(Event.Result.DENY);
+                event.setUseItemInHand(Event.Result.DENY);
+                playChainSound(player, plugin.rpgConfig().fChainCancelSound(), plugin.rpgConfig().fChainCancelPitch());
+                Msg.actionBar(player, plugin, "skill-chain-empty-slot", Map.of());
+            }
+            return;
+        }
+        // 대기 중 좌클릭 = 2번 스킬(SECOND). 좌클릭 자체는 블록 파괴·스윙을 막지 않도록 취소하지 않습니다.
+        chain.disarm(player);
+        castChainSlot(player, category, ChainSlot.SECOND);
+    }
+
+    /** F(손 바꾸기) 이벤트 처리 (f_chain). */
+    private void handleChainSwap(Player player, PlayerSwapHandItemsEvent event) {
+        WeaponCategory category = plugin.skills().mainWeaponCategory(player);
+        if (category == null) {
+            // 무기 미소지: F·Shift+F 모두 바닐라 손 바꾸기 그대로 통과 (건축·생활 편의)
+            return;
+        }
+        if (player.getGameMode() == GameMode.SPECTATOR || player.isDead()) {
+            return;
+        }
+        if (player.getOpenInventory().getTopInventory().getType() != InventoryType.CRAFTING) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        SkillChainService chain = plugin.skillChain();
+        if (player.isSneaking()) {
+            // Shift+F: 두 번 연속(toggle-double-tap-ms 이내)이면 스킬 모드 ON↔OFF, 한 번이면 안내만. 항상 취소.
+            event.setCancelled(true);
+            if (chain.registerShiftFTap(player, now)) {
+                boolean on = chain.toggle(player);
+                playChainSound(player, plugin.rpgConfig().fChainToggleSound(),
+                        on ? plugin.rpgConfig().fChainToggleOnPitch() : plugin.rpgConfig().fChainToggleOffPitch());
+                Msg.actionBar(player, plugin, on ? "skill-chain-on" : "skill-chain-off", Map.of());
+            } else {
+                Msg.actionBar(player, plugin, "skill-chain-shift-hint", Map.of(
+                        "next", chain.isEnabled(player) ? "OFF" : "ON"));
+                playChainSound(player, plugin.rpgConfig().fChainArmSound(), plugin.rpgConfig().fChainCancelPitch());
+            }
+            return;
+        }
+        // 비-Shift F
+        if (!chain.isEnabled(player)) {
+            return; // 스킬 모드 OFF → 바닐라 손 바꾸기 통과
+        }
+        event.setCancelled(true);
+        if (chain.isArmed(player.getUniqueId(), now)) {
+            // 대기 중 F = 1번 스킬(FIRST) 발동 + 대기 종료
+            chain.disarm(player);
+            castChainSlot(player, category, ChainSlot.FIRST);
+        } else {
+            // F 한 번 → 스킬 입력 대기 시작 (window-ms)
+            chain.arm(player, now);
+            playChainSound(player, plugin.rpgConfig().fChainArmSound(), plugin.rpgConfig().fChainArmPitch());
+            if (plugin.rpgConfig().skillHudActionbarEnabled()) {
+                plugin.skillHud().refreshNow(player);
+            } else {
+                // HUD를 끈 서버에서도 대기 안내는 액션바로 보여 줍니다.
+                Msg.actionBar(player, plugin, "skill-chain-armed-hint", Map.of(
+                        "first", SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.FIRST)),
+                        "second", SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND)),
+                        "seconds", String.format("%.1f", plugin.rpgConfig().fChainWindowMillis() / 1000.0)));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Click input
+    // ------------------------------------------------------------------
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = false)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
@@ -100,6 +278,10 @@ public final class SkillInputDispatcher implements Listener {
         }
         Player player = event.getPlayer();
         if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        if (!isDirectMode()) {
+            handleChainInteract(player, event, action, right);
             return;
         }
         WeaponCategory category = plugin.skills().mainWeaponCategory(player);
@@ -128,9 +310,17 @@ public final class SkillInputDispatcher implements Listener {
         }
     }
 
+    // ------------------------------------------------------------------
+    // F (swap hand items)
+    // ------------------------------------------------------------------
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = false)
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
+        if (!isDirectMode()) {
+            handleChainSwap(player, event);
+            return;
+        }
         WeaponCategory category = plugin.skills().mainWeaponCategory(player);
         if (category == null) {
             return;
@@ -157,8 +347,15 @@ public final class SkillInputDispatcher implements Listener {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Q (drop item) — direct 모드의 옵트인 SHIFT_Q 프리셋 전용
+    // ------------------------------------------------------------------
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = false)
     public void onDrop(PlayerDropItemEvent event) {
+        if (!isDirectMode()) {
+            return; // f_chain에서는 Q(아이템 버리기)를 전혀 가로채지 않습니다.
+        }
         Player player = event.getPlayer();
         WeaponCategory category = plugin.skills().mainWeaponCategory(player);
         if (category == null) {
@@ -191,6 +388,9 @@ public final class SkillInputDispatcher implements Listener {
 
     @EventHandler
     public void onInput(PlayerInputEvent event) {
+        if (!isDirectMode()) {
+            return; // 웅크리기+점프 프리셋은 direct 모드 전용
+        }
         Player player = event.getPlayer();
         Input input = event.getInput();
         boolean sneakJump = input.isSneak() && input.isJump();

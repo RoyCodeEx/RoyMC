@@ -4,7 +4,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
 - 루트 프로젝트 이름: `RoyMC`
-- 현재 빌드 대상: `roy-core` (RoyCore 1.2.1) + `roy-rpg` (RoyRPG 0.2.0)
+- 현재 빌드 대상: `roy-core` (RoyCore 1.2.1) + `roy-rpg` (RoyRPG 0.2.1)
 - 예정 모듈: `roy-visual` (3차) — 폴더와 문서만 준비되어 있고 `settings.gradle.kts`에서 주석 처리되어 있습니다.
 
 ---
@@ -14,7 +14,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 | 단계 | 모듈 폴더 | 플러그인 (`plugin.yml` name) | 상태 | 담당 기능 | 의존 관계 |
 |---|---|---|---|---|---|
 | 1차 | `roy-core` | **RoyCore** | 구현 완료 · v1.2.1 | 공통 PDC·SQLite API, 1~30일 출석 달력·상점, 포탈(귀환 주문서 FILLED_MAP 그림·마을 포탈·복귀 영역) | 없음 |
-| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.2.0 | 무기 스킬 8종(선택 슬롯·HUD), 특수 인챈트 북 10종(ENCHANTED_BOOK), 보조직업 4종 | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
+| 2차 | `roy-rpg` | **RoyRPG** | 구현 완료 · v0.2.1 | 무기 스킬 8종(F 커맨드 체인 기본·선택 슬롯·HUD), 특수 인챈트 북 10종(ENCHANTED_BOOK), 보조직업 4종 | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 | 3차 | `roy-visual` | **RoyVisual** | 예정 (README만 있음) | 계절, 코스튬 (리소스팩·패킷 의존) | `compileOnly(project(":roy-core"))` + `depend: [RoyCore]` |
 
 ### 저장소 구조
@@ -34,8 +34,8 @@ RoyMC/
 │  └─ src/main/
 │     ├─ java/com/roy/roycore/...
 │     └─ resources/{plugin.yml, config.yml}
-├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.2.0)
-│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.2.0, archivesName RoyRPG
+├─ roy-rpg/                   # 2차 모듈 (RoyRPG 0.2.1)
+│  ├─ build.gradle.kts        # group com.roy.royrpg, version 0.2.1, archivesName RoyRPG
 │  ├─ README.md               # RoyRPG 구현 범위·명령어·config·테스트 체크리스트
 │  └─ src/main/
 │     ├─ java/com/roy/royrpg/...
@@ -80,7 +80,7 @@ export JAVA_HOME=/path/to/jdk-25
 ```
 
 ### 빌드 결과물
-- `roy-core/build/libs/RoyCore-1.2.1.jar`, `roy-rpg/build/libs/RoyRPG-0.2.0.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
+- `roy-core/build/libs/RoyCore-1.2.1.jar`, `roy-rpg/build/libs/RoyRPG-0.2.1.jar` — Paper 26.3 서버의 `plugins/`에 함께 넣습니다.
 - jar 파일은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외).
 - 모듈 jar는 서로 합쳐지지 않습니다. 서버에는 `RoyCore-1.2.1.jar`와 (활성화한) `RoyRPG`·`RoyVisual` jar를 **각각** `plugins/`에 넣습니다.
 
@@ -88,7 +88,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 4. 모듈 구성 (`roy-rpg` 활성화됨 · `roy-visual` 예정)
 
-`roy-rpg`는 0.2.0으로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
+`roy-rpg`는 0.2.1로 구현되어 `settings.gradle.kts`에 `include("roy-rpg")`가 활성화되어 있습니다. `roy-visual`은 빈 플러그인 jar가 생기지 않도록 아직 주석 처리되어 있으며, 구현을 시작할 때 아래 순서로 켭니다. (아래 예시는 새 모듈을 추가할 때의 참고입니다.)
 
 ### 1) `settings.gradle.kts`에서 include 주석 해제
 
@@ -140,12 +140,13 @@ api-version: '26.3'
 ./gradlew :roy-rpg:build
 ```
 
-→ `roy-rpg/build/libs/RoyRPG-0.2.0.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.2.1.jar`와 함께 넣고 서버를 재시작하세요.
+→ `roy-rpg/build/libs/RoyRPG-0.2.1.jar` 가 생성됩니다. 서버 `plugins/`에 `RoyCore-1.2.1.jar`와 함께 넣고 서버를 재시작하세요.
 
 ---
 
 ## 5. 변경 이력
 
+- **2026-12-27 (RoyRPG 0.2.1)** — ① **스킬 입력 기본값을 EliteMobs식 F 커맨드 체인으로 변경**(`skills.input-mode: "f_chain"`) — `Shift+F` 두 번(600ms)으로 스킬 모드 ON↔OFF, 스킬 모드 ON에서 `F` 한 번 → 2초 대기 → `F`(1번 스킬)·좌클릭(2번 스킬)·우클릭(3번 예약 슬롯 안내). 스킬 모드 OFF·무기 미소지 시 F는 바닐라 그대로, 상호작용 블록 우클릭은 보호 우선, 2초 경과 시 조용히 해제. 새 클래스 `SkillInputMode`·`ChainSlot`·`SkillChainService`, HUD·효과음·`/royrpg toggle` 추가 ② **기존 0.2.0 B안 회귀 유지**(`skills.input-mode: "direct"`로 그대로 선택) ③ **창 `견인` A안** — `enchants.pull.target-distance` 1.8 → **2.6**(2.85 이내 미작동, 1틱 지연·y-lift 0.30 유지) ④ `config-version: 3`(0.2.0 설정은 `config-v0.2.0.bak.yml` 자동 백업, DB 유지). Paper 26.3 build 278 자동 검증 181+180건 통과. `roy-core/` 변경 없음. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyCore 1.2.1)** — 귀환 주문서가 일반 종이와 구분되지 않던 문제 해결: ① 귀환 주문서를 **코드로 그린 128×128 `FILLED_MAP`** 으로 변경(양피지 배경·보라/금색 테두리·중앙 마법진/포탈 소용돌이·16×16 도트 글자 `귀환`) — 신규 `ReturnScrollMapManager` + `ScrollMapRenderer`, 맵당 1회 렌더 플래그 ② 고정 `map-id`를 SQLite `roycore_portal_scroll_map`에 저장, 부팅 시 `Bukkit.getMap(id)` 복원·렌더러 재장착(없으면 새 맵 생성) ③ 기존 `PAPER`+PDC 주문서 호환 유지(판별은 PDC) ④ `portal.scroll.custom-map: true` 옵션·`material: "FILLED_MAP"` 기본값(지도는 1장씩) ⑤ `config-version: 4`(1.2.0 설정은 `config-v1.2.0.bak.yml` 자동 백업, DB 유지). Paper 26.3 build 278 자동 검증 53+50건 통과(재시작 map-id 복원 포함). `roy-rpg/` 변경 없음. 자세한 내용은 [`roy-core/README.md`](roy-core/README.md).
 - **2026-12-27 (RoyRPG 0.2.0)** — 1차 실전 테스트 피드백 반영: ① **입력 B안 개편** — 근접(검·도끼·철퇴) 우클릭 발동 / 원거리·조준(활·석궁·삼지창) 좌클릭 발동 / `Shift+우클릭` 스킬 1↔2 전환 / `/royrpg swap` / `config.yml` 무기군별 `skills.inputs.<melee|ranged>.<cast|switch>` 프리셋(기본값에서 **F·Q 절대 미사용**, EliteMobs 충돌 방지; 상호작용 블록 우클릭은 바닐라 통과) ② **스킬 HUD 액션바**(무기 소지 시 현재 선택 스킬·준비/쿨타임 초·전환 키, `skills.hud.*`) ③ **승천·견인 1틱 지연 수정**(바닐라 넉백 덮어쓰기 해결, 승천 velocity 1.2, 견인은 앞쪽 1.8블록 목표점 + 가까우면 밀림 방지 + Y 보정 0.30 + 궤적 파티클/사슬음) ④ **전 스킬·인챈트 파티클·사운드 강화** ⑤ **특수 인챈트 북 ENCHANTED_BOOK 아이콘**(기존 0.1.0 `BOOK` + PDC 북 호환, 모루 판정 분리) ⑥ Paper 26.3 deprecated API 3건(`Flying`, `setShotFromCrossbow`, `setKnockbackStrength`) 제거. `config-version: 2`(0.1.0 설정은 `config-v0.1.0.bak.yml` 자동 백업 후 교체). `roy-core/` 변경 없음. 자세한 내용은 [`roy-rpg/README.md`](roy-rpg/README.md).
 - **2026-12-27 (RoyCore 1.2.0)** — 1차 실전 테스트 피드백 반영: ① **1~30일 모바일게임식 출석 달력 GUI**(개인 첫 접속일 KST 기준 시즌, 30일 롤오버, 놓친 날 X 자동 기록, 클릭 수령 + 중복 지급 차단, 마일스톤 `milestone-require-no-missed` 옵션, `PlayerResourcePackStatusEvent` 기반 첫 접속 자동 오픈 + 폴백/delay/off 모드, `/attendance` 기본 = 달력 GUI) ② 출석 코인 허공 우클릭 무반응 수정(`ignoreCancelled = false`, 주 손/보조 손 입금) ③ Multiverse-Inventories 환경에서 귀환 주문서가 소모되지 않던 문제 수정(텔레포트 전 차감 + 실패 시 롤백). `config-version: 3`(1.1.0 설정은 `config-v1.1.0.bak.yml` 자동 백업), `roy-rpg/` 변경 없음(RoyRPG 0.1.0 호환 유지). 자세한 내용은 [`roy-core/README.md`](roy-core/README.md).

@@ -1,17 +1,21 @@
 # ============================================================
-#  RoyRPG 0.2.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.2.1 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
-#  - 0.2.0 변경: B안 입력(근접 우클릭 발동·원거리 좌클릭 발동·Shift+우클릭 전환·F/Q 미사용),
-#    스킬 HUD 액션바, 승천·견인 1틱 지연 수정, 파티클 이펙트 강화,
-#    특수 인챈트 북 아이콘 ENCHANTED_BOOK(기존 BOOK 북도 호환).
+#  - 0.2.1 변경(기본값):
+#    · 스킬 입력 기본값 = F 커맨드 체인(skills.input-mode: "f_chain", EliteMobs식)
+#        Shift+F 두 번 → 스킬 모드 ON/OFF / 스킬 모드 ON에서 F 한 번 → 2초 대기 → F(1번)·좌클릭(2번)·우클릭(3번 예약)
+#      기존 0.2.0 B안(우클릭/좌클릭 발동·Shift+우클릭 전환)을 쓰려면 skills.input-mode: "direct"
+#    · 창 '견인' A안: enchants.pull.target-distance 1.8 → 2.6 (창 2.0~4.5 스윗스팟)
+#  - 0.2.0: 스킬 HUD 액션바, 승천·견인 1틱 지연, 파티클 이펙트 강화, 특수 인챈트 북 ENCHANTED_BOOK(기존 BOOK 호환)
 #  - 구현 범위: 007 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4)
 #    + 008-1 보조직업 4종(벌목꾼·광부·발굴가·낚시꾼, Lv.1~10)
 #  - 10초 되돌리기(undo)는 구현하지 않습니다(확정: 제외).
 #  - 2차 보류: 빙결·검기 증폭·파쇄·화염폭·급소·보호막·허기 절약·2단 점프·착지 충격파·경보,
 #    자동 제련·자석, 추가 직업.
-#  - 0.1.0(config-version 1) 설정은 첫 실행 시 config-v0.1.0.bak.yml로 자동 백업 후 교체됩니다.
+#  - 0.2.0 이하 설정은 첫 실행 시 자동 백업 후 교체됩니다:
+#    0.2.0(config-version 2) → config-v0.2.0.bak.yml / 0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 2
+config-version: 3
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -45,6 +49,45 @@ weapon:
   same-mob-decay-floor: 0.25
 
 skills:
+  # ------------------------------------------------------------
+  # 스킬 입력 방식 (0.2.1)
+  #  f_chain (기본): EliteMobs식 F 커맨드 체인
+  #    - Shift+F 두 번(600ms 이내) = 스킬 모드 ON↔OFF (무기 소지 시)
+  #    - 스킬 모드 OFF: F·Shift+F 모두 바닐라 손 바꾸기 그대로
+  #    - 스킬 모드 ON + 무기 소지: F 한 번 → 2초 대기 →
+  #        F = 1번 스킬, 좌클릭 = 2번 스킬, 우클릭 = 3번 스킬 예약 슬롯(비어 있음 안내)
+  #  direct: 0.2.0 B안 그대로 (아래 inputs 프리셋·HUD format-* 사용)
+  # ------------------------------------------------------------
+  input-mode: "f_chain"
+  # ------------------------------------------------------------
+  # F 커맨드 체인 세부 설정 (skills.input-mode: "f_chain"일 때 사용)
+  # ------------------------------------------------------------
+  f-chain:
+    # Shift+F 두 번을 한 번의 토글로 볼 간격(밀리초)
+    toggle-double-tap-ms: 600
+    # F 한 번을 누른 뒤 F/좌클릭/우클릭 스킬 입력을 기다리는 시간(밀리초, 기본 2초)
+    window-ms: 2000
+    # 접속한 플레이어의 스킬 모드 초기 상태 (true 권장: 처음부터 F→대기 사용 가능, /royrpg toggle 가능)
+    default-enabled: true
+    # 짧은 효과음 — Minecraft 이름표(대문자 enum 또는 소문자 key 모두 가능), 빈 문자열이면 소리 없음
+    #   arm-sound    : F로 대기 진입, 또는 Shift+F 첫 탭
+    #   toggle-sound : Shift+F 두 번으로 스킬 모드 ON/OFF
+    #   cancel-sound : 대기 중 빈 3번 슬롯(우클릭) · 미해금 스킬 실패
+    arm-sound: "BLOCK_NOTE_BLOCK_HAT"
+    toggle-sound: "BLOCK_NOTE_BLOCK_PLING"
+    cancel-sound: "BLOCK_NOTE_BLOCK_BASS"
+    volume: 0.8
+    arm-pitch: 1.2
+    toggle-on-pitch: 1.4
+    toggle-off-pitch: 0.8
+    cancel-pitch: 0.8
+    # F 커맨드 체인 HUD/액션바 형식 (skills.hud.actionbar-enabled: true일 때 액션바로 표시)
+    #  공통 자리표시자: {first} {second} {third} {category} {level} {unlock1} {unlock2} {seconds}
+    #    - {first}/{second}: 스킬 이름 (미해금이면 "발도 Lv.12", 쿨타임이면 "검기 (3.2초)")
+    #    - {seconds}: 대기 중 남은 시간(대기 중 HUD) 또는 window-ms 초(대기 전 안내)
+    format-off: "<gray>✦ 스킬 모드 OFF</gray> <dark_gray>·</dark_gray> <gray>Shift+F 2번으로 켜기</gray>"
+    format-on: "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 | {first} / {second}</gray>"
+    format-armed: "<yellow>▶</yellow> <white>[F] {first}</white> <dark_gray>·</dark_gray> <white>[좌] {second}</white> <dark_gray>·</dark_gray> <dark_gray>[우] {third}</dark_gray> <gray>({seconds}초)</gray>"
   # 직접 타격 스킬(검기·발도·분쇄)의 PvP 허용 / 범위 넉백(대지 강타·회오리)의 PvP 허용
   pvp-allow-direct: true
   pvp-allow-aoe: false
@@ -53,7 +96,7 @@ skills:
   # 키 반복·더블클릭 방지 (밀리초)
   debounce-ms: 175
   # ------------------------------------------------------------
-  # 입력 프리셋 (0.2.0 B안)
+  # 입력 프리셋 (0.2.0 B안 — skills.input-mode: "direct"일 때만 사용)
   #  cast   = 현재 선택된 스킬 발동
   #  switch = 스킬 1 ↔ 스킬 2 전환
   #  가능한 값: RIGHT_CLICK | SHIFT_RIGHT_CLICK | LEFT_CLICK | SHIFT_LEFT_CLICK |
@@ -172,9 +215,10 @@ enchants:
     slow-ticks: 40
     slow-amplifier: 0
   pull:
-    # 0.2.0: 플레이어 앞쪽 target-distance 지점으로 끌어당김(1틱 지연 + Y 보정).
-    #  대상이 target-distance + guard-margin 이내면 밀어내지 않고 유지합니다.
-    target-distance: 1.8
+    # 0.2.1 A안: target-distance 1.8 → 2.6 (창 2.0~4.5 스윗스팟에서 끌어오고, 사각지대서 밀려나지 않음).
+    # 플레이어 앞쪽 target-distance 지점으로 끌어당김(1틱 지연 + Y 보정).
+    # 대상이 target-distance + guard-margin(2.85) 이내면 밀어내지 않고 유지합니다.
+    target-distance: 2.6
     guard-margin: 0.25
     y-lift: 0.30
     speed: 0.9
@@ -294,7 +338,7 @@ messages:
   no-permission: "<red>권한이 없습니다.</red>"
   player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
   reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
-  unknown-command: "<yellow>/royrpg <status|skill|swap|reload|givebook|xp|setlevel|info></yellow>"
+  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|info></yellow>"
   unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
   skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
   skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
@@ -303,6 +347,12 @@ messages:
   skill-ready: "<aqua>{skill} 준비 완료</aqua> <gray>— 다음 적중 시 발동</gray>"
   skill-switched: "<aqua>스킬 전환 » <white>{skill}</white> <gray>({slot}/{total})</gray></aqua>"
   skill-no-weapon: "<gray>손에 스킬 무기를 들어야 전환할 수 있습니다.</gray>"
+  skill-chain-on: "<aqua>✦ 스킬 모드 <bold>ON</bold></aqua> <gray>— F → F(1번)·좌클릭(2번)·우클릭(3번 예약)으로 발동</gray>"
+  skill-chain-off: "<gray>✦ 스킬 모드 <bold>OFF</bold></gray> <gray>— F는 다시 손 바꾸기로 동작합니다.</gray>"
+  skill-chain-shift-hint: "<yellow>Shift+F 한 번 더</yellow> <gray>→ 스킬 모드</gray> <white>{next}</white> <gray>전환</gray>"
+  skill-chain-empty-slot: "<yellow>3번 스킬 슬롯이 비어 있습니다.</yellow> <gray>(현재 2개 스킬만 제공)</gray>"
+  skill-chain-armed-hint: "<yellow>▶</yellow> <white>[F] {first}</white> <dark_gray>·</dark_gray> <white>[좌] {second}</white> <dark_gray>·</dark_gray> <dark_gray>[우] —</dark_gray> <gray>({seconds}초)</gray>"
+  skill-chain-direct-mode: "<gray>현재 입력 모드는 <white>direct</white>입니다. <white>skills.input-mode: \"f_chain\"</white>일 때 사용할 수 있습니다.</gray>"
   skill-no-ammo: "<red>사용할 화살이 없습니다.</red>"
   skill-no-crossbow-arrow: "<red>석궁에 장전된 화살이 없습니다.</red>"
   skill-bind-applied: "<aqua>{target}을(를) <white>{seconds}초</white> 속박했습니다.</aqua>"
