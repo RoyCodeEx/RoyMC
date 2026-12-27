@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 코어 플러그인 (v1.3.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 코어 플러그인 (v1.4.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,31 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0. 1.3.0 변경 요약 (1.2.2 → 1.3.0)
+## 0. 1.4.0 변경 요약 (1.3.0 → 1.4.0)
+
+**마을 등록(독서대 게시판) + 월드 매핑 + 경제 재조정·조합 불가 + 명령어 마을 이동 제한**을 넣은 버전입니다. RoyRPG 0.5.0(일일 퀘스트)과 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 마을 등록 (`roycore_town`) | SQLite `roycore_town` 테이블 추가(기본 마을 `id=1`, 향후 확장 가능) — `world`, `board_x/y/z`, `radius`(기본 32), `registered_by`, `registered_at`(`0`이면 미등록/비활성). 신규 **`TownService`** (`RoyCorePlugin.getTownService()`): `getTown()`, `isRegistered()`, `isTownBoard(Block)`, `isInTownRadius(Location)`, `register/unregister/handleBoardInteract` |
+| 게시판 = **등록된 독서대만** | `/roycore town register [반경]`(보고 있는 **독서대(LECTERN)**을 마을 게시판으로 등록, 기본 반경 32·최대 256), `/roycore town unregister`, `/roycore town info`. 아무 독서대나 게시판이 되는 것은 막고 **등록된 마을 게시판 독서대 1개만 활성화**(`isTownBoard`는 등록 좌표 + 현재 블록이 `LECTERN`일 때만 true). 등록된 독서대 우클릭은 바닐라 책 열기를 취소하고 **`TownBoardInteractEvent`** 발행 → RoyRPG가 일일 퀘스트 GUI 오픈. 일반 독서대는 아무 반응 없음(바닐라 책 열기). 비관리자의 등록 게시판 파괴 차단 |
+| 마을 반경 보호 연동 | `isInTownRadius(Location)` 공개 — RoyRPG `ProtectionGuard`가 기존 `safe-radius`에 더해 등록된 마을 반경(게시판 중심 3D 거리)도 보호 구역으로 판정 |
+| 월드 구성 매핑 (`worlds:`) | `worlds.haven: "Haven"`(이동 통로 · `haven-block-protect: true`로 일반 유저 블록 설치/파괴 차단, `roycore.admin` 바이패스), `worlds.homestead: "Homestead"`(건축·마을), `worlds.frontier: "Frontier"`(탐험·사냥·채집), `worlds.disabled: ["Arcade", "Atelier"]`(분리 월드 — 한 줄 추가하면 바로 제외), `worlds.core-gameplay: ["Haven","Homestead","Frontier"]`. 공개 헬퍼 `isDisabledWorld`, `isFrontierWorld`, `isHomesteadWorld`, `isHavenWorld`, `isCoreGameplayWorld`(World/String 모두) |
+| 명령어 마을 이동 제한 | **`/portal back`**은 본 월드 3개(`Haven`·`Homestead`·`Frontier`) 안의 일반 유저에게 차단 (`이 월드에서는 명령어로 마을에 이동할 수 없습니다. 귀환 주문서 또는 마을 포탈을 사용해 주세요.`) · 분리 월드(`Arcade`·`Atelier` 등)와 그 외 월드에서는 기존처럼 허용 · `roycore.admin` + `portal.command-return-admin-bypass: true`(기본 true)면 통과. **귀환 주문서(FILLED_MAP)·양방향 마을 포탈 아이템은 본 월드 안에서도 그대로 동작**(제한 대상 아님) |
+| 경제 재조정 | `attendance.shop.items`: 특수 인챈트 북 `skill_book_example` **60 → 100코인**, 마을 포탈 `town_portal` **15 → 300코인**, 귀환 주문서 `scroll` **10코인 유지** |
+| 조합(제작) 불가 — 상점 구매 전용 | `portal.scroll.craft-enabled: false`, `portal.town-portal.craft-enabled: false`(기본 false). `PortalItemFactory.registerRecipes()`는 두 플래그가 false면 레시피를 등록하지 않고, **이미 등록된 키(`roycore:portal_item`, `roycore:town_portal_recipe`)도 `Bukkit.removeRecipe`로 정리**. `isScrollCraftEnabled()` / `isTownPortalCraftEnabled()` 공개 |
+| `config-version` | **7** — 1.3.0(`config-version: 6`) 설정은 `config-v1.3.0.bak.yml`로 자동 백업 후 교체 (DB 유지) |
+| 메시지 | `command-return-blocked`, `haven-block-protected`, `town-*`(`town-register-success`/`town-register-replaced`/`town-register-failed`/`town-not-lectern`/`town-invalid-radius`/`town-unregister-success`/`town-unregister-empty`/`town-board-protected`/`town-info-none`/`town-info-registered`/`town-usage`), `info-town`, `roycore-help-8` 추가 |
+
+> **업그레이드 참고 (1.3.0 → 1.4.0)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 6`)은 `config-v1.3.0.bak.yml`로 백업되고 1.4.0 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - DB는 무손실입니다. 새 `roycore_town` 테이블만 `CREATE TABLE IF NOT EXISTS`로 추가됩니다(업그레이드 직후에는 미등록 상태 — `/roycore town register [반경]`으로 등록).
+> - 1.4.0부터 귀환 주문서·마을 포탈은 **상점 구매 전용(조합 불가)**이고 가격은 북 100 · 마을 포탈 300 · 귀환 주문서 10코인입니다.
+> - `/portal back`은 이제 본 월드 3개(`Haven`·`Homestead`·`Frontier`) 안에서 일반 유저에게 차단됩니다(관리자는 바이패스).
+
+---
+
+## 0-A. 1.3.0 변경 요약 (1.2.2 → 1.3.0)
 
 관리자용 **플레이어 초기화**(처음 접속한 캐릭터처럼)와 RoyRPG `/roy` 통합 허브가 쓰는 **GUI 공개 헬퍼**를 추가한 버전입니다. **인벤토리 아이템과 대기 보관함은 절대 건드리지 않습니다.**
 
@@ -294,11 +318,14 @@ export JAVA_HOME=/path/to/jdk-25
 | `/roycore give scroll <플레이어> [수량]` | 귀환 주문서 지급(1~64) | `roycore.admin` |
 | `/roycore give townportal <플레이어> [--force]` | 마을 포탈 지급(1인 1개 제한, `--force`로 무시) | `roycore.admin` |
 | **`/roycore reset <플레이어> [attendance\|coins\|all]`** | **1.3.0** 플레이어 출석·코인 초기화(기본 `all` · 인벤토리 유지). `attendance`=달력·연속·누적·오늘 수령 기록(새 1일차), `coins`=잔액 0 | `roycore.admin` |
+| **`/roycore town register [반경]`** | **1.4.0** 보고 있는 독서대(`LECTERN`)를 마을 게시판으로 등록(기본 반경 32, 최대 256) | `roycore.admin` |
+| **`/roycore town unregister`** | **1.4.0** 마을 등록 해제(`registered_at=0` → 미등록/비활성) | `roycore.admin` |
+| **`/roycore town info`** | **1.4.0** 마을 게시판 좌표·반경·등록자 확인 | `roycore.admin` |
 | `/roycore setspawn` | (호환 별칭) `portal setdest`와 동일 + 안내 문구 | `roycore.admin` |
 | `/roycore portal give <플레이어> [수량]` | (호환 별칭) 귀환 주문서 지급 | `roycore.admin` |
 | `/roycore reload` | `config.yml` 다시 불러오기(활성 마을 포탈은 닫힘) | `roycore.admin` |
 | `/roycore info` | 목적지·마을 중심·활성 포탈 수·복귀 영역·DB 상태 확인 | `roycore.admin` |
-| `/portal back` | 마지막 출발 위치로 복귀 | `roycore.portal.use` |
+| `/portal back` | 마지막 출발 위치로 복귀. **1.4.0**: 본 월드 3개(`Haven`·`Homestead`·`Frontier`)에서는 일반 유저 **차단**(귀환 주문서·마을 포탈 사용 안내), 분리 월드(`Arcade`·`Atelier` 등)에서만 허용, `roycore.admin`은 `portal.command-return-admin-bypass: true`(기본)로 통과 | `roycore.portal.use` |
 
 기본 권한: `roycore.admin`, `roycore.attendance.admin` = OP / `roycore.portal.use`, `roycore.attendance.use`, `roycore.attendance.shop` = 모든 플레이어(true).
 
@@ -306,7 +333,12 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **6** (1.2.2 파일은 `config-v1.2.2.bak.yml`로 자동 백업 후 교체, 1.2.1은 `config-v1.2.1.bak.yml`, 1.2.0은 `config-v1.2.0.bak.yml`, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
+- `config-version`: **7** (1.3.0 파일은 `config-v1.3.0.bak.yml`, 1.2.2 파일은 `config-v1.2.2.bak.yml`로 자동 백업 후 교체, 1.2.1은 `config-v1.2.1.bak.yml`, 1.2.0은 `config-v1.2.0.bak.yml`, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
+- `worlds.*` **(1.4.0 신규)**: `haven: "Haven"`, `homestead: "Homestead"`, `frontier: "Frontier"`, `core-gameplay: ["Haven","Homestead","Frontier"]`, `disabled: ["Arcade","Atelier"]`(한 줄 추가로 분리 월드 즉시 제외), `haven-block-protect: true`(Haven 일반 유저 블록 설치/파괴 차단 · `roycore.admin` 바이패스)
+- `town.*` **(1.4.0 신규)**: `default-radius: 32`, `max-radius: 256` — 게시판 좌표는 `roycore_town` 테이블(명령어로 등록)
+- `portal.command-return-admin-bypass`: **true** (1.4.0 신규) — `/portal back` 같은 명령어 마을 복귀를 `roycore.admin`에게 허용
+- `portal.scroll.craft-enabled` / `portal.town-portal.craft-enabled`: **false** (1.4.0 신규, 기본 조합 불가 = 상점 구매 전용) — false면 레시피 미등록 + 기존 등록 키 제거. `recipe.enabled`도 기본 false
+- `attendance.shop.items` 가격 **(1.4.0)**: `scroll` **10**, `town_portal` **300**, `skill_book_example` **100**, `golden_apple` 5
 - `portal.scroll.custom-map`: **true** (1.2.1 신규) — true면 `FILLED_MAP` + 코드로 그린 귀환 주문서 그림, false면 아래 `material` 그대로 사용
 - `database.file-name`: SQLite 파일명 (기본 `roycore.db`)
 - `portal.*`: 아래 항목 모두 1.1.0과 동일
@@ -350,6 +382,7 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 | `roycore_portal_town_spot` | `/roycore portal settownspot` 마을 슬롯 중심 좌표 |
 | `roycore_portal_return_region` | `/roycore portal setreturn` 모서리 1·2 좌표 |
 | `roycore_portal_scroll_map` | **(1.2.1 신규)** 귀환 주문서 `FILLED_MAP` 고정 `map-id` (한 행, `id = 1`). 재시작 후 같은 그림 복원용 |
+| `roycore_town` | **(1.4.0 신규)** 마을 등록 — `id` PK(기본 마을 `1`, 향후 확장 가능), `world`, `board_x/board_y/board_z`(등록된 게시판 독서대 좌표 = 마을 중심), `radius`(기본 32), `registered_by`, `registered_at`(`0`이면 미등록/비활성) |
 
 - 두 달력 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가되므로 1.1.0 DB에 그대로 붙습니다. 기존 테이블·행은 수정하지 않습니다.
 - 1.0.0의 `roycore_portals` 테이블은 더 이상 사용하지 않습니다(기존 DB에 남아 있어도 무해).
@@ -413,6 +446,25 @@ boolean openedCalendar = core.openCalendar(player);
 boolean openedShop = core.openShop(player);
 long coins = core.getBalance(player.getUniqueId());
 
+// (1.4.0) 마을 등록(독서대 게시판) + 월드 매핑
+TownService town = core.getTownService();
+boolean registered = town.isRegistered();
+boolean isBoard = town.isTownBoard(block);                 // 등록된 마을 게시판 독서대만 true (일반 독서대 false)
+boolean inTown = town.isInTownRadius(location);             // 마을 반경(게시판 중심 3D 거리)
+boolean handled = town.handleBoardInteract(player, block);  // 등록 게시판이면 TownBoardInteractEvent 발행 후 true
+TownService.Town t = town.getTown();                        // world, boardX/Y/Z, radius, registeredBy, registeredAt
+// isTownBoard(block) + TownBoardInteractEvent(com.roy.roycore.town) — RoyRPG가 리스너로 받아 일일 퀘스트 GUI 오픈
+boolean disabled = core.isDisabledWorld(worldOrName);       // worlds.disabled (Arcade, Atelier …)
+boolean frontier = core.isFrontierWorld(worldOrName);
+boolean homestead = core.isHomesteadWorld(worldOrName);
+boolean haven = core.isHavenWorld(worldOrName);
+boolean coreWorld = core.isCoreGameplayWorld(worldOrName);  // Haven·Homestead·Frontier(+core-gameplay)
+boolean commandBlocked = core.isCommandReturnBlocked(player); // /portal back 제한 판정 (관리자 바이패스 포함)
+
+// (1.4.0) 조합 가능 여부 (기본 false = 상점 구매 전용)
+boolean scrollCraft = core.getPortalItemFactory().isScrollCraftEnabled();
+boolean townPortalCraft = core.getPortalItemFactory().isTownPortalCraftEnabled();
+
 // (1.2.1) 귀환 주문서 커스텀 맵 (FILLED_MAP)
 ReturnScrollMapManager scrollMap = core.getReturnScrollMapManager();
 MapView scrollMapView = scrollMap.mapView();          // 없으면 지연 생성
@@ -430,12 +482,23 @@ boolean customMap = core.getPortalItemFactory().scrollCustomMap();
 
 ## 10. 테스트 체크리스트 — 관리자/서버 로드
 
+- [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — ... 조합 가능: 주문서=false, 마을 포탈=false ... 마을=미등록 ...` 출력
+- [ ] `plugins/RoyCore/config.yml` (`config-version: 7`, `worlds.*`, `town.*`, `portal.scroll.craft-enabled: false`, `portal.town-portal.craft-enabled: false`, `portal.command-return-admin-bypass: true`) 생성, 1.3.0 설정이 있던 서버는 `config-v1.3.0.bak.yml` 자동 백업
+- [ ] `roycore.db`에 `roycore_town` 테이블이 추가되고 기존 출석·달력·포탈 좌표·잔액이 그대로 유지
+- [ ] 마을 게시판으로 쓸 독서대(`LECTERN`)를 보고 `/roycore town register` → 성공 메시지 + `/roycore town info`에 좌표·반경(32)·등록자 표시. 다른 독서대를 우클릭하면 책이 열리고(일반 독서대), 등록된 독서대를 우클릭하면 책이 열리지 않고 RoyRPG 일일 퀘스트 GUI(27칸)가 열림
+- [ ] `/roycore town unregister` → 어떤 독서대도 게시판으로 동작하지 않음
+- [ ] Haven 월드에서 일반 계정으로 블록 설치/파괴 시도 → 차단 메시지, 관리자(`roycore.admin`)는 가능
+- [ ] 본 월드 3개(`Haven`·`Homestead`·`Frontier`) 안에서 `/portal back` → 차단 안내 메시지 / `Arcade`·`Atelier`에서 `/portal back` → 정상 복귀 / 관리자는 본 월드에서도 통과
+- [ ] 귀환 주문서(`FILLED_MAP`)와 마을 포탈 아이템은 본 월드 3개 안에서도 정상 동작(귀환·포탈 열기)
+- [ ] 출석 상점 가격: 특수 인챈트 북 **100**, 마을 포탈 **300**, 귀환 주문서 **10**코인, 조합대에 주문서·마을 포탈 레시피 없음
+
+### (1.3.0 이하 기존 항목 — 회귀 확인)
 - [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — ... 출석 달력 자동오픈=resource_pack ...` 출력
 - [ ] `plugins/RoyCore/config.yml` (`config-version: 5`, `portal.scroll.custom-map: true`, `material: "FILLED_MAP"`, 상점 `scroll.material: "FILLED_MAP"`) 생성, 1.2.1 설정이 있던 서버는 `config-v1.2.1.bak.yml` 자동 백업
 - [ ] 서버 시작 로그에 `귀환 주문서 커스텀 맵 생성 — map-id=N` → 재시작 후 `귀환 주문서 커스텀 맵 복원 — map-id=N`(같은 숫자)
 - [ ] `roycore.db`에 `roycore_portal_scroll_map` 테이블 생성, 기존 출석·달력·포탈 좌표·잔액 유지
-- [ ] `/roycore info`에서 목적지·마을 중심·활성 마을 포탈 0개·복귀 영역·SQLite 표시, `/roycore reload` 오류 없음
-- [ ] 출석 상점에 `마을 포탈(15)`, `귀환 주문서(10)`, `황금 사과(5)`, `특수 인챈트 북(60)` 노출
+- [ ] `/roycore info`에서 목적지·마을 중심·활성 마을 포탈 0개·복귀 영역·마을(1.4.0)·SQLite 표시, `/roycore reload` 오류 없음
+- [ ] 출석 상점에 `마을 포탈(300)`, `귀환 주문서(10)`, `황금 사과(5)`, `특수 인챈트 북(100)` 노출 (1.4.0 가격)
 
 ### 출석 달력 GUI
 - [ ] 접속 → (리소스팩 로딩이 끝난 뒤) 달력 GUI가 자동으로 한 번 열림
@@ -544,6 +607,12 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 │        │  ├─ AttendanceListener.java (접속 준비 + 코인 우클릭 ignoreCancelled=false)
 │        │  ├─ AttendanceRecord.java, AttendanceResult.java, MilestoneReward.java
 │        │  ├─ AttendanceShop.java, ShopItem.java, ShopPurchaseHandler.java
+│        ├─ town/ (1.4.0)
+│        │  ├─ TownService.java (roycore_town · isTownBoard · isInTownRadius · register/unregister)
+│        │  ├─ TownBoardInteractEvent.java (등록된 독서대 우클릭 커스텀 이벤트)
+│        │  └─ TownListener.java (등록 독서대 바닐라 책 열기 취소 + 이벤트 발행 · 게시판 파괴 보호)
+│        ├─ world/ (1.4.0)
+│        │  └─ WorldProtectionListener.java (Haven 블록 설치/파괴 보호 · roycore.admin 바이패스)
 │        └─ command/
 │           ├─ RoyCoreCommand.java, PortalCommand.java, AttendanceCommand.java
 ├─ roy-rpg/README.md (2차 — 0.1.0 구현 완료)

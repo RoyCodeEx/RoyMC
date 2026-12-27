@@ -128,6 +128,19 @@ public final class DatabaseManager {
                 map_id INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
+            """,
+            // 1.4.0: 마을 등록 (게시판 독서대 좌표 = 마을 중심, registered_at 0이면 미등록/비활성). 기본 마을 id=1, 향후 확장 가능.
+            """
+            CREATE TABLE IF NOT EXISTS roycore_town (
+                id INTEGER PRIMARY KEY,
+                world TEXT NOT NULL,
+                board_x INTEGER NOT NULL,
+                board_y INTEGER NOT NULL,
+                board_z INTEGER NOT NULL,
+                radius INTEGER NOT NULL DEFAULT 32,
+                registered_by TEXT,
+                registered_at INTEGER NOT NULL DEFAULT 0
+            )
             """
     };
 

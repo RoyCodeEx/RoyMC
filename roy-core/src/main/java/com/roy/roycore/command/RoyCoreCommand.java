@@ -3,6 +3,7 @@ package com.roy.roycore.command;
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.TownPortalService;
+import com.roy.roycore.town.TownService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -29,6 +31,9 @@ import org.bukkit.inventory.ItemStack;
  * /roycore give scroll &lt;player&gt; [amount]        귀환 주문서 지급
  * /roycore give townportal &lt;player&gt; [--force]   마을 포탈 지급 (1인 1개 제한)
  * /roycore reset &lt;player&gt; [attendance|coins|all] 플레이어 출석·코인 초기화 (1.3.0, 기본 all)
+ * /roycore town register [radius]                보고 있는 독서대를 마을 게시판으로 등록 (1.4.0)
+ * /roycore town unregister                      마을 등록 해제
+ * /roycore town info                            마을 등록 상태
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
  * /roycore reload | info
@@ -57,6 +62,7 @@ public final class RoyCoreCommand implements TabExecutor {
             case "portal" -> handlePortal(sender, args);
             case "give" -> handleGive(sender, args);
             case "reset" -> handleReset(sender, args);
+            case "town" -> handleTown(sender, args);
             case "reload" -> handleReload(sender);
             case "info" -> handleInfo(sender);
             default -> sendHelp(sender);
@@ -362,6 +368,79 @@ public final class RoyCoreCommand implements TabExecutor {
     }
 
     // ------------------------------------------------------------------
+    // town (1.4.0 — 마을 등록: 보고 있는 독서대만 마을 게시판으로 활성화)
+    // ------------------------------------------------------------------
+
+    private void handleTown(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            plugin.configManager().send(sender, "town-usage", Map.of());
+            return;
+        }
+        TownService towns = plugin.getTownService();
+        String action = args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "register" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                int radius = 0;
+                if (args.length >= 3) {
+                    try {
+                        radius = Integer.parseInt(args[2]);
+                    } catch (NumberFormatException ex) {
+                        plugin.configManager().send(sender, "town-invalid-radius", Map.of("max", String.valueOf(towns.maxRadius())));
+                        return;
+                    }
+                }
+                Block target = player.getTargetBlockExact(6);
+                boolean hadTown = towns.isRegistered();
+                TownService.RegisterResult result = towns.register(target, player.getName(), radius);
+                switch (result) {
+                    case SUCCESS -> {
+                        TownService.Town town = towns.getTown();
+                        Map<String, String> placeholders = new LinkedHashMap<>();
+                        placeholders.put("world", town.world());
+                        placeholders.put("x", String.valueOf(town.boardX()));
+                        placeholders.put("y", String.valueOf(town.boardY()));
+                        placeholders.put("z", String.valueOf(town.boardZ()));
+                        placeholders.put("radius", String.valueOf(town.radius()));
+                        plugin.configManager().send(player, "town-register-success", placeholders);
+                        if (hadTown) {
+                            plugin.configManager().send(player, "town-register-replaced", Map.of());
+                        }
+                    }
+                    case NOT_LECTERN -> plugin.configManager().send(player, "town-not-lectern", Map.of());
+                    case INVALID_RADIUS -> plugin.configManager().send(player, "town-invalid-radius",
+                            Map.of("max", String.valueOf(towns.maxRadius())));
+                    default -> plugin.configManager().send(player, "town-register-failed", Map.of());
+                }
+            }
+            case "unregister" -> {
+                if (!towns.isRegistered()) {
+                    plugin.configManager().send(sender, "town-unregister-empty", Map.of());
+                    return;
+                }
+                boolean ok = towns.unregister();
+                plugin.configManager().send(sender, ok ? "town-unregister-success" : "town-register-failed", Map.of());
+            }
+            case "info" -> {
+                if (!towns.isRegistered()) {
+                    plugin.configManager().send(sender, "town-info-none", Map.of());
+                    return;
+                }
+                TownService.Town town = towns.getTown();
+                plugin.configManager().send(sender, "town-info-registered", Map.of(
+                        "board", town.world() + " " + town.boardX() + ", " + town.boardY() + ", " + town.boardZ(),
+                        "radius", String.valueOf(town.radius()),
+                        "by", town.registeredBy() == null ? "?" : town.registeredBy()
+                ));
+            }
+            default -> plugin.configManager().send(sender, "town-usage", Map.of());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // reload / info / help
     // ------------------------------------------------------------------
 
@@ -405,12 +484,26 @@ public final class RoyCoreCommand implements TabExecutor {
                 "portals", String.valueOf(portalService.getTownPortalService().activeCount())
         ));
         plugin.configManager().send(sender, "info-return-region", Map.of("region", regionText));
+        plugin.configManager().send(sender, "info-town", Map.of("town", townInfoText()));
         plugin.configManager().send(sender, "info-database", Map.of("database", databaseText));
+    }
+
+    private String townInfoText() {
+        TownService towns = plugin.getTownService();
+        if (towns == null || !towns.isRegistered()) {
+            return "미등록";
+        }
+        TownService.Town town = towns.getTown();
+        return town.world() + " " + town.boardX() + ", " + town.boardY() + ", " + town.boardZ()
+                + " (반경 " + town.radius() + "블록 · 등록자 " + (town.registeredBy() == null ? "?" : town.registeredBy()) + ")";
     }
 
     private void sendHelp(CommandSender sender) {
         for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
+        }
+        if (sender.hasPermission("roycore.admin")) {
+            plugin.configManager().send(sender, "roycore-help-8", Map.of());
         }
     }
 
@@ -447,7 +540,13 @@ public final class RoyCoreCommand implements TabExecutor {
             return List.of();
         }
         if (args.length == 1) {
-            return filter(List.of("portal", "give", "reset", "setspawn", "reload", "info"), args[0]);
+            return filter(List.of("portal", "give", "reset", "town", "setspawn", "reload", "info"), args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("town")) {
+            return filter(List.of("register", "unregister", "info"), args[1]);
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("town") && args[1].equalsIgnoreCase("register")) {
+            return filter(List.of("32", "48", "64"), args[2]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
             return filter(onlinePlayerNames(), args[1]);

@@ -14,10 +14,17 @@ import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.ReturnScrollMapManager;
+import com.roy.roycore.town.TownListener;
+import com.roy.roycore.town.TownService;
 import com.roy.roycore.util.RoyCoreKeys;
+import com.roy.roycore.world.WorldProtectionListener;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
+import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -41,6 +48,9 @@ public final class RoyCorePlugin extends JavaPlugin {
     private AttendanceShop attendanceShop;
     private AttendanceCalendar attendanceCalendar;
     private AttendanceCalendarAutoOpen attendanceAutoOpen;
+    private TownService townService;
+    private TownListener townListener;
+    private WorldProtectionListener worldProtectionListener;
 
     public static RoyCorePlugin getInstance() {
         RoyCorePlugin current = instance;
@@ -93,6 +103,12 @@ public final class RoyCorePlugin extends JavaPlugin {
         portalService = new PortalService(this, databaseManager, portalItemFactory);
         portalService.start();
 
+        // 1.4.0: 마을 등록(독서대 게시판) 서비스 — DB가 준비된 뒤 불러옵니다.
+        townService = new TownService(this);
+        townService.load();
+        townListener = new TownListener(this);
+        worldProtectionListener = new WorldProtectionListener(this);
+
         registerCommand("roycore", new RoyCoreCommand(this));
         registerCommand("portal", new PortalCommand(this));
         registerCommand("attendance", new AttendanceCommand(this));
@@ -102,11 +118,16 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(attendanceShop, this);
         getServer().getPluginManager().registerEvents(attendanceCalendar, this);
         getServer().getPluginManager().registerEvents(attendanceAutoOpen, this);
+        getServer().getPluginManager().registerEvents(townListener, this);
+        getServer().getPluginManager().registerEvents(worldProtectionListener, this);
 
         portalItemFactory.registerRecipes();
-        getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피, 활성 마을 포탈 "
+        getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피(조합 가능: 주문서="
+                + portalItemFactory.isScrollCraftEnabled() + ", 마을 포탈=" + portalItemFactory.isTownPortalCraftEnabled()
+                + "), 활성 마을 포탈 "
                 + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, 출석 달력 자동오픈="
-                + attendanceAutoOpen.mode() + ", DB="
+                + attendanceAutoOpen.mode() + ", 마을=" + (townService.isRegistered() ? "등록됨" : "미등록")
+                + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
 
@@ -144,6 +165,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         attendanceCalendar.reload();
         attendanceAutoOpen.reload();
         portalService.reloadSettings();
+        if (townService != null) {
+            townService.load();
+        }
         portalItemFactory.registerRecipes();
     }
 
@@ -232,7 +256,163 @@ public final class RoyCorePlugin extends JavaPlugin {
         return true;
     }
 
-    /** 1.3.0: 출석 코인 잔액 조회 공개 헬퍼 (사이드바 등에서 사용). */
+    /** 1.4.0: 마을 등록(독서대 게시판) 서비스. */
+    public TownService getTownService() {
+        return townService;
+    }
+
+    // ------------------------------------------------------------------
+    // 1.4.0 월드 구성 매핑 (config.yml worlds:)
+    //   본 월드 3개: Haven(이동 통로·블록 보호) / Homestead(건축·마을) / Frontier(탐험·사냥·채집)
+    //   분리 월드: worlds.disabled (Arcade, Atelier …) — 한 줄 추가하면 바로 제외
+    // ------------------------------------------------------------------
+
+    private String worldName(String path, String fallback) {
+        String raw = configManager == null ? null : configManager.getString(path, fallback);
+        return raw == null || raw.isBlank() ? fallback : raw.trim();
+    }
+
+    public String havenWorldName() {
+        return worldName("worlds.haven", "Haven");
+    }
+
+    public String homesteadWorldName() {
+        return worldName("worlds.homestead", "Homestead");
+    }
+
+    public String frontierWorldName() {
+        return worldName("worlds.frontier", "Frontier");
+    }
+
+    /** 분리 월드 목록(worlds.disabled, 기본 ["Arcade", "Atelier"]). */
+    public List<String> disabledWorldNames() {
+        if (configManager == null) {
+            return List.of("Arcade", "Atelier");
+        }
+        List<String> list = configManager.getStringList("worlds.disabled");
+        return list == null ? List.of() : list;
+    }
+
+    /** 본 월드 3개("Haven", "Homestead", "Frontier") 목록. worlds.core-gameplay가 있으면 그것도 포함합니다. */
+    public List<String> coreGameplayWorldNames() {
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        names.add(havenWorldName());
+        names.add(homesteadWorldName());
+        names.add(frontierWorldName());
+        if (configManager != null) {
+            List<String> configured = configManager.getStringList("worlds.core-gameplay");
+            if (configured != null) {
+                for (String name : configured) {
+                    if (name != null && !name.isBlank()) {
+                        names.add(name.trim());
+                    }
+                }
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    private static String worldNameOf(World world) {
+        return world == null ? null : world.getName();
+    }
+
+    private static boolean nameEquals(String a, String b) {
+        return a != null && b != null && a.equalsIgnoreCase(b.trim());
+    }
+
+    /** 분리 월드(Arcade · Atelier 등) — RoyRPG 스킬·보조직업·퀘스트 XP/집계 비활성. */
+    public boolean isDisabledWorld(World world) {
+        return isDisabledWorld(worldNameOf(world));
+    }
+
+    public boolean isDisabledWorld(String worldName) {
+        if (worldName == null) {
+            return false;
+        }
+        for (String disabled : disabledWorldNames()) {
+            if (nameEquals(worldName, disabled)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isHavenWorld(World world) {
+        return isHavenWorld(worldNameOf(world));
+    }
+
+    public boolean isHavenWorld(String worldName) {
+        return !isDisabledWorld(worldName) && nameEquals(worldName, havenWorldName());
+    }
+
+    public boolean isHomesteadWorld(World world) {
+        return isHomesteadWorld(worldNameOf(world));
+    }
+
+    public boolean isHomesteadWorld(String worldName) {
+        return !isDisabledWorld(worldName) && nameEquals(worldName, homesteadWorldName());
+    }
+
+    public boolean isFrontierWorld(World world) {
+        return isFrontierWorld(worldNameOf(world));
+    }
+
+    public boolean isFrontierWorld(String worldName) {
+        return !isDisabledWorld(worldName) && nameEquals(worldName, frontierWorldName());
+    }
+
+    /**
+     * 본 월드 3개(Haven · Homestead · Frontier, + worlds.core-gameplay) 안인지.
+     * 분리 월드(worlds.disabled)는 이름이 겹쳐도 false입니다.
+     */
+    public boolean isCoreGameplayWorld(World world) {
+        return isCoreGameplayWorld(worldNameOf(world));
+    }
+
+    public boolean isCoreGameplayWorld(String worldName) {
+        if (worldName == null || isDisabledWorld(worldName)) {
+            return false;
+        }
+        for (String core : coreGameplayWorldNames()) {
+            if (nameEquals(worldName, core)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Haven 블록 보호 옵션(worlds.haven-block-protect, 기본 true). */
+    public boolean isHavenBlockProtectEnabled() {
+        return configManager != null && configManager.getBoolean("worlds.haven-block-protect", true);
+    }
+
+    /** portal.command-return-admin-bypass (기본 true): 관리자는 본 월드 3개에서도 명령어 마을 복귀 허용. */
+    public boolean isCommandReturnAdminBypass() {
+        return configManager == null || configManager.getBoolean("portal.command-return-admin-bypass", true);
+    }
+
+    /**
+     * 1.4.0: 명령어로 마을/출발지로 이동하는 명령({/portal back} 등)이 이 플레이어에게 차단되는지.
+     * <ul>
+     *   <li>본 월드 3개(Haven · Homestead · Frontier) 안 → 차단(귀환 주문서·마을 포탈을 쓰게 함)</li>
+     *   <li>분리 월드(Arcade · Atelier 등) 및 그 외 월드 → 허용</li>
+     *   <li>roycore.admin + portal.command-return-admin-bypass: true → 허용</li>
+     * </ul>
+     */
+    public boolean isCommandReturnBlocked(Player player) {
+        if (player == null) {
+            return false;
+        }
+        if (!isCoreGameplayWorld(player.getWorld())) {
+            return false;
+        }
+        if (isCommandReturnAdminBypass() && player.hasPermission("roycore.admin")) {
+            return false;
+        }
+        return true;
+    }
+
+    /** 1.4.0: 출석 코인 잔액 조회 공개 헬퍼 (사이드바 등에서 사용). */
     public long getBalance(java.util.UUID playerId) {
         if (playerId == null || attendanceService == null) {
             return 0L;

@@ -555,6 +555,14 @@ public final class PortalService {
             plugin.configManager().send(player, "no-permission", Map.of());
             return;
         }
+        // 1.4.0: 본 월드 3개(Haven·Homestead·Frontier) 안에서는 일반 유저의 명령어 이동을 막습니다.
+        //        분리 월드(Arcade·Atelier 등)에서만 허용, 관리자는 portal.command-return-admin-bypass로 통과.
+        //        (귀환 주문서·마을 포탈 아이템은 이 제한과 무관하게 본 월드에서도 정상 동작합니다.)
+        if (plugin.isCommandReturnBlocked(player)) {
+            plugin.configManager().send(player, "command-return-blocked", Map.of());
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+            return;
+        }
         long combatRemaining = combatTracker.remainingSeconds(player.getUniqueId());
         if (combatRemaining > 0) {
             plugin.configManager().send(player, "portal-combat-blocked", Map.of("seconds", String.valueOf(combatRemaining)));

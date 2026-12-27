@@ -1,18 +1,52 @@
 # ============================================================
-#  RoyCore 1.3.0 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.4.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 6 (1.0.0~1.2.2에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 7 (1.0.0~1.3.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
-#    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml
-#  - 1.3.0 변경: 관리자 플레이어 초기화(/roycore reset <플레이어> [attendance|coins|all])
-#    · /roy 통합 허브(RoyRPG 0.4.0)에서 달력·상점 GUI를 열 수 있는 공개 헬퍼(openCalendar/openShop/getBalance)
-#    · 메시지 reset-usage / reset-success / reset-failed / roycore-help-7 추가
+#    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
+#  - 1.4.0 변경: 마을 등록(독서대 게시판, roycore_town 테이블 · /roycore town register [반경])
+#    · 월드 매핑(worlds: Haven/Homestead/Frontier + disabled ["Arcade", "Atelier"]) · Haven 블록 보호
+#    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
+#    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 6
+config-version: 7
+
+# ------------------------------------------------------------
+# 월드 구성 매핑 (1.4.0)
+#  - 본 월드 3개: Haven(이동 통로·블록 설치/파괴 불가) / Homestead(건축·마을) / Frontier(탐험·사냥·웨이브)
+#  - 분리 월드: worlds.disabled 목록에 월드 이름을 한 줄 추가하면 바로 제외됩니다.
+#    (추가 분리 월드도 한 줄만 추가하면 RoyRPG 스킬·보조직업·퀘스트 집계가 자동으로 꺼집니다)
+# ------------------------------------------------------------
+worlds:
+  haven: "Haven"
+  homestead: "Homestead"
+  frontier: "Frontier"
+  # 본 월드 3개 목록(명령어 이동 제한·기본 게임플레이 판별에 사용). 비워 두어도 haven/homestead/frontier를 합쳐 판별합니다.
+  core-gameplay:
+    - "Haven"
+    - "Homestead"
+    - "Frontier"
+  # 분리 월드 목록(인벤 분리·보상 없음 등) — 한 줄 추가로 바로 적용
+  disabled:
+    - "Arcade"
+    - "Atelier"
+  # true면 Haven 월드에서 일반 유저의 블록 설치/파괴를 차단합니다. (roycore.admin은 바이패스)
+  haven-block-protect: true
+
+# ------------------------------------------------------------
+# 마을 등록 (1.4.0 · roycore_town 테이블)
+#  - 게시판 블록은 독서대(LECTERN). 단, 아무 독서대나 게시판이 되는 건 막고
+#    /roycore town register [반경]으로 등록한 마을 게시판 독서대만 활성화됩니다.
+#  - 게시판 좌표가 마을 중심이며, 반경은 보호 구역·퀘스트 기준으로 쓰입니다.
+# ------------------------------------------------------------
+town:
+  # /roycore town register [반경]에서 반경을 생략했을 때의 기본 반경(블록)
+  default-radius: 32
+  max-radius: 256
 
 # ------------------------------------------------------------
 # 데이터베이스 (SQLite)
@@ -28,6 +62,9 @@ database:
 portal:
   # 최근 피격/공격 후 이 시간(초) 동안은 포탈 이용·/portal back·복귀 영역 불가
   combat-cooldown-seconds: 10
+
+  # 1.4.0: /portal back 같은 명령어 마을 복귀를 roycore.admin 권한자에게 허용할지 (테스트/운영 편의, 기본 true)
+  command-return-admin-bypass: true
 
   # 귀환 주문서 채널링 시간(초). 0이면 즉시 이동합니다.
   channel-seconds: 3
@@ -62,8 +99,12 @@ portal:
     max-stack-size: 16
     # true면 사용 완료 시 1장 소모 (크리에이티브 모드 제외)
     consume-on-use: true
+    # 1.4.0부터 귀환 주문서는 조합(제작) 불가 — 상점 구매 전용입니다.
+    # craft-enabled: false(기본)면 조합 레시피를 등록하지 않고, 기존에 등록된 레시피도 제거합니다.
+    craft-enabled: false
     recipe:
-      enabled: true
+      # craft-enabled: true일 때만 적용되는 세부 레시피 설정 (기본 false = 조합 불가)
+      enabled: false
       # 1~3행, 각 행은 같은 길이(1~3칸). 사용하지 않는 칸은 공백으로 둬도 됩니다.
       # 재료 기호는 ingredients의 키와 정확히 같아야 합니다(대문자 권장).
       shape:
@@ -99,8 +140,12 @@ portal:
     consume-on-use: false
     # 개인당 소지 가능 개수 (기본 1)
     max-per-player: 1
+    # 1.4.0부터 마을 포탈은 조합(제작) 불가 — 상점 구매 전용입니다.
+    # craft-enabled: false(기본)면 조합 레시피를 등록하지 않고, 기존에 등록된 레시피도 제거합니다.
+    craft-enabled: false
     recipe:
-      enabled: true
+      # craft-enabled: true일 때만 적용되는 세부 레시피 설정 (기본 false = 조합 불가)
+      enabled: false
       shape:
         - "GDG"
         - "DOD"
@@ -376,7 +421,7 @@ attendance:
       town_portal:
         enabled: true
         slot: 11
-        cost: 15
+        cost: 300
         action: "town_portal"
         amount: 1
         material: "ENDER_EYE"
@@ -425,12 +470,12 @@ attendance:
         custom-model-data: -1
 
       # RoyRPG 0.1.0 연동: 특수 인챈트 북 지급
-      #  - action "royrpg:skill_book" 핸들러는 RoyRPG가 등록합니다(1차 10종 중 무작위 1종).
-      #  - 가격 60코인: 출석 일평균 약 11코인 기준 약 5.5일치(roy-rpg/config.yml skill-book-shop에서 대상 조절)
+      #  - action "royrpg:skill_book" 핸들러는 RoyRPG가 등록합니다(20종 중 무작위 1종).
+      #  - 1.4.0 가격 100코인: 보통 하루 15~19코인 수준에서 약 5~7일에 1권 (조합 불가 — 상점 구매 전용)
       skill_book_example:
         enabled: true
         slot: 17
-        cost: 60
+        cost: 100
         action: "royrpg:skill_book"
         amount: 1
         material: "ENCHANTED_BOOK"
@@ -531,6 +576,21 @@ messages:
   roycore-help-5: "<yellow>/roycore portal list | closeall</yellow> <dark_gray>-</dark_gray> <gray>활성 마을 포탈 확인 / 모두 닫기</gray>"
   roycore-help-6: "<yellow>/roycore reload | info</yellow> <dark_gray>-</dark_gray> <gray>설정 다시 불러오기 / 상태 확인</gray>"
   roycore-help-7: "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow> <dark_gray>-</dark_gray> <gray>출석·코인 초기화 (기본 all · 인벤토리는 유지)</gray>"
+  roycore-help-8: "<yellow>/roycore town <register [반경]|unregister|info></yellow> <dark_gray>-</dark_gray> <gray>보고 있는 독서대를 마을 게시판으로 등록/해제</gray>"
+  town-usage: "<yellow>/roycore town <register [반경]|unregister|info></yellow>"
+  town-register-success: "<green>마을 게시판 독서대를 등록했습니다.</green> <gray>({world} {x}, {y}, {z} · 반경 {radius}블록)</gray>"
+  town-register-replaced: "<yellow>기존 마을 등록을 새 독서대 위치로 덮어썼습니다.</yellow>"
+  town-register-failed: "<red>마을 등록 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
+  town-not-lectern: "<red>등록할 수 없습니다. 독서대(LECTERN) 블록을 바라보고 실행하세요.</red>"
+  town-invalid-radius: "<red>반경은 1~{max} 사이로 입력하세요.</red>"
+  town-unregister-success: "<green>마을 등록을 해제했습니다.</green> <gray>(이제 어떤 독서대도 마을 게시판으로 동작하지 않습니다)</gray>"
+  town-unregister-empty: "<gray>등록된 마을이 없습니다.</gray>"
+  town-board-protected: "<red>등록된 마을 게시판 독서대는 관리자만 부술 수 있습니다.</red>"
+  town-info-none: "<gray>등록된 마을이 없습니다.</gray> <yellow>/roycore town register [반경]</yellow>"
+  town-info-registered: "<gray>마을 게시판: <white>{board}</white> · 반경 <white>{radius}</white>블록 · 등록자 <white>{by}</white></gray>"
+  info-town: "<gray>마을: <white>{town}</white></gray>"
+  command-return-blocked: "<red>이 월드에서는 명령어로 마을에 이동할 수 없습니다.</red> <gray>귀환 주문서 또는 마을 포탈을 사용해 주세요.</gray>"
+  haven-block-protected: "<red>Haven 월드에서는 블록을 설치하거나 부술 수 없습니다.</red>"
   reset-usage: "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"
   reset-success: "<green>{player}의 {type} 초기화를 완료했습니다.</green> <gray>(인벤토리 아이템은 유지)</gray>"
   reset-failed: "<red>{player}의 {type} 초기화에 실패했습니다. 콘솔 로그를 확인하세요.</red>"

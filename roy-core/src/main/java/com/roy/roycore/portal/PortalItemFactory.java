@@ -55,7 +55,9 @@ public final class PortalItemFactory {
     private int scrollCustomModelData = -1;
     private int scrollMaxStackSize = 16;
     private boolean scrollConsumeOnUse = true;
-    private boolean scrollRecipeEnabled = true;
+    // 1.4.0: 조합(제작) 불가 — 상점 구매 전용. craft-enabled: false(기본)면 조합 레시피를 등록하지 않고 기존 레시피도 제거합니다.
+    private boolean scrollCraftEnabled = false;
+    private boolean scrollRecipeEnabled = false;
     private List<String> scrollShape = List.of("PEP", "EOE", "PEP");
     private Map<Character, Material> scrollIngredients = new LinkedHashMap<>();
     private int scrollResultAmount = 1;
@@ -69,7 +71,9 @@ public final class PortalItemFactory {
     private int townPortalMaxStackSize = 1;
     private boolean townPortalConsumeOnUse = false;
     private int townPortalMaxPerPlayer = 1;
-    private boolean townPortalRecipeEnabled = true;
+    // 1.4.0: 조합(제작) 불가 — 상점 구매 전용. craft-enabled: false(기본)면 조합 레시피를 등록하지 않고 기존 레시피도 제거합니다.
+    private boolean townPortalCraftEnabled = false;
+    private boolean townPortalRecipeEnabled = false;
     private List<String> townPortalShape = List.of("GDG", "DOD", "GDG");
     private Map<Character, Material> townPortalIngredients = new LinkedHashMap<>();
     private int townPortalResultAmount = 1;
@@ -106,7 +110,8 @@ public final class PortalItemFactory {
         scrollGlow = cfg.getBoolean("portal.scroll.glow", true);
         scrollCustomModelData = cfg.getInt("portal.scroll.custom-model-data", -1);
         scrollConsumeOnUse = cfg.getBoolean("portal.scroll.consume-on-use", true);
-        scrollRecipeEnabled = cfg.getBoolean("portal.scroll.recipe.enabled", true);
+        scrollCraftEnabled = cfg.getBoolean("portal.scroll.craft-enabled", false);
+        scrollRecipeEnabled = cfg.getBoolean("portal.scroll.recipe.enabled", false);
         scrollShape = readShape(cfg.getStringList("portal.scroll.recipe.shape"), List.of("PEP", "EOE", "PEP"));
         scrollResultAmount = Math.max(1, Math.min(64, cfg.getInt("portal.scroll.recipe.result-amount", 1)));
         scrollIngredients = readIngredients("portal.scroll.recipe.ingredients", Map.of(
@@ -129,7 +134,8 @@ public final class PortalItemFactory {
         townPortalMaxStackSize = Math.max(1, Math.min(64, cfg.getInt("portal.town-portal.max-stack-size", 1)));
         townPortalConsumeOnUse = cfg.getBoolean("portal.town-portal.consume-on-use", false);
         townPortalMaxPerPlayer = Math.max(1, cfg.getInt("portal.town-portal.max-per-player", 1));
-        townPortalRecipeEnabled = cfg.getBoolean("portal.town-portal.recipe.enabled", true);
+        townPortalCraftEnabled = cfg.getBoolean("portal.town-portal.craft-enabled", false);
+        townPortalRecipeEnabled = cfg.getBoolean("portal.town-portal.recipe.enabled", false);
         townPortalShape = readShape(cfg.getStringList("portal.town-portal.recipe.shape"), List.of("GDG", "DOD", "GDG"));
         townPortalResultAmount = Math.max(1, Math.min(64, cfg.getInt("portal.town-portal.recipe.result-amount", 1)));
         townPortalIngredients = readIngredients("portal.town-portal.recipe.ingredients", Map.of(
@@ -316,11 +322,22 @@ public final class PortalItemFactory {
     // Recipes
     // ------------------------------------------------------------------
 
+    /** 1.4.0: 귀환 주문서 조합 가능 여부 (craft-enabled && recipe.enabled, 기본 false = 상점 구매 전용). */
+    public boolean isScrollCraftEnabled() {
+        return scrollCraftEnabled && scrollRecipeEnabled;
+    }
+
+    /** 1.4.0: 마을 포탈 조합 가능 여부 (craft-enabled && recipe.enabled, 기본 false = 상점 구매 전용). */
+    public boolean isTownPortalCraftEnabled() {
+        return townPortalCraftEnabled && townPortalRecipeEnabled;
+    }
+
     public void registerRecipes() {
+        // 먼저 기존에 등록된 레시피를 정리합니다(과거 버전에서 등록된 키 포함 — 조합이 꺼지면 즉시 제거).
         unregisterRecipes();
-        registerOne(scrollRecipeKey, scrollRecipeEnabled, "귀환 주문서", scrollShape, scrollIngredients, scrollResultAmount,
+        registerOne(scrollRecipeKey, isScrollCraftEnabled(), "귀환 주문서", scrollShape, scrollIngredients, scrollResultAmount,
                 () -> createScroll(scrollResultAmount));
-        registerOne(townPortalRecipeKey, townPortalRecipeEnabled, "마을 포탈", townPortalShape, townPortalIngredients, townPortalResultAmount,
+        registerOne(townPortalRecipeKey, isTownPortalCraftEnabled(), "마을 포탈", townPortalShape, townPortalIngredients, townPortalResultAmount,
                 this::createTownPortal);
     }
 
