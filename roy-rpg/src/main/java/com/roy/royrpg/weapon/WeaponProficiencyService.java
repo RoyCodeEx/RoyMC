@@ -100,8 +100,12 @@ public final class WeaponProficiencyService {
         RpgConfig cfg = plugin.rpgConfig();
         // 0.7.1: 무기 숙련도 XP 월드 제한 — frontier-only-xp: true(기본)면 Frontier 월드에서만 XP를 획득합니다.
         //       타격 XP(addCombatXp)·처치 XP(addKillXp)·파티 공유 XP 모두 addXp를 거치므로 여기서 한 곳만 막습니다.
+        // 0.9.0: 예외 — 무한의 탑(탑 월드 = Haven) 진행 중인 참가자가 탑 방 안에 있으면 Haven이어도 무기 숙련도 XP를 허용합니다.
         if (cfg.weaponFrontierOnlyXp() && !plugin.core().isFrontierWorld(player.getWorld())) {
-            return;
+            boolean towerException = plugin.towerService() != null && plugin.towerService().isInActiveTower(player);
+            if (!towerException) {
+                return;
+            }
         }
         int maxLevel = cfg.weaponMaxLevel();
         Progress current = get(player.getUniqueId(), category);

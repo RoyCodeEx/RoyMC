@@ -1,6 +1,18 @@
 # ============================================================
-#  RoyRPG 0.8.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.9.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 0.9.0 변경(기본값): 무한의 탑 (tower.*) — C-2 v1.0
+#      · 5층 1세트 반복: 1·2층 일반(NORMAL) · 3층 중간보스(MID_BOSS) · 4층 모닥불 쉼터(REST · 체크포인트 자동 저장) · 5층 보스(BOSS)
+#      · 전투 테마 4종(stone → nether → ice → end) 로테이션 · 쉼터는 rest 방 · 바닥 중심 origin 기준 16×16×8 아레나 자동 생성
+#      · 동시 1파티(또는 1솔로) 예약제 · 일일 도전 2회(royrpg_tower_daily) · 입장권 1장(솔로 본인 / 파티원 전원 각 1장 + 도전 횟수 각 1회)
+#      · 로비 등록 독서대(RoyCore 1.5.0 /roycore tower register · TowerBoardInteractEvent) → 입장 GUI (솔로/파티 · 1층/체크포인트 선택)
+#      · 탑 내부 사망: KeepInventory=true · KeepLevel=true · 파티원 생존 시 SPECTATOR 관전 → 쉼터 독서대에서 부활 티켓 1장으로 부활(SURVIVAL)
+#      · 전멸(WIPE)·나가기/연결 끊김(LEAVE)·관리자 중지(ABORT)·서버 종료(SHUTDOWN) → SURVIVAL 복구 + 로비 귀환 + 정리
+#      · 보상: 일반 층 클리어 출석 코인 1~2(일일 캡 15 · royrpg_tower_coins) + 무기 숙련도 XP 25~40(탑은 Haven이어도 XP 예외)
+#              · 5층 보스 부활 티켓 랜덤 드롭 25% · 최초 돌파 보너스(5·15층 특수 북 / 10·20층 도전장의 뿔피리)
+#      · 커스텀 이벤트 4종(com.roy.royrpg.api.event.RoyTower{Start,Floor,Revive,End}Event) — RoyVisual 연동 계약(011)
+#      · DB: royrpg_tower_daily · royrpg_tower_progress · royrpg_tower_coins · royrpg_tower_first_clear (기존 11개 + 4 = 15개)
+#      · config-version 9 → 10 (0.8.0 config는 config-v0.8.0.bak.yml로 백업 후 교체)
 #  - 0.8.0 변경(기본값): Frontier Wave 이벤트 (wave.*) — C-1
 #      · 도전장의 뿔피리(Material.GOAT_HORN · PDC roymc:wave_summon_item) 우클릭 — Frontier 월드 + 마을 보호 반경 밖에서만 시작
 #      · 획득 3경로: 출석 상점 50코인(royrpg:wave_horn) · 정예 20%/보스 100% 드롭 · 일일 퀘스트 WAVE_CLEAR 1개 자동 지급
@@ -45,7 +57,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 9
+config-version: 10
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -807,6 +819,128 @@ wave:
     # 클리어 시 참가자 전원에게 주는 무기 숙련도 XP 보너스 (손에 든 무기 계열 · Frontier 전용 규칙 준수)
     weapon-xp-bonus: 60.0
 
+
+# ------------------------------------------------------------
+# 0.9.0 무한의 탑 (TowerService — C-2 v1.0)
+#  - 5층 1세트 반복: 1·2층 NORMAL · 3층 MID_BOSS · 4층 REST(모닥불 쉼터 · 체크포인트 자동 저장) · 5층 BOSS
+#  - 전투 테마 4종(stone → nether → ice → end)이 세트마다 한 바퀴, 쉼터는 rest 방
+#  - 좌표: tower.rooms.<theme>.origin (방 바닥 중심 블록) · 16×16×8 아레나(바닥 origin.y-1 · 내부 origin.y~+5 · 천장 origin.y+6)
+#    · auto-generate: true → 다음 입장 때 1회 생성 후 false로 바뀌어 OP가 꾸민 방을 다시 덮어쓰지 않습니다
+#    · 관리자: /royrpg tower setroom <theme> (현재 서 있는 좌표를 origin으로 저장 + 방 생성) · /royrpg tower generate [theme|all]
+#  - 기본 좌표: Haven 월드 y=-40 · x 간격 64 (stone 0 · nether 64 · ice 128 · end 192 · rest 256)
+# ------------------------------------------------------------
+tower:
+  enabled: true
+  world: "Haven"
+  # 동시 입장 세션(파티/솔로 1팀) 상한 — 예약제
+  max-parties: 1
+  # 일일 도전 횟수 (KST 날짜 기준 · royrpg_tower_daily)
+  daily-entries: 2
+  # 동시 생존 적 상한 (층수에 따라 몬스터 수가 늘어나도 이 수를 넘지 않음)
+  max-alive-mobs: 24
+  tick-interval-ticks: 10
+  rooms:
+    stone:
+      origin:
+        x: 0
+        y: -40
+        z: 0
+      auto-generate: true
+    nether:
+      origin:
+        x: 64
+        y: -40
+        z: 0
+      auto-generate: true
+    ice:
+      origin:
+        x: 128
+        y: -40
+        z: 0
+      auto-generate: true
+    end:
+      origin:
+        x: 192
+        y: -40
+        z: 0
+      auto-generate: true
+    rest:
+      origin:
+        x: 256
+        y: -40
+        z: 0
+      auto-generate: true
+  scaling:
+    # 층수 스케일링: 배율 = 1 + (층-1) × 값 (상한 max-*)
+    hp-per-floor: 0.15
+    atk-per-floor: 0.08
+    max-hp-multiplier: 8.0
+    max-atk-multiplier: 4.0
+    # 파티 인원별 체력 배율 (솔로 1.0 / 2인 1.5 / 3인 2.0 / 4인 2.5)
+    party-hp-multiplier:
+      "1": 1.0
+      "2": 1.5
+      "3": 2.0
+      "4": 2.5
+    mid-boss:
+      hp-multiplier: 2.5
+      atk-multiplier: 1.4
+      scale: 1.25
+    boss:
+      hp-multiplier: 4.0
+      atk-multiplier: 1.6
+      scale: 1.4
+  floor:
+    # NORMAL 층 적 수 = normal-base + (층-1) × normal-per-floor  (상한 max-alive-mobs)
+    normal-base: 4
+    normal-per-floor: 1
+    # MID_BOSS 층 = 중간보스 1 + adds-base + 세트(5층 단위) × adds-per-set
+    mid-boss-adds-base: 2
+    mid-boss-adds-per-set: 1
+    # BOSS 층 = 보스 1 + adds-base + 세트 × adds-per-set
+    boss-adds-base: 2
+    boss-adds-per-set: 1
+  themes:
+    stone:
+      mob-types: [ZOMBIE, SKELETON, SPIDER, CREEPER]
+      mid-boss-type: "PILLAGER"
+      boss-type: "VINDICATOR"
+    nether:
+      mob-types: [ZOMBIFIED_PIGLIN, BLAZE, WITHER_SKELETON, SKELETON]
+      mid-boss-type: "BLAZE"
+      boss-type: "PIGLIN_BRUTE"
+    ice:
+      mob-types: [STRAY, DROWNED, SKELETON, BOGGED]
+      mid-boss-type: "BOGGED"
+      boss-type: "STRAY"
+    end:
+      mob-types: [ENDERMAN, ENDERMITE, SPIDER, SKELETON]
+      mid-boss-type: "ENDERMAN"
+      boss-type: "ENDERMAN"
+  rewards:
+    floor-coin-min: 1
+    floor-coin-max: 2
+    # 탑 출석 코인 일일 캡 (보조직업·정예·웨이브 캡과 분리 — royrpg_tower_coins)
+    daily-coin-cap: 15
+    floor-xp-min: 25
+    floor-xp-max: 40
+    # 5층 보스 처치 시 부활 티켓 랜덤 드롭 확률
+    boss-revive-ticket-chance: 0.25
+    # 층 최초 돌파 보너스 (플레이어별 각 층 1회 · item: special_book | wave_horn | revive_ticket | none)
+    first-clear:
+      "5":
+        item: "special_book"
+        amount: 1
+      "10":
+        item: "wave_horn"
+        amount: 1
+      "15":
+        item: "special_book"
+        amount: 1
+      "20":
+        item: "wave_horn"
+        amount: 1
+
 # ------------------------------------------------------------
 # 0.6.0 파티 시스템 (PartyService)
 #  - 최대 party.max-size명. 혼자는 솔로(1인 파티)로 배율 1.0.
@@ -1061,3 +1195,63 @@ messages:
   wave-horn-full-drop: "<yellow>인벤토리가 가득 차 도전장의 뿔피리를 발밑에 떨어뜨렸습니다.</yellow>"
   wave-quest-horn-granted: "<aqua>오늘의 웨이브 퀘스트용 <white>도전장의 뿔피리</white> 1개를 받았습니다.</aqua> <gray>(/roy → 📜 일일 퀘스트)</gray>"
   wave-stopped: "<gray>진행 중인 Wave {count}개를 중지했습니다.</gray>"
+  # ---- 0.9.0 무한의 탑 ----
+  tower-usage-admin: "<yellow>/royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <player> [수량]|status></yellow>"
+  tower-disabled: "<gray>무한의 탑이 비활성화되어 있습니다.</gray>"
+  tower-busy: "<yellow>지금 다른 팀이 무한의 탑에 도전 중입니다.</yellow> <gray>잠시 후 다시 시도하세요.</gray>"
+  tower-world-missing: "<red>탑 월드({world})를 불러올 수 없습니다.</red> <gray>config tower.world를 확인하세요.</gray>"
+  tower-room-missing: "<red>탑 방 좌표가 설정되지 않았습니다: {theme}</red> <gray>관리자가 /royrpg tower setroom {theme} 를 실행해야 합니다.</gray>"
+  tower-setroom-usage: "<yellow>/royrpg tower setroom <stone|nether|ice|end|rest></yellow>"
+  tower-setroom-world-only: "<red>탑 월드({world})에서만 setroom을 사용할 수 있습니다.</red> <gray>(현재 월드: {current})</gray>"
+  tower-setroom-success: "<green>{theme} 방 origin을 저장하고 생성했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  tower-generate-failed: "<red>{theme} 방을 생성할 수 없습니다. origin이 설정되어 있는지 확인하세요.</red>"
+  tower-generate-success: "<green>{theme} 방을 생성했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  tower-generate-all-done: "<green>탑 방 {count}개를 생성했습니다.</green>"
+  tower-not-in-tower-world: "<red>탑 월드({world})에서만 사용할 수 있습니다.</red>"
+  tower-party-not-found: "<gray>파티에 속해 있지 않아 파티 입장을 할 수 없습니다.</gray> <gray>파티원 2명 이상일 때 파티 입장이 됩니다.</gray>"
+  tower-entry-blocked-header: "<red>입장할 수 없습니다 — 사유를 확인하세요.</red>"
+  tower-entry-blocked-member: "  <red>{player}</red> <dark_gray>·</dark_gray> <white>{reason}</white>"
+  tower-reason-offline: "오프라인"
+  tower-reason-no-ticket: "입장권 없음 (무한의 탑 입장권 1장 필요)"
+  tower-reason-no-daily: "오늘 도전 횟수 소진 ({used}/{max}회)"
+  tower-reason-no-checkpoint: "저장된 체크포인트 없음"
+  tower-entry-offline-note: "<yellow>오프라인 파티원: {players}</yellow> <gray>파티는 유지됩니다. 파티 입장만 막히며 솔로로 입장할 수 있습니다.</gray>"
+  tower-entry-started: "<gradient:#a855f7:#38bdf8><bold>🏰 무한의 탑 입장!</bold></gradient> <gray>모드 {mode} · 시작 {floor}층 · 참가자 {participants}명</gray>"
+  tower-entry-joined: "<gray>파티원 <white>{player}</white>의 무한의 탑 도전에 합류했습니다. <gray>(시작 {floor}층)</gray>"
+  tower-floor-start: "<gradient:#a855f7:#38bdf8><bold>🏰 {floor}층</bold></gradient> <gray>{type} · 테마 <white>{theme}</white> · 적 <white>{enemies}</white></gray>"
+  tower-floor-mid-boss: "<gold><bold>⚔ {floor}층 — 중간보스 등장!</bold></gold> <gray>테마 <white>{theme}</white> · 적 {enemies}마리</gray>"
+  tower-floor-boss: "<dark_red><bold>☠ {floor}층 — 보스 등장!</bold></dark_red> <gray>테마 <white>{theme}</white> · 적 {enemies}마리</gray>"
+  tower-floor-cleared: "<aqua>✔ {floor}층 클리어!</aqua> <gray>출석 코인 +{coins} · 무기 숙련도 +{xp} XP</gray>"
+  tower-coin-capped: "<gray>오늘 탑 코인 한도({cap}코인)에 도달해 추가 코인은 지급되지 않았습니다.</gray>"
+  tower-rest-reached: "<gold><bold>🏕 {floor}층 — 모닥불 쉼터</bold></gold> <gray>체크포인트가 저장되었습니다. 독서대에서 다음 층으로 출발하세요.</gray>"
+  tower-checkpoint-saved: "<gray>체크포인트 저장: <yellow>{floor}층 쉼터</yellow></gray>"
+  tower-first-clear: "<gold><bold>✦ {floor}층 최초 돌파 보너스!</bold></gold> <white>{item} {amount}개</white>"
+  tower-revive-ticket-drop: "<gold>✦ 부활 티켓이 떨어졌습니다!</gold> <gray>{player} 님이 획득했습니다.</gray>"
+  tower-spectator: "<gray>쓰러졌습니다. 관전 모드로 전환됩니다.</gray> <gray><white>{floor}층</white> 쉼터에서 파티원이 부활 티켓으로 되살릴 수 있습니다.</gray>"
+  tower-end-wipe: "<red><bold>☠ 전멸 — 무한의 탑 도전이 끝났습니다.</bold></red> <gray>도달 {floor}층</gray>"
+  tower-end-leave: "<gray>무한의 탑 도전을 마쳤습니다.</gray> <gray>도달 {floor}층</gray>"
+  tower-end-abort: "<gray>관리자가 무한의 탑 도전을 중지했습니다.</gray> <gray>도달 {floor}층</gray>"
+  tower-end-shutdown: "<gray>서버가 종료되어 무한의 탑 도전이 정리되었습니다.</gray>"
+  tower-end-record: "<gold>✦ 신기록!</gold> <gray>최고 {best}층</gray>"
+  tower-end-no-record: "<gray>최고 기록 {best}층</gray>"
+  tower-revive-success: "<green>{target}</green> 님을 부활시켰습니다. <gray>(남은 부활 티켓 {left}장)</gray>"
+  tower-revived: "<green>{reviver}</green> 님이 부활 티켓으로 되살렸습니다. <gray>체력과 허기가 회복되었습니다.</gray>"
+  tower-revive-no-ticket: "<red>부활 티켓이 없습니다.</red> <gray>(보유 {count}장 · 출석 상점 20코인)</gray>"
+  tower-revive-no-target: "<gray>부활시킬 사망자가 없습니다.</gray>"
+  tower-revive-not-rest: "<gray>부활은 쉼터(모닥불 층)에서만 할 수 있습니다.</gray>"
+  tower-revive-target-offline: "<gray>{target} 님이 오프라인이어서 부활시킬 수 없습니다.</gray>"
+  tower-not-participant: "<gray>무한의 탑 도전에 참여 중이 아닙니다.</gray>"
+  tower-not-rest-floor: "<gray>지금은 쉼터 층이 아닙니다.</gray>"
+  tower-rest-next: "<aqua>{floor}층으로 출발합니다.</aqua>"
+  tower-left: "<gray>무한의 탑에서 나왔습니다.</gray>"
+  tower-not-in-session: "<gray>진행 중인 무한의 탑 도전이 없습니다.</gray>"
+  tower-player-not-found: "<red>플레이어를 찾을 수 없습니다: {player}</red>"
+  tower-given: "<green>{player}에게 {item} {amount}개를 지급했습니다.</green>"
+  tower-received: "<light_purple>{item} {amount}개를 받았습니다.</light_purple>"
+  tower-give-usage: "<yellow>/royrpg tower give <ticket|revive> <플레이어> [수량]</yellow>"
+  tower-stopped: "<gray>진행 중인 탑 도전 {count}개를 중지했습니다.</gray>"
+  tower-status-header: "<gradient:#a855f7:#38bdf8><bold>무한의 탑 상태</bold></gradient>"
+  tower-status-session: "<gray>진행 중: <white>{mode}</white> · {floor}층({type}) · 참가자 {participants}명 · 남은 적 {remaining}</gray>"
+  tower-status-idle: "<gray>진행 중인 도전이 없습니다.</gray>"
+  tower-status-room: "<gray>방 {theme}: <white>{origin}</white> · auto-generate {auto}</gray>"
+  tower-reset-done: "<green>{player}의 무한의 탑 기록(도전 횟수·체크포인트·최고 층수·코인 캡·최초 돌파)을 초기화했습니다.</green>"

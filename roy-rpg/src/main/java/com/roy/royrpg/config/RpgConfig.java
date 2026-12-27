@@ -954,4 +954,149 @@ public final class RpgConfig {
     public boolean waveQuestEnabled() {
         return waveEnabled() && getBoolean("quests.daily.include-wave-quest", true);
     }
+
+    // --- 0.9.0 무한의 탑 (tower.*) ---
+    public boolean towerEnabled() {
+        return getBoolean("tower.enabled", true);
+    }
+
+    /** 탑이 생성되는 월드 이름 (기본 "Haven"). */
+    public String towerWorldName() {
+        String raw = getString("tower.world", "Haven");
+        return raw == null || raw.isBlank() ? "Haven" : raw.trim();
+    }
+
+    /** 동시 입장 세션 상한 (파티/솔로 1팀 = 1세션, 기본 1). */
+    public int towerMaxParties() {
+        return Math.max(1, Math.min(8, getInt("tower.max-parties", 1)));
+    }
+
+    /** 일일 도전 횟수 (기본 2 · royrpg_tower_daily). */
+    public int towerDailyEntries() {
+        return Math.max(1, Math.min(99, getInt("tower.daily-entries", 2)));
+    }
+
+    public int towerMaxAliveMobs() {
+        return Math.max(1, Math.min(64, getInt("tower.max-alive-mobs", 24)));
+    }
+
+    public int towerTickIntervalTicks() {
+        return Math.max(2, Math.min(100, getInt("tower.tick-interval-ticks", 10)));
+    }
+
+    /** tower.rooms.<theme>.origin 이 설정되어 있으면 {x,y,z} 를 돌려주고, 아니면 null. */
+    public int[] towerRoomOrigin(String theme) {
+        if (theme == null || theme.isBlank()) {
+            return null;
+        }
+        String base = "tower.rooms." + theme.toLowerCase(java.util.Locale.ROOT) + ".origin";
+        if (!cfg().contains(base + ".x") || !cfg().contains(base + ".y") || !cfg().contains(base + ".z")) {
+            return null;
+        }
+        return new int[]{
+                cfg().getInt(base + ".x"),
+                cfg().getInt(base + ".y"),
+                cfg().getInt(base + ".z")
+        };
+    }
+
+    /** true면 다음 입장 때 아레나를 자동 생성하고, 생성 후 false로 바꿔 OP 꾸미기를 보호합니다. */
+    public boolean towerAutoGenerate(String theme) {
+        if (theme == null || theme.isBlank()) {
+            return false;
+        }
+        return getBoolean("tower.rooms." + theme.toLowerCase(java.util.Locale.ROOT) + ".auto-generate", false);
+    }
+
+    public double towerHpPerFloor() {
+        return Math.max(0.0, getDouble("tower.scaling.hp-per-floor", 0.15));
+    }
+
+    public double towerAtkPerFloor() {
+        return Math.max(0.0, getDouble("tower.scaling.atk-per-floor", 0.08));
+    }
+
+    public double towerMaxHpMultiplier() {
+        return Math.max(1.0, getDouble("tower.scaling.max-hp-multiplier", 8.0));
+    }
+
+    public double towerMaxAtkMultiplier() {
+        return Math.max(1.0, getDouble("tower.scaling.max-atk-multiplier", 4.0));
+    }
+
+    /** 파티 인원별 체력 배율 (기본 1인 1.0 / 2인 1.5 / 3인 2.0 / 4인 2.5). */
+    public double towerPartyHpMultiplier(int members) {
+        int count = Math.max(1, Math.min(8, members));
+        double fallback = count <= 1 ? 1.0 : count == 2 ? 1.5 : count == 3 ? 2.0 : 2.5;
+        return Math.max(1.0, getDouble("tower.scaling.party-hp-multiplier." + count, fallback));
+    }
+
+    public double towerTierDouble(String tier, String key, double def) {
+        return getDouble("tower.scaling." + tier + "." + key, def);
+    }
+
+    public int towerNormalBaseCount() {
+        return Math.max(1, getInt("tower.floor.normal-base", 4));
+    }
+
+    public int towerNormalCountPerFloor() {
+        return Math.max(0, getInt("tower.floor.normal-per-floor", 1));
+    }
+
+    public int towerMidBossAddsBase() {
+        return Math.max(0, getInt("tower.floor.mid-boss-adds-base", 2));
+    }
+
+    public int towerMidBossAddsPerSet() {
+        return Math.max(0, getInt("tower.floor.mid-boss-adds-per-set", 1));
+    }
+
+    public int towerBossAddsBase() {
+        return Math.max(0, getInt("tower.floor.boss-adds-base", 2));
+    }
+
+    public int towerBossAddsPerSet() {
+        return Math.max(0, getInt("tower.floor.boss-adds-per-set", 1));
+    }
+
+    public List<String> towerThemeMobTypes(String theme) {
+        return getStringList("tower.themes." + theme.toLowerCase(java.util.Locale.ROOT) + ".mob-types");
+    }
+
+    public String towerThemeMidBossType(String theme) {
+        return getString("tower.themes." + theme.toLowerCase(java.util.Locale.ROOT) + ".mid-boss-type", null);
+    }
+
+    public String towerThemeBossType(String theme) {
+        return getString("tower.themes." + theme.toLowerCase(java.util.Locale.ROOT) + ".boss-type", null);
+    }
+
+    public int towerRewardFloorCoinMin() {
+        return Math.max(0, getInt("tower.rewards.floor-coin-min", 1));
+    }
+
+    public int towerRewardFloorCoinMax() {
+        return Math.max(towerRewardFloorCoinMin(), getInt("tower.rewards.floor-coin-max", 2));
+    }
+
+    public int towerRewardDailyCoinCap() {
+        return Math.max(0, getInt("tower.rewards.daily-coin-cap", 15));
+    }
+
+    public int towerRewardFloorXpMin() {
+        return Math.max(0, getInt("tower.rewards.floor-xp-min", 25));
+    }
+
+    public int towerRewardFloorXpMax() {
+        return Math.max(towerRewardFloorXpMin(), getInt("tower.rewards.floor-xp-max", 40));
+    }
+
+    public double towerBossReviveTicketChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("tower.rewards.boss-revive-ticket-chance", 0.25)));
+    }
+
+    /** tower.rewards.first-clear.<floor> 설정 섹션 (없으면 null). */
+    public org.bukkit.configuration.ConfigurationSection towerFirstClearSection() {
+        return plugin.getConfig().getConfigurationSection("tower.rewards.first-clear");
+    }
 }

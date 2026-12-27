@@ -4,10 +4,12 @@ import com.roy.royrpg.RoyRPGPlugin;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /** MiniMessage helper: reads messages from config.yml with {placeholder} substitution. */
 public final class Msg {
     private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private Msg() {
     }
@@ -25,6 +27,11 @@ public final class Msg {
         } catch (RuntimeException ex) {
             return Component.text(input);
         }
+    }
+
+    /** 색상 코드 없는 일반 텍스트 (메시지 안에 다른 메시지를 끼워 넣을 때 사용). */
+    public static String plain(Component component) {
+        return component == null ? "" : PLAIN.serialize(component);
     }
 
     public static Component prefix(RoyRPGPlugin plugin) {

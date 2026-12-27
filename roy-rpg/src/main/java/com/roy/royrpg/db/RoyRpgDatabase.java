@@ -136,6 +136,45 @@ public final class RoyRpgDatabase {
                 coins INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (player_uuid, day)
             )
+            """,
+            // 0.9.0: 무한의 탑 일일 도전 횟수 (tower.daily-entries: 2 — KST 날짜 키)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_tower_daily (
+                player_uuid TEXT NOT NULL,
+                day TEXT NOT NULL,
+                entries INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, day)
+            )
+            """,
+            // 0.9.0: 무한의 탑 체크포인트·최고 층수 — 솔로(scope SOLO, scope_id '')와 파티(scope PARTY, scope_id partyId) 분리 저장
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_tower_progress (
+                player_uuid TEXT NOT NULL,
+                scope TEXT NOT NULL,
+                scope_id TEXT NOT NULL DEFAULT '',
+                checkpoint_floor INTEGER NOT NULL DEFAULT 0,
+                best_floor INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (player_uuid, scope, scope_id)
+            )
+            """,
+            // 0.9.0: 무한의 탑 출석 코인 일일 캡 (tower.rewards.daily-coin-cap: 15 — 보조직업·정예·웨이브 캡과 분리)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_tower_coins (
+                player_uuid TEXT NOT NULL,
+                day TEXT NOT NULL,
+                coins INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, day)
+            )
+            """,
+            // 0.9.0: 무한의 탑 층 최초 돌파 보너스 (플레이어별 층 1회)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_tower_first_clear (
+                player_uuid TEXT NOT NULL,
+                floor INTEGER NOT NULL,
+                cleared_at INTEGER NOT NULL,
+                PRIMARY KEY (player_uuid, floor)
+            )
             """
     }; 
 
@@ -985,6 +1024,223 @@ public final class RoyRpgDatabase {
 
     public void deleteDailyQuests(UUID playerId) {
         deleteByPlayer("DELETE FROM royrpg_daily_quests WHERE uuid = ?", playerId);
+    }
+
+    // ------------------------------------------------------------------
+    // 0.9.0 무한의 탑 (royrpg_tower_daily · royrpg_tower_progress · royrpg_tower_coins · royrpg_tower_first_clear)
+    // ------------------------------------------------------------------
+
+    public int getTowerDaily(UUID playerId, String day) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT entries FROM royrpg_tower_daily WHERE player_uuid = ? AND day = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getInt("entries") : 0;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 일일 도전 횟수 조회 실패: " + playerId, ex);
+            return 0;
+        }
+    }
+
+    public void setTowerDaily(UUID playerId, String day, int entries) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_tower_daily(player_uuid, day, entries) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(player_uuid, day) DO UPDATE SET entries = excluded.entries")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    ps.setInt(3, entries);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 일일 도전 횟수 저장 실패: " + playerId, ex);
+        }
+    }
+
+    /** 0.9.0 탑 진행 행 (royrpg_tower_progress) — 솔로/파티 분리. */
+    public record TowerProgressRow(String scope, String scopeId, int checkpointFloor, int bestFloor) {
+    }
+
+    public TowerProgressRow getTowerProgress(UUID playerId, String scope, String scopeId) {
+        String sid = scopeId == null ? "" : scopeId;
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT checkpoint_floor, best_floor FROM royrpg_tower_progress "
+                                + "WHERE player_uuid = ? AND scope = ? AND scope_id = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, scope);
+                    ps.setString(3, sid);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            return new TowerProgressRow(scope, sid, rs.getInt("checkpoint_floor"), rs.getInt("best_floor"));
+                        }
+                    }
+                }
+                return null;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 진행도 조회 실패: " + playerId, ex);
+            return null;
+        }
+    }
+
+    /** 체크포인트를 저장합니다 (더 높은 층일 때만 올라감 · best_floor도 함께 갱신). */
+    public void saveTowerCheckpoint(UUID playerId, String scope, String scopeId, int floor) {
+        String sid = scopeId == null ? "" : scopeId;
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_tower_progress(player_uuid, scope, scope_id, checkpoint_floor, best_floor, updated_at) "
+                                + "VALUES(?, ?, ?, ?, ?, ?) "
+                                + "ON CONFLICT(player_uuid, scope, scope_id) DO UPDATE SET "
+                                + "checkpoint_floor = MAX(checkpoint_floor, excluded.checkpoint_floor), "
+                                + "best_floor = MAX(best_floor, excluded.best_floor), updated_at = excluded.updated_at")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, scope);
+                    ps.setString(3, sid);
+                    ps.setInt(4, Math.max(0, floor));
+                    ps.setInt(5, Math.max(0, floor));
+                    ps.setLong(6, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 체크포인트 저장 실패: " + playerId, ex);
+        }
+    }
+
+    /** 최고 층수(best_floor)만 갱신합니다 (체크포인트는 유지). */
+    public void updateTowerBest(UUID playerId, String scope, String scopeId, int floor) {
+        String sid = scopeId == null ? "" : scopeId;
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_tower_progress(player_uuid, scope, scope_id, checkpoint_floor, best_floor, updated_at) "
+                                + "VALUES(?, ?, ?, 0, ?, ?) "
+                                + "ON CONFLICT(player_uuid, scope, scope_id) DO UPDATE SET "
+                                + "best_floor = MAX(best_floor, excluded.best_floor), updated_at = excluded.updated_at")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, scope);
+                    ps.setString(3, sid);
+                    ps.setInt(4, Math.max(0, floor));
+                    ps.setLong(5, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 최고 층수 저장 실패: " + playerId, ex);
+        }
+    }
+
+    /** 플레이어의 모든 범위(솔로+파티) 최고 층수. */
+    public int getTowerBest(UUID playerId) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT COALESCE(MAX(best_floor), 0) AS best FROM royrpg_tower_progress WHERE player_uuid = ?")) {
+                    ps.setString(1, playerId.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getInt("best") : 0;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 최고 층수 조회 실패: " + playerId, ex);
+            return 0;
+        }
+    }
+
+    public int getTowerCoins(UUID playerId, String day) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT coins FROM royrpg_tower_coins WHERE player_uuid = ? AND day = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getInt("coins") : 0;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 코인 조회 실패: " + playerId, ex);
+            return 0;
+        }
+    }
+
+    public void setTowerCoins(UUID playerId, String day, int coins) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_tower_coins(player_uuid, day, coins) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(player_uuid, day) DO UPDATE SET coins = excluded.coins")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, day);
+                    ps.setInt(3, coins);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 코인 저장 실패: " + playerId, ex);
+        }
+    }
+
+    /** 층 최초 돌파 보너스를 이미 받았는지. */
+    public boolean hasTowerFirstClear(UUID playerId, int floor) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT 1 FROM royrpg_tower_first_clear WHERE player_uuid = ? AND floor = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setInt(2, floor);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next();
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 최초 돌파 조회 실패: " + playerId + " / " + floor, ex);
+            return true;
+        }
+    }
+
+    /** 층 최초 돌파 보너스를 원자적으로 1회만 기록합니다. 이미 받았으면 false. */
+    public boolean markTowerFirstClear(UUID playerId, int floor) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT OR IGNORE INTO royrpg_tower_first_clear(player_uuid, floor, cleared_at) VALUES(?, ?, ?)")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setInt(2, floor);
+                    ps.setLong(3, System.currentTimeMillis());
+                    return ps.executeUpdate() > 0;
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 최초 돌파 기록 실패: " + playerId + " / " + floor, ex);
+            return false;
+        }
+    }
+
+    /** ─ /royrpg reset <플레이어> tower: 플레이어의 탑 기록(일일 도전·체크포인트·최고 층수·코인 캡·최초 돌파)을 모두 삭제합니다. */
+    public void deleteTowerPlayer(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_tower_daily WHERE player_uuid = ?", playerId);
+        deleteByPlayer("DELETE FROM royrpg_tower_progress WHERE player_uuid = ?", playerId);
+        deleteByPlayer("DELETE FROM royrpg_tower_coins WHERE player_uuid = ?", playerId);
+        deleteByPlayer("DELETE FROM royrpg_tower_first_clear WHERE player_uuid = ?", playerId);
+    }
+
+    public void deleteTowerCoins(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_tower_coins WHERE player_uuid = ?", playerId);
     }
 
     private void deleteByPlayer(String sql, UUID playerId) {

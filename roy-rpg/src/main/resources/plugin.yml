@@ -1,7 +1,7 @@
 name: RoyRPG
 version: '${version}'
 main: com.roy.royrpg.RoyRPGPlugin
-description: 'Paper 26.3 RoyRPG 0.8.0 — Frontier Wave event (C-1, wave horn item PDC roymc:wave_summon_item, 5 waves, 24 alive cap with queue, boss wave via SpecialMobFactory, party auto-join, leave/dead/timeout/cancel cleanup, wave coin daily cap royrpg_wave_coins, weapon XP bonus, custom events com.roy.royrpg.api.event RoyWave Start/Step/Boss/End for RoyVisual, XP bossbar yield, WAVE_CLEAR daily quest), plus weapon proficiency XP Frontier-only, elite/boss special mobs on Frontier, bounty ELITE_HUNT compass, party system, dynamic mob scaling, daily quests (town board lectern GUI), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, jobs, skills, 20 special enchants'
+description: 'Paper 26.3 RoyRPG 0.9.0 — Infinite Tower (C-2 v1.0: 5-floor sets NORMAL/MID_BOSS/REST/BOSS with stone-nethernet-ice-end theme rotation, 16x16x8 auto-generated arenas with config origins, lobby tower lectern GUI solo/party + floor1/checkpoint, ticket roymc:tower_ticket 30-coin shop, revive ticket roymc:tower_revive_ticket 20-coin shop + 25% boss drop, daily entries 2 royrpg_tower_daily, checkpoints royrpg_tower_progress, coin cap 15 royrpg_tower_coins, first-clear bonus royrpg_tower_first_clear, KeepInventory/KeepLevel + SPECTATOR + rest lectern revive, WIPE/LEAVE/ABORT/SHUTDOWN restore, custom events com.roy.royrpg.api.event RoyTower Start/Floor/Revive/End for RoyVisual, /royrpg tower setroom|generate|stop|leave|give|status, /royrpg reset <player> tower), Frontier Wave event (C-1), weapon proficiency XP Frontier-only with tower exception, elite/boss special mobs on Frontier, bounty ELITE_HUNT compass, party system, dynamic mob scaling, daily quests (town board lectern GUI), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, jobs, skills, 20 special enchants'
 author: Roy
 api-version: '26.3'
 depend: [RoyCore]
@@ -9,7 +9,7 @@ depend: [RoyCore]
 commands:
   royrpg:
     description: RoyRPG 상태·관리자 명령어
-    usage: /royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave [give|start|stop]|info>
+    usage: /royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave [give|start|stop]|tower [setroom|generate|stop|leave|give|status]|info>
   job:
     description: 보조직업 선택·전환·상태
     usage: /job <status|list|switch|choose> [직업]

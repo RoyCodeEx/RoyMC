@@ -46,6 +46,11 @@ import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.skill.SkillService;
 import com.roy.royrpg.special.SpecialMobFactory;
 import com.roy.royrpg.special.SpecialMobListener;
+import com.roy.royrpg.tower.TowerBoardGui;
+import com.roy.royrpg.tower.TowerItemFactory;
+import com.roy.royrpg.tower.TowerListener;
+import com.roy.royrpg.tower.TowerRestGui;
+import com.roy.royrpg.tower.TowerService;
 import com.roy.royrpg.weapon.WeaponProficiencyService;
 import com.roy.royrpg.wave.WaveItemFactory;
 import com.roy.royrpg.wave.WaveListener;
@@ -95,13 +100,14 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.9.0 config-version 10 (0.8.0의 config-version 9는 config-v0.8.0.bak.yml로 백업 후 교체 — tower.* 추가).
      * 0.8.0 config-version 9 (0.7.1/0.7.0의 config-version 8은 config-v0.7.1.bak.yml로 백업 후 교체).
      * 0.6.0(config-version 7)은 config-v0.6.0.bak.yml, 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml,
      * 0.4.0(config-version 5)은 config-v0.4.0.bak.yml, 0.3.0(config-version 4)은 config-v0.3.0.bak.yml,
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 9;
+    public static final int CURRENT_CONFIG_VERSION = 10;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -142,6 +148,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private SpecialMobListener specialMobListener;
     private BountyService bountyService;
     private WaveService waveService;
+    private TowerService towerService;
+    private TowerBoardGui towerBoardGui;
+    private TowerRestGui towerRestGui;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -218,6 +227,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
         bountyService.load();
         // 0.8.0: Frontier Wave 이벤트 서비스 (C-1) — 뿔피리 소환·5웨이브·보스·커스텀 이벤트 4종
         waveService = new WaveService(this);
+        // 0.9.0: 무한의 탑 서비스 (C-2 v1.0) — 5층 1세트 반복·쉼터 체크포인트·부활 티켓·커스텀 이벤트 4종
+        towerService = new TowerService(this);
+        towerBoardGui = new TowerBoardGui(this, towerService);
+        towerRestGui = new TowerRestGui(this, towerService);
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -239,6 +252,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(specialMobListener, this);
         getServer().getPluginManager().registerEvents(bountyService, this);
         getServer().getPluginManager().registerEvents(new WaveListener(this), this);
+        getServer().getPluginManager().registerEvents(towerBoardGui, this);
+        getServer().getPluginManager().registerEvents(towerRestGui, this);
+        getServer().getPluginManager().registerEvents(new TowerListener(this, towerService, towerRestGui), this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -256,6 +272,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         specialMobFactory.start();
         bountyService.start();
         waveService.start();
+        towerService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -274,7 +291,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.8.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.9.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
@@ -282,6 +299,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + ", 정예몹=" + rpgConfig.specialEnabled() + "/야생승격" + rpgConfig.specialWildEnabled()
                 + ", 현상수배=" + rpgConfig.bountyEnabled()
                 + ", 웨이브=" + rpgConfig.waveEnabled() + "/" + rpgConfig.waveTotalWaves() + "웨이브/생존상한" + rpgConfig.waveMaxAliveMobs()
+                + ", 무한의탑=" + rpgConfig.towerEnabled() + "/월드:" + rpgConfig.towerWorldName() + "/일일" + rpgConfig.towerDailyEntries() + "회/동시" + rpgConfig.towerMaxParties()
                 + ", 무기XP=" + (rpgConfig.weaponFrontierOnlyXp() ? "Frontier전용" : "전월드") + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
@@ -362,6 +380,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 // 서버 종료: 잔여 Wave 몹 100% 제거 + 보스바 정리 + RoyWaveEndEvent(CANCELLED) 발행
                 waveService.shutdown();
             }
+            if (towerService != null) {
+                // 서버 종료: 참가자 SURVIVAL 복구 + 로비 귀환 + 잔여 탑 몹 제거 + RoyTowerEndEvent(SHUTDOWN) 발행
+                towerService.shutdown();
+            }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
                         : RoyCorePlugin.instanceOrNull().getAttendanceShop();
@@ -370,6 +392,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
                     shop.registerGuard("royrpg:skill_book", null);
                     shop.registerHandler("royrpg:wave_horn", null);
                     shop.registerGuard("royrpg:wave_horn", null);
+                    shop.registerHandler("royrpg:tower_ticket", null);
+                    shop.registerGuard("royrpg:tower_ticket", null);
+                    shop.registerHandler("royrpg:tower_revive_ticket", null);
+                    shop.registerGuard("royrpg:tower_revive_ticket", null);
                 }
             }
         } finally {
@@ -411,9 +437,23 @@ public final class RoyRPGPlugin extends JavaPlugin {
                     "shop:" + item.id());
         });
         shop.registerGuard("royrpg:wave_horn", (player, item) -> true);
+        // 0.9.0: 출석 상점 30코인 무한의 탑 입장권 / 20코인 부활 티켓 — RoyCore 1.5.0 shop.tower_ticket · tower_revive_ticket.action
+        shop.registerHandler("royrpg:tower_ticket", (player, item) -> {
+            int amount = Math.max(1, item.rewardAmount());
+            return core.getAttendanceService().grantItemsSafely(player, TowerItemFactory.createTicketStacks(amount),
+                    "shop:" + item.id());
+        });
+        shop.registerGuard("royrpg:tower_ticket", (player, item) -> true);
+        shop.registerHandler("royrpg:tower_revive_ticket", (player, item) -> {
+            int amount = Math.max(1, item.rewardAmount());
+            return core.getAttendanceService().grantItemsSafely(player, TowerItemFactory.createReviveStacks(amount),
+                    "shop:" + item.id());
+        });
+        shop.registerGuard("royrpg:tower_revive_ticket", (player, item) -> true);
     }
 
-    private SpecialEnchant pickShopEnchant() {
+    /** 0.4.0 출석 상점 특수 인챈트 북·탑 최초 돌파 보너스에서 함께 쓰는 무작위 특수 인챈트 1종. */
+    public SpecialEnchant pickShopEnchant() {
         String configured = getConfig().getString("skill-book-shop.enchant", "random");
         if (configured != null && !configured.equalsIgnoreCase("random")) {
             SpecialEnchant fixed = SpecialEnchant.fromId(configured);
@@ -462,6 +502,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (waveService != null) {
             waveService.reload();
         }
+        if (towerService != null) {
+            towerService.reload();
+        }
     }
 
     /**
@@ -489,13 +532,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 6 ? "config-v0.5.1.bak.yml"
                 : version == 7 ? "config-v0.6.0.bak.yml"
                 : version == 8 ? "config-v0.7.1.bak.yml"
+                : version == 9 ? "config-v0.8.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.8.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.9.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -685,6 +729,21 @@ public final class RoyRPGPlugin extends JavaPlugin {
         return waveService;
     }
 
+    /** 0.9.0 무한의 탑 서비스 (C-2 v1.0). */
+    public TowerService towerService() {
+        return towerService;
+    }
+
+    /** 0.9.0 로비 탑 게시판 입장 GUI. */
+    public TowerBoardGui towerBoardGui() {
+        return towerBoardGui;
+    }
+
+    /** 0.9.0 쉼터 독서대 GUI. */
+    public TowerRestGui towerRestGui() {
+        return towerRestGui;
+    }
+
     /**
      * 0.4.0 관리자 초기화: RoyRPG 쪽(무기 숙련도·보조직업·활성 직업·쿨타임·일일 코인 캡)을 처음 상태로 되돌립니다.
      * RoyCore의 출석·코인까지 함께 초기화하려면 {@link RoyCorePlugin#getAttendanceService()#resetAll(UUID)} 또는
@@ -703,6 +762,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
             // 0.7.0: 현상수배 행·토벌 나침반·대상 정리
             if (bountyService != null) {
                 bountyService.resetPlayer(playerId);
+            }
+            // 0.9.0: 무한의 탑 기록(일일 도전·체크포인트·최고 층수·코인 캡·최초 돌파) 정리
+            if (towerService != null) {
+                towerService.resetPlayer(playerId);
             }
             Player online = getServer().getPlayer(playerId);
             if (online != null && online.isOnline()) {
