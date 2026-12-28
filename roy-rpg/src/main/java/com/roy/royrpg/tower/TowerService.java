@@ -122,6 +122,8 @@ public final class TowerService {
         private final LinkedHashSet<UUID> participants = new LinkedHashSet<>();
         private final Map<UUID, Location> returnLocations = new HashMap<>();
         private final LinkedHashSet<UUID> dead = new LinkedHashSet<>();
+        /** 0.9.2: 사망 화면에서 아직 [리스폰]을 누르지 않아 PlayerRespawnEvent를 기다리는 참가자. */
+        private final LinkedHashSet<UUID> awaitingRespawn = new LinkedHashSet<>();
         private final LinkedHashSet<UUID> aliveMobs = new LinkedHashSet<>();
         private final Map<UUID, MobTier> mobTiers = new HashMap<>();
         private final List<int[]> forcedChunks = new ArrayList<>();
@@ -229,6 +231,11 @@ public final class TowerService {
 
         public boolean isDead(UUID playerId) {
             return dead.contains(playerId);
+        }
+
+        /** 0.9.2: 사망 화면에서 리스폰을 기다리는 중인지(관전 전환 전). */
+        public boolean isAwaitingRespawn(UUID playerId) {
+            return awaitingRespawn.contains(playerId);
         }
 
         public TowerRoomBuilder.RoomBounds bounds() {
@@ -1442,6 +1449,8 @@ public final class TowerService {
             return;
         }
         session.dead.add(player.getUniqueId());
+        // 0.9.2: PlayerDeathEvent 시점에는 player.isDead()가 false일 수 있으므로 별도로 '리스폰 대기'를 표시합니다.
+        session.awaitingRespawn.add(player.getUniqueId());
         if (countAliveOnline(session) == 0) {
             finish(session, RESULT_WIPE);
             return;
@@ -1498,6 +1507,8 @@ public final class TowerService {
                 } catch (RuntimeException ignored) {
                     // 무시
                 }
+                // 0.9.2: 리스폰 이벤트가 끝났으니 관전 상태로 확정합니다(이후 종료 시에는 즉시 로비 복귀 대상).
+                session.awaitingRespawn.remove(player.getUniqueId());
             }
             return;
         }
@@ -1541,6 +1552,7 @@ public final class TowerService {
         }
         TowerItemFactory.consumeOne(reviver, false);
         session.dead.remove(targetId);
+        session.awaitingRespawn.remove(targetId);
         try {
             target.setGameMode(GameMode.SURVIVAL);
             if (session.bounds != null && towerWorld() != null) {
@@ -1617,22 +1629,45 @@ public final class TowerService {
             return;
         }
         UUID id = player.getUniqueId();
+        // 0.9.2: 살아서 나가는 플레이어에게 남아 있던 '리스폰 대기' 예약은 다음 사망에 잘못 적용되지 않도록 정리합니다.
+        if (!player.isDead() && !isParticipantAwaitingRespawn(id)) {
+            pendingReturns.remove(id);
+        }
         TowerSession session = sessionOfPlayer(id);
         if (session == null || session.finished) {
             return;
         }
-        Location lobby = session.returnLocations.getOrDefault(id, defaultLobbyLocation());
+        Location lobby = safeLobbyLocation(session, id);
         try {
-            if (player.isOnline()) {
+            if (player.isDead() || session.awaitingRespawn.contains(id)) {
+                if (lobby != null) {
+                    pendingReturns.put(id, lobby);
+                }
+            } else if (player.isOnline()) {
                 restoreToLobby(player, lobby);
             }
         } catch (RuntimeException ignored) {
             // 무시
         }
-        if (player.isDead()) {
-            pendingReturns.put(id, lobby);
-        }
         finish(session, RESULT_LEAVE);
+    }
+
+    private boolean isParticipantAwaitingRespawn(UUID id) {
+        TowerSession session = sessionOfPlayer(id);
+        return session != null && !session.finished && session.awaitingRespawn.contains(id);
+    }
+
+    /**
+     * 0.9.2: 살아 있는 상태로 재접속한 플레이어에게 남아 있는 리스폰 복귀 예약을 버립니다
+     * (사망 화면에서 나간 뒤 살아서 돌아온 경우 다음 사망에 엉뚱한 로비로 끌려가지 않도록).
+     */
+    public void clearStalePendingReturn(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (!player.isDead() && !isParticipantAwaitingRespawn(player.getUniqueId())) {
+            pendingReturns.remove(player.getUniqueId());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1664,12 +1699,19 @@ public final class TowerService {
             if (player == null || !player.isOnline()) {
                 continue;
             }
-            Location lobby = session.returnLocations.getOrDefault(id, defaultLobbyLocation());
+            Location lobby = safeLobbyLocation(session, id);
+            if (lobby == null) {
+                continue;
+            }
+            // 0.9.2: PlayerDeathEvent 시점에는 player.isDead()가 false일 수 있어 session.dead/awaitingRespawn까지 확인합니다.
+            // 사망 상태에서는 텔레포트·게임모드 변경이 무시/덮어쓰기되므로 [리스폰](PlayerRespawnEvent) 때 한 번에 복귀합니다.
+            boolean awaitingRespawn = player.isDead() || session.awaitingRespawn.contains(id);
             try {
-                if (player.isDead()) {
+                if (awaitingRespawn) {
                     pendingReturns.put(id, lobby);
+                } else {
+                    restoreToLobby(player, lobby);
                 }
-                restoreToLobby(player, lobby);
             } catch (RuntimeException ignored) {
                 // 무시
             }
@@ -1743,17 +1785,76 @@ public final class TowerService {
         resetPlayerBody(player);
     }
 
-    /** 로비 복귀 폴백: 등록된 탑 게시판 앞 → 탑 월드 스폰. */
+    /** 로비 복귀 폴백: 등록된 탑 게시판 앞 → 탑 월드 스폰 → (탑 방 안이면) 일반 월드 스폰. */
     public Location defaultLobbyLocation() {
         RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
         if (core != null && core.getTowerService() != null) {
             Location board = core.getTowerService().boardLocation();
             if (board != null) {
-                return board.clone().add(0.5, 0.0, 2.5);
+                Location boardLobby = board.clone().add(0.5, 0.0, 2.5);
+                // 0.9.2: 게시판 좌표가 실수로 탑 방 안이면 쓰지 않습니다.
+                if (!isInsideTowerRoom(boardLobby)) {
+                    return boardLobby;
+                }
             }
         }
         World world = towerWorld();
+        if (world != null) {
+            Location spawn = world.getSpawnLocation().clone().add(0.5, 0.0, 0.5);
+            if (!isInsideTowerRoom(spawn)) {
+                return spawn;
+            }
+        }
+        for (World w : Bukkit.getWorlds()) {
+            Location spawn = w.getSpawnLocation().clone().add(0.5, 0.0, 0.5);
+            if (!isInsideTowerRoom(spawn)) {
+                return spawn;
+            }
+        }
         return world == null ? null : world.getSpawnLocation().clone().add(0.5, 0.0, 0.5);
+    }
+
+    /**
+     * 0.9.2: 로비 복귀 좌표 안전 보정 — 입장 시 저장한 좌표가 없거나(null) 탑 방 내부면
+     * 기본 로비 좌표로 폴백합니다(사망 후 탑 안에 갇히는 것을 막는 방어선).
+     */
+    private Location safeLobbyLocation(TowerSession session, UUID id) {
+        Location stored = session == null || id == null ? null : session.returnLocations.get(id);
+        if (isUsableLobby(stored)) {
+            return stored.clone();
+        }
+        Location fallback = defaultLobbyLocation();
+        if (fallback != null) {
+            return fallback.clone();
+        }
+        return stored == null ? null : stored.clone();
+    }
+
+    private boolean isUsableLobby(Location loc) {
+        return loc != null && loc.getWorld() != null && !isInsideTowerRoom(loc);
+    }
+
+    /** loc이 탑 월드의 탑 방(설정된 테마 방 · 진행 중 세션 방) 범위 안인지. */
+    private boolean isInsideTowerRoom(Location loc) {
+        if (loc == null || loc.getWorld() == null) {
+            return false;
+        }
+        World world = towerWorld();
+        if (world == null || !world.equals(loc.getWorld())) {
+            return false;
+        }
+        for (String theme : TowerRoomBuilder.ALL_THEMES) {
+            Location origin = roomOrigin(theme);
+            if (origin != null && TowerRoomBuilder.boundsFor(origin).containsLoose(loc)) {
+                return true;
+            }
+        }
+        for (TowerSession active : sessions.values()) {
+            if (active.bounds != null && active.bounds.containsLoose(loc)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void clearMobs(TowerSession session) {

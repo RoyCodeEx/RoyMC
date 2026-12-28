@@ -99,6 +99,8 @@ import org.bukkit.scheduler.BukkitTask;
  * · 무기 숙련도 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종(com.roy.royrpg.api.event) · XP 보스바 억제/복귀 · 퀘스트 WAVE_CLEAR.
  * 0.9.1 — 농사 퀘스트/수확 패치: 일일 '농사' 퀘스트를 괭이 외 도구·맨손 수확에서도 집계(FarmerAbility.onBreak),
  * 괭이 우클릭 1칸 수확 · Shift+우클릭 Lv.8 3×3 범위 수확(PlayerInteractEvent) 추가 · config-version 10 유지.
+ * 0.9.2 — 무한의 탑 사망 리스폰 복귀 버그 수정: 사망 화면(WIPE) 중 참가자를 pendingReturns에 확실히 등록하고
+ * PlayerRespawnEvent → onParticipantRespawn에서 로비 복귀(SURVIVAL)를 보장 · 탑 방 내부 returnLocation은 기본 로비로 폴백.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
@@ -293,7 +295,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.9.1 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트/괭이 우클릭 수확, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.9.2 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트/괭이 우클릭 수확·탑 리스폰 복귀 수정, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()

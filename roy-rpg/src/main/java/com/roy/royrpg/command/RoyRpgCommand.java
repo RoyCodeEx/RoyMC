@@ -211,6 +211,7 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.9.2: 무한의 탑 사망 리스폰 복귀 — WIPE로 끝난 참가자가 [리스폰] 시 로비로 확실히 복귀(사망 화면 대기 추적 · 탑 방 내부 복귀 좌표 폴백)</gray>"
                         + "<newline><gray>0.9.1: 농사 퀘스트·우클릭 수확 — 맨손·아무 도구로 다 자란 작물 수확 시 일일 '농사' 퀘스트 집계(보조직업 XP·보너스는 괭이 전용 유지) · 괭이 우클릭 1칸 수확 · 괭이 Shift+우클릭 3×3 범위 수확(Lv.8)</gray>"
                         + "<newline><gray>0.9.0: 무한의 탑 — 5층 1세트 반복(1·2 NORMAL · 3 MID_BOSS · 4 REST 모닥불 쉼터 · 5 BOSS) · 테마 4종 로테이션 · 로비 탑 독서대 GUI(솔로/파티·1층/체크포인트) · 일일 2회 · 입장권 1장(파티 전원 각 1장) · 부활 티켓 쉼터 부활 · 출석 코인(일일 캡 15)·무기 XP 25~40(탑 XP 예외) · 보스 부활 티켓 25% · 최초 돌파 보너스 → 커스텀 이벤트 4종(com.roy.royrpg.api.event.RoyTower{Start,Floor,Revive,End}Event)</gray>"
                         + "<newline><gray>0.8.0: Frontier Wave — 도전장의 뿔피리(상점 50코인 · 정예 20%·보스 100% 드롭 · 웨이브 퀘스트 1개) · 5웨이브 · 동시 생존 24마리 상한 · 마지막 웨이브 BOSS · 보상 출석 코인(일일 캡 10)·무기 XP 보너스 → 커스텀 이벤트 4종(com.roy.royrpg.api.event)</gray>"
