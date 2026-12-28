@@ -97,6 +97,8 @@ import org.bukkit.scheduler.BukkitTask;
  * 0.8.0 — Frontier Wave 이벤트(C-1): 도전장의 뿔피리(PDC roymc:wave_summon_item) · 5웨이브 · 동시 생존 24마리 상한 ·
  * 마지막 웨이브 BOSS(SpecialMobFactory 재사용) · 파티 자동 참여 · 이탈/전멸/시간초과/취소 정리 · 출석 코인(일일 캡 royrpg_wave_coins)
  * · 무기 숙련도 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종(com.roy.royrpg.api.event) · XP 보스바 억제/복귀 · 퀘스트 WAVE_CLEAR.
+ * 0.9.1 — 농사 퀘스트/수확 패치: 일일 '농사' 퀘스트를 괭이 외 도구·맨손 수확에서도 집계(FarmerAbility.onBreak),
+ * 괭이 우클릭 1칸 수확 · Shift+우클릭 Lv.8 3×3 범위 수확(PlayerInteractEvent) 추가 · config-version 10 유지.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
@@ -291,7 +293,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.9.0 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.9.1 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트/괭이 우클릭 수확, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()

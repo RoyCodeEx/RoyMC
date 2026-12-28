@@ -18,11 +18,15 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -31,11 +35,14 @@ import org.bukkit.inventory.ItemStack;
  *   <li>Lv.3 수확량 보너스: 다 자란 작물 수확 시 확률({@code jobs.farmer.drop-bonus-chance: 0.20})로 +1개</li>
  *   <li>Lv.5 자동 다시 심기(드롭 차감 방식): 수확 드롭에서 씨앗 1개만 빼서 같은 자리에 age=0으로 즉시 재파종
  *       (인벤 씨앗 0개여도 작동 · 복사 0건 · 드롭에 씨앗이 없으면 그냥 건너뜀)</li>
- *   <li>Lv.8 3×3 넓은 범위 수확(Shift+괭이): 다 자란 작물만 수확(덜 자란 작물 보호), 보호 구역 비활성,
+ *   <li>Lv.8 3×3 넓은 범위 수확(Shift+괭이 / Shift+괭이 우클릭): 다 자란 작물만 수확(덜 자란 작물 보호), 보호 구역 비활성,
  *       내구도는 {@code jobs.farmer.area-durability-mode} (per_crop 수확 칸수당 1 / per_use 1회당 1),
  *       내구도 1 자동 중단 보호. Lv.5 자동 다시 심기가 해금돼 있으면 3×3 작물에도 동일 적용.</li>
  *   <li>Lv.10 희귀 수확 보너스: 확률({@code rare-chance: 0.03})로 황금 당근/추가 씨앗/코인 캡 연동 보상</li>
  * </ul>
+ * 0.9.1: 일일 {@code 농사} 퀘스트는 맨손·다른 도구로 다 자란 작물을 수확해도 집계합니다
+ * (보조직업 XP·보너스·재파종·3×3은 기존처럼 괭이 전용). 괭이 <b>우클릭</b> = 1칸 수확,
+ * <b>Shift+우클릭</b> = Lv.8 3×3 범위 수확(실수 방지용 분리).
  * XP: 다 자란 작물 수확 시 {@code jobs.xp.crop} (기본 6). 미성숙 작물 0 XP.
  * 플레이어가 완성 상태로 직접 놓은(설치한) 작물은 보상·재파종 대상에서 제외해 복사/설치 악용을 막습니다.
  */
@@ -199,10 +206,6 @@ public final class FarmerAbility implements Listener {
     public void onBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         Block base = event.getBlock();
-        ItemStack tool = player.getInventory().getItemInMainHand();
-        if (!JobSupport.isHoe(tool.getType())) {
-            return;
-        }
         Material cropType = base.getType();
         if (!CROPS.contains(cropType)) {
             return;
@@ -216,17 +219,121 @@ public final class FarmerAbility implements Listener {
         }
         boolean placedAsMature = isPlacedMature(base);
         placedMature.remove(pack(base));
-        JobService jobs = plugin.jobService();
         boolean reward = !placedAsMature;
-        if (reward) {
+        JobService jobs = plugin.jobService();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        boolean hoe = tool != null && JobSupport.isHoe(tool.getType());
+        if (reward && hoe) {
             jobs.addXp(player, JobType.FARMER, plugin.rpgConfig().jobXp("crop", 6));
+        }
+        // 0.9.1: 일일 '농사' 퀘스트는 도구 종류와 무관하게(맨손·검·곡괭이 포함) 다 자란 작물 수확 시 집계합니다.
+        // 설치 완성 작물(placedMature)은 기존처럼 보상·집계에서 제외합니다.
+        if (reward) {
             plugin.questService().onFarming(player, base);
+        }
+        if (!hoe) {
+            // 괭이 외 수확은 여기까지 — 보조직업 XP·보너스·재파종·3×3은 괭이 전용으로 유지합니다.
+            return;
         }
         harvestBase(event, player, base, tool, cropType, reward);
 
-        // Lv.8 3×3 넓은 범위 수확 (Shift + 괭이)
+        // Lv.8 3×3 넓은 범위 수확 (Shift + 괭이 좌클릭)
         if (player.isSneaking() && jobs.activeAt(player, JobType.FARMER, 8)) {
             areaHarvest(player, base, tool);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // PlayerInteractEvent — 0.9.1 괭이 우클릭 수확 (1칸) · Shift+우클릭 3×3 (Lv.8)
+    // ------------------------------------------------------------------
+
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onRightClick(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        Block base = event.getClickedBlock();
+        if (base == null) {
+            return;
+        }
+        Material cropType = base.getType();
+        if (!CROPS.contains(cropType)) {
+            return;
+        }
+        if (HARVESTING.get()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool == null || !JobSupport.isHoe(tool.getType())) {
+            return;
+        }
+        if (!isMatureCrop(base)) {
+            // 미성숙 작물: 바닐라 동작 그대로 통과 (취소하지 않음)
+            return;
+        }
+        if (ProtectionGuard.isProtected(plugin, base)) {
+            // 보호 구역은 개입하지 않음 (이벤트를 취소하지 않고 바닐라/보호 플러그인에 맡김)
+            return;
+        }
+        // 다 자란 작물 + 괭이: 경작지 훼손·바닐라 우클릭 수확(달콤한 열매) 중복을 막고 직접 처리합니다.
+        event.setCancelled(true);
+        event.setUseInteractedBlock(Event.Result.DENY);
+        event.setUseItemInHand(Event.Result.DENY);
+        if (!JobSupport.canConsume(tool, 1)) {
+            // 내구도 1 보호: 더 이상 소모할 수 없으면 단일 우클릭 수확도 중단
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.8f, 1.0f);
+            return;
+        }
+        boolean placedAsMature = isPlacedMature(base);
+        placedMature.remove(pack(base));
+        boolean reward = !placedAsMature;
+        harvestSingle(player, base, tool, cropType, reward);
+
+        // Lv.8 3×3 넓은 범위 수확 (Shift + 괭이 우클릭)
+        JobService jobs = plugin.jobService();
+        if (player.isSneaking() && jobs.activeAt(player, JobType.FARMER, 8)) {
+            areaHarvest(player, base, tool);
+        }
+    }
+
+    /**
+     * 0.9.1 괭이 우클릭 1칸 수확. 블록을 AIR로 만들고 드롭을 직접 계산해 떨어뜨린 뒤
+     * (Lv.5 해금 시 드롭에서 씨앗 1개를 빼서 같은 자리에 age=0 재파종) 보너스·내구도 1을 처리합니다.
+     * placedMature(설치 완성 작물)는 reward=false로 보상·재파종·XP 없이 바닐라 파괴와 동일하게 드롭만 합니다.
+     */
+    private void harvestSingle(Player player, Block block, ItemStack tool, Material cropType, boolean reward) {
+        JobService jobs = plugin.jobService();
+        HARVESTING.set(Boolean.TRUE);
+        try {
+            List<ItemStack> drops = computeDrops(block, tool, player);
+            boolean replant = false;
+            if (reward) {
+                jobs.addXp(player, JobType.FARMER, plugin.rpgConfig().jobXp("crop", 6));
+                plugin.questService().onFarming(player, block);
+                if (jobs.activeAt(player, JobType.FARMER, 5)) {
+                    Material seed = seedFor(cropType);
+                    if (seed != null && JobSupport.takeOneItem(drops, seed)) {
+                        replant = true;
+                    }
+                }
+            }
+            block.setType(Material.AIR, false);
+            dropAll(block, drops);
+            if (replant) {
+                replant(block, cropType);
+            }
+        } finally {
+            HARVESTING.set(Boolean.FALSE);
+        }
+        if (reward) {
+            grantBonusAndRare(player, block, cropType);
+        }
+        if (!JobSupport.consumeDurability(player, tool, 1)) {
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.8f, 1.0f);
         }
     }
 

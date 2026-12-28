@@ -1,10 +1,25 @@
-# roy-rpg — RoyRPG 0.9.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.9.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.5.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
-**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, 그리고 **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)** 입니다.
+**구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, 그리고 **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)** 입니다.
 
 > **중요 정정**: 008-1 요청 문서 3번의 `10초 되돌리기(undo)`는 **로이 확정에 따라 제외**했습니다(문서 오기재).
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
+
+---
+
+## 0-00. 0.9.1 패치 요약 (0.9.0 → 0.9.1 — 농사 퀘스트 · 괭이 우클릭 수확)
+
+**RoyCore · RoyVisual 변경 없음** — `roy-rpg/` 단독 패치이며 `config-version: 10`을 유지합니다(새 키·DB 변경 없음).
+
+| 항목 | 내용 |
+|---|---|
+| 도구 무관 농사 퀘스트 | `FarmerAbility.onBreak` — 다 자란 작물(`CROPS` && `isMatureCrop`)을 **맨손·검·곡괭이 등 어떤 도구로 수확해도** 일일 퀘스트 슬롯 2의 `FARMING` 진행도 +1 (`placedMature` 완성 설치 작물은 30분 TTL 가드로 계속 제외 · `WorldGuard.isDisabled` 등 기존 월드 가드는 `QuestService.onFarming` 내부에서 그대로 유지). 보조직업 `FARMER` XP·Lv.3 수확량 보너스·Lv.5 자동 재파종·Lv.8 3×3·Lv.10 희귀 보너스는 기존처럼 **괭이(`*_HOE`) 전용**으로 유지 |
+| 괭이 우클릭 수확 (실수 방지) | `FarmerAbility.onRightClick` (`PlayerInteractEvent`, `RIGHT_CLICK_BLOCK` · 주손 `HAND`만 · `NORMAL` · `ignoreCancelled`). 다 자란 작물 + 괭이일 때만 취소하고 1칸 수확: 블록을 `AIR`로 만들고 `computeDrops` → Lv.5 해금 시 드롭에서 씨앗 1개를 빼 같은 자리 `age=0` 재파종 → `dropAll` → Lv.3/Lv.10 `grantBonusAndRare` → `jobs.addXp` + `questService().onFarming` → 내구도 1 소모(내구도 1 보호 시 중단 + 파괴음). 미성숙 작물·빈 땅·맨손·보호 구역은 이벤트를 취소하지 않아 바닐라 동작 그대로 |
+| Shift+괭이 우클릭 3×3 | 같은 핸들러에서 `player.isSneaking() && jobs.activeAt(player, FARMER, 8)`이면 기존 `areaHarvest(player, base, tool)`를 추가 호출 — 다 자란 작물만(미성숙 보호) · 설치 완성 작물 제외 · Lv.5 재파종 · 내구도 `per_crop`/`per_use` · 내구도 1 보호 그대로. 기존 **Shift+괭이 좌클릭 3×3**도 그대로 유지 |
+| 달콤한 열매 중복 방지 | 괭이 우클릭 시 `setCancelled(true)` + `setUseInteractedBlock(DENY)` + `setUseItemInHand(DENY)`로 바닐라 우클릭 수확(달콤한 열매)과 경작지 상호작용을 막고 우리 로직이 한 번만 드롭 |
+| 보호 구역 | `ProtectionGuard.isProtected`면 우클릭 핸들러는 개입하지 않음(취소 없음 · 수확/XP/내구도 변화 없음) — `onBreak`/`areaHarvest` 기준과 일관 |
+| 버전 · 검증 | `roy-rpg/build.gradle.kts` `0.9.1` · `plugin.yml` 설명 · 시작 로그 `RoyRPG 활성화 완료 — 0.9.1` · `/royrpg info` 0.9.1 줄 · 자동 검증: Paper 26.3 build 278 **50/50 ALL PASS**, 예외 0건, 컴파일 경고 0건 |
 
 ---
 
@@ -240,9 +255,11 @@
 |---|---|---|
 | Lv.3 | **수확량 보너스** — 다 자란 작물 수확 시 확률로 +1개 + `JobFeedback`(액션바·소리·파티클) | `jobs.farmer.drop-bonus-chance: 0.20` |
 | Lv.5 | **자동 다시 심기(드롭 차감 방식)** — `block.getDrops(tool, player)`에서 **씨앗 1개만 차감**(밀→`WHEAT_SEEDS`, 비트→`BEETROOT_SEEDS`, 당근→`CARROT`, 감자→`POTATO`, 네더 사마귀→`NETHER_WART`)하고 `setDropItems(false)` 후 나머지만 직접 드롭 → 같은 자리에 `age=0` 즉시 재파종. **인벤 씨앗 0개여도 작동 · 복사 0건**, 드롭에 씨앗이 없으면 재파종 건너뜀 | `jobs.xp.crop: 6` |
-| Lv.8 | **3×3 넓은 범위 수확 (`Shift + 괭이`)** — **다 자란 작물만** 수확(덜 자란 작물 절대 보호) · 보호 구역 비활성 · 내구도는 실제 수확 칸수만큼 1씩(`per_crop`, 밑둥 포함 최대 9) 또는 1회당 1(`per_use`) · **내구도 1 자동 중단 보호**. Lv.5 자동 다시 심기가 해금돼 있으면 3×3 작물에도 동일 적용 | `jobs.farmer.area-radius: 1`, `jobs.farmer.area-durability-mode: "per_crop"`(`"per_use"`로 한 줄 전환) |
+| Lv.8 | **3×3 넓은 범위 수확 (`Shift + 괭이` 좌클릭 또는 우클릭)** — **다 자란 작물만** 수확(덜 자란 작물 절대 보호) · 보호 구역 비활성 · 내구도는 실제 수확 칸수만큼 1씩(`per_crop`, 밑둥 포함 최대 9) 또는 1회당 1(`per_use`) · **내구도 1 자동 중단 보호**. Lv.5 자동 다시 심기가 해금돼 있으면 3×3 작물에도 동일 적용 | `jobs.farmer.area-radius: 1`, `jobs.farmer.area-durability-mode: "per_crop"`(`"per_use"`로 한 줄 전환) |
 | Lv.10 | **희귀 수확 보너스** — 황금 당근 / 추가 씨앗 ×2 / 코인 캡 연동(`grantJobCoins`) + `job-rare-found` 피드백 | `jobs.farmer.rare-chance: 0.03`, `jobs.farmer.rare-coin-chance: 0.30` |
 
+- **0.9.1 괭이 우클릭 수확**: 괭이를 들고 다 자란 작물을 **우클릭 = 1칸 수확** · **Shift+우클릭 = Lv.8 3×3 범위 수확**. 미성숙 작물·빈 땅·맨손·보호 구역은 이벤트를 취소하지 않아 바닐라 그대로(달콤한 열매는 우리 로직이 한 번만 드롭). 내구도 1 보호·Lv.5 재파종·보너스·XP·퀘스트는 좌클릭과 동일.
+- **0.9.1 도구 무관 퀘스트**: 일일 `농사` 퀘스트 진행도는 맨손·다른 도구로 다 자란 작물을 수확해도 +1(설치 완성 작물·미성숙 작물·분리 월드 제외). 보조직업 XP·보너스·재파종·3×3은 괭이 전용.
 - XP: 다 자란 작물 수확 시 `jobs.xp.crop: 6`(칸마다). 미성숙 작물 0 XP·0 보너스.
 - 완성 상태로 플레이어가 직접 설치(`BlockPlaceEvent`)한 작물은 보상·재파종 대상에서 제외(설치/복사 악용 방지, 30분 TTL).
 
@@ -721,6 +738,15 @@
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.9.1 농사 퀘스트 · 괭이 우클릭 수확
+
+- [ ] 슬롯 2가 `농사`인 상태에서 **맨손·검·곡괭이**로 다 자란 밀·당근 등을 좌클릭 수확 → `/roy → 📜 일일 퀘스트` 진행도 +1, 보조직업 `농부` XP는 0
+- [ ] 완성 상태로 직접 설치한 작물(`BlockPlaceEvent` 30분 TTL)·미성숙 작물 수확은 진행도 0, `Arcade`·`Atelier`(분리 월드)에서도 0
+- [ ] 괭이를 들고 다 자란 작물 **우클릭** → 1칸만 수확(주변 3×3 그대로), Lv.5면 같은 자리 자동 재파종, `농부` XP +6·퀘스트 +1, 내구도 1 감소. 미성숙 작물·빈 경작지는 우클릭해도 바닐라 그대로(취소 없음)
+- [ ] 괭이 **Shift+우클릭**(농부 Lv.8) → 3×3 다 자란 작물만 수확·미성숙 보호·Lv.5 재파종, `per_crop`/`per_use` 내구도와 내구도 1 보호, 기존 **Shift+괭이 좌클릭** 3×3도 그대로
+- [ ] **달콤한 열매 덤불** 우클릭 → 열매가 한 번만(2~3개) 드롭되고 바닐라 우클릭 수확과 중복되지 않음, 마을 보호 반경 안에서는 우클릭 수확 미개입(취소 없음)
+- [ ] 업데이트 후 확인: 기동 로그 `RoyRPG 활성화 완료 — 0.9.1`, `/royrpg info` 0.9.1 줄 표시, `config-version=10` 유지(백업 없음)
 
 ### 0.7.1 무기 숙련도 XP Frontier 전용
 
