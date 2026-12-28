@@ -24,6 +24,7 @@ plugins/
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
 prebuilt/
+dist/
 
 # Local secrets / environment
 .env
