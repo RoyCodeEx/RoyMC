@@ -150,7 +150,7 @@ public final class SkillHudService {
         int level = plugin.weaponProficiency().level(id, category);
         int unlockSelected = cfg.skillUnlockLevel(slot.index() + 1);
 
-        if (level < unlockSelected) {
+        if (!player.isOp() && level < unlockSelected) {
             return fill(cfg.skillHudFormatLocked(), Map.of(
                     "category", category.displayName(),
                     "skill", skillName,
@@ -162,7 +162,7 @@ public final class SkillHudService {
         SkillSlot otherSlot = slot == SkillSlot.FIRST ? SkillSlot.SECOND : SkillSlot.FIRST;
         String otherName = SkillService.skillDisplayName(SkillService.skillId(category, otherSlot));
         int otherUnlock = cfg.skillUnlockLevel(otherSlot.index() + 1);
-        String otherDisplay = level >= otherUnlock ? otherName : otherName + " Lv." + otherUnlock;
+        String otherDisplay = player.isOp() || level >= otherUnlock ? otherName : otherName + " Lv." + otherUnlock;
         boolean cooling = plugin.skillCooldowns().isCooling(player, skillId);
         Map<String, String> ph = new HashMap<>();
         ph.put("skill", skillName);
@@ -225,7 +225,8 @@ public final class SkillHudService {
         String skillId = SkillService.skillId(category, slot);
         String name = SkillService.skillDisplayName(skillId);
         int unlock = plugin.rpgConfig().skillUnlockLevel(slot.index() + 1);
-        if (level < unlock) {
+        // 0.10.2: OP는 레벨이 낮아도 스킬 이름만 표시합니다(실제 발동 허용과 일치).
+        if (!player.isOp() && level < unlock) {
             return name + " Lv." + unlock;
         }
         if (plugin.skillCooldowns().isCooling(player, skillId)) {

@@ -6,6 +6,7 @@ import com.roy.royrpg.db.RoyRpgDatabase;
 import com.roy.royrpg.util.Msg;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -25,12 +26,15 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
  * 0.10.0 Haven 고정 무적 대장장이 NPC + 별도 강화 모루 (외부 플러그인 Citizens 미사용).
+ * 0.10.2: NPC 우클릭 500ms 재오픈 디바운스 + [NPC-DEBUG] 1줄 진단 로그.
  *
  * <ul>
  *   <li><b>대장장이 NPC</b>: {@code /royrpg ego setnpc} — OP가 서 있는 위치에 등록·소환(무적·무음·AI OFF·중력 OFF).
@@ -43,6 +47,12 @@ import org.bukkit.scheduler.BukkitTask;
 public final class EgoNpcService implements Listener {
     public static final String ID_NPC = "npc";
     public static final String ID_ANVIL = "anvil";
+
+    /** 0.10.2: 같은 플레이어가 500ms 안에 다시 우클릭(또는 호버 이벤트)해도 GUI는 한 번만 엽니다. */
+    public static final long REOPEN_DEBOUNCE_MS = 500L;
+
+    /** 0.10.2: 마지막 오픈 시각이 이보다 오래된 항목은 다음 호출 때 정리합니다. */
+    private static final long LAST_OPEN_RETENTION_MS = 10_000L;
 
     private final RoyRPGPlugin plugin;
     private final EgoService ego;
@@ -64,6 +74,8 @@ public final class EgoNpcService implements Listener {
     private int anvilZ;
 
     private BukkitTask ensureTask;
+    /** 0.10.2: 플레이어별 마지막 GUI 오픈 시각(ms) — 500ms 디바운스용 인메모리 맵. */
+    private final Map<UUID, Long> lastOpenMs = new ConcurrentHashMap<>();
 
     public EgoNpcService(RoyRPGPlugin plugin, EgoService ego, EgoNpcGui npcGui, EgoAnvilGui anvilGui) {
         this.plugin = plugin;
@@ -359,14 +371,55 @@ public final class EgoNpcService implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (event.getHand() != EquipmentSlot.HAND) {
-            return;
-        }
         Player player = event.getPlayer();
         if (player == null) {
             return;
         }
+        // 0.10.2: 오프핸드 우클릭은 무시(로그 skipped=offhand).
+        if (event.getHand() != EquipmentSlot.HAND) {
+            debugNpcInteract(event, player, entity, "offhand");
+            return;
+        }
+        // 0.10.2: 500ms 재오픈 디바운스 — 커서만 대거나 연속 우클릭할 때 GUI가 여러 번 열리지 않게 합니다.
+        long now = System.currentTimeMillis();
+        pruneLastOpen(now);
+        Long last = lastOpenMs.get(player.getUniqueId());
+        if (last != null && now - last < REOPEN_DEBOUNCE_MS) {
+            debugNpcInteract(event, player, entity, "cooldown");
+            return;
+        }
+        lastOpenMs.put(player.getUniqueId(), now);
+        debugNpcInteract(event, player, entity, "ok");
         npcGui.open(player);
+    }
+
+    /** 0.10.2: 호버 오픈 제보 진단용 1줄 콘솔 로그. config {@code debug.npc-interact-log}로 끌 수 있습니다(기본 ON). */
+    private void debugNpcInteract(PlayerInteractEntityEvent event, Player player, Entity entity, String skipped) {
+        if (!cfg().getBoolean("debug.npc-interact-log", true)) {
+            return;
+        }
+        Location loc = entity.getLocation();
+        ItemStack mainHand = player.getInventory() == null ? null : player.getInventory().getItemInMainHand();
+        Material held = mainHand == null ? Material.AIR : mainHand.getType();
+        plugin.getLogger().info(String.format(java.util.Locale.ROOT,
+                "[NPC-DEBUG] ego event=%s player=%s hand=%s sneak=%s held=%s entity=%s loc=%.2f,%.2f,%.2f skipped=%s",
+                event.getClass().getSimpleName(), player.getName(), event.getHand(), player.isSneaking(), held,
+                entity.getUniqueId(), loc.getX(), loc.getY(), loc.getZ(), skipped));
+    }
+
+    /** 오래된 디바운스 기록을 정리합니다 (연결 종료를 놓친 플레이어의 메모리 누수 방지). */
+    private void pruneLastOpen(long now) {
+        if (!lastOpenMs.isEmpty()) {
+            lastOpenMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
+        }
+    }
+
+    /** 0.10.2: 연결 종료 시 디바운스 기록 정리. */
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        if (event.getPlayer() != null) {
+            lastOpenMs.remove(event.getPlayer().getUniqueId());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

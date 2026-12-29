@@ -37,6 +37,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -61,7 +62,7 @@ import org.bukkit.inventory.meta.SkullMeta;
 public final class RoyMenu implements Listener, TabExecutor {
     public enum Screen {
         MAIN, QUESTS, SKILLS, JOBS, SETTINGS, ADMIN, ADMIN_PLAYERS, ADMIN_PLAYER_ACTION,
-        ADMIN_CONFIRM, ADMIN_BOOKS, ADMIN_TOGGLES
+        ADMIN_WEAPON_INDIVIDUAL, ADMIN_CONFIRM, ADMIN_BOOKS, ADMIN_TOGGLES
     }
 
     /** GUI 홀더 — 화면 종류와 대상 플레이어를 기억합니다. */
@@ -150,6 +151,12 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_JOB_RESET = 17;
     public static final int SLOT_ACTION_BACK = 18;
     public static final int SLOT_FULL_RESET = 22;
+    // 0.10.2: ADMIN_PLAYER_ACTION → ADMIN_WEAPON_INDIVIDUAL (무기 계열 하나만 골라 레벨 조정)
+    public static final int SLOT_WEAPON_INDIVIDUAL = 0;
+    public static final int SLOT_SINGLE_SWORD = 10;
+    public static final int SLOT_SINGLE_AXE = 12;
+    public static final int SLOT_SINGLE_BOW = 14;
+    public static final int SLOT_SINGLE_SPEAR = 16;
     // ADMIN_CONFIRM
     public static final int SLOT_CONFIRM_YES = 11;
     public static final int SLOT_CONFIRM_NO = 15;
@@ -247,6 +254,11 @@ public final class RoyMenu implements Listener, TabExecutor {
         open(admin, new MenuHolder(Screen.ADMIN_PLAYER_ACTION, target, targetName));
     }
 
+    /** 0.10.2: 무기 4계열 중 하나만 골라 레벨을 조정하는 화면. */
+    public void openAdminWeaponIndividual(Player admin, UUID target, String targetName) {
+        open(admin, new MenuHolder(Screen.ADMIN_WEAPON_INDIVIDUAL, target, targetName));
+    }
+
     public void openAdminConfirm(Player admin, UUID target, String targetName) {
         open(admin, new MenuHolder(Screen.ADMIN_CONFIRM, target, targetName));
     }
@@ -283,6 +295,7 @@ public final class RoyMenu implements Listener, TabExecutor {
             case ADMIN -> buildAdmin(inventory);
             case ADMIN_PLAYERS -> buildAdminPlayers(inventory);
             case ADMIN_PLAYER_ACTION -> buildAdminPlayerAction(inventory, holder);
+            case ADMIN_WEAPON_INDIVIDUAL -> buildAdminWeaponIndividual(inventory, holder);
             case ADMIN_CONFIRM -> buildAdminConfirm(inventory, holder);
             case ADMIN_BOOKS -> buildAdminBooks(inventory);
             case ADMIN_TOGGLES -> buildAdminToggles(inventory);
@@ -300,6 +313,7 @@ public final class RoyMenu implements Listener, TabExecutor {
             case ADMIN -> "<red><bold>관리자 메뉴</bold></red>";
             case ADMIN_PLAYERS -> "<red><bold>플레이어 관리 & 초기화</bold></red>";
             case ADMIN_PLAYER_ACTION -> "<red><bold>플레이어 관리</bold></red> <gray>· {player}</gray>";
+            case ADMIN_WEAPON_INDIVIDUAL -> "<red><bold>무기 계열 개별 조정</bold></red> <gray>· {player}</gray>";
             case ADMIN_CONFIRM -> "<dark_red><bold>정말 초기화할까요?</bold></dark_red>";
             case ADMIN_BOOKS -> "<dark_purple><bold>특수 인챈트 북 20종 지급</bold></dark_purple>";
             case ADMIN_TOGGLES -> "<gold><bold>핵심 설정 토글</bold></gold>";
@@ -556,6 +570,12 @@ public final class RoyMenu implements Listener, TabExecutor {
                 : icon(Material.PLAYER_HEAD, "<white><bold>" + name + "</bold></white>", headLore, false);
         inventory.setItem(SLOT_ACTION_TARGET, head);
 
+        // 0.10.2: 무기 계열 개별 조정 화면으로 가는 버튼 (기존 4계열 일괄 기능은 그대로 유지)
+        inventory.setItem(SLOT_WEAPON_INDIVIDUAL, icon(Material.GOLDEN_SWORD, "<aqua><bold>무기 계열 개별 조정</bold></aqua>",
+                List.of("<gray>검 / 도끼·철퇴 / 활·석궁 / 창·삼지창 중</gray>",
+                        "<gray>한 계열만 골라 레벨을 올립니다.</gray>",
+                        "<yellow>클릭 → 계열별 +1 / Shift +5 / 우클릭 최대</yellow>"), true));
+
         inventory.setItem(SLOT_WEAPON_PLUS1, icon(Material.EXPERIENCE_BOTTLE, "<aqua><bold>무기 4계열 +1</bold></aqua>",
                 List.of("<gray>모든 무기 숙련도 레벨 +1</gray>"), false));
         inventory.setItem(SLOT_WEAPON_PLUS5, icon(Material.EXPERIENCE_BOTTLE, "<aqua><bold>무기 4계열 +5</bold></aqua>",
@@ -579,6 +599,54 @@ public final class RoyMenu implements Listener, TabExecutor {
                         "<gray>코인 잔액 · 출석 달력/연속/누적 · 무기 숙련도 · 보조직업/활성 직업/쿨타임</gray>",
                         "<yellow>인벤토리 아이템은 절대 삭제하지 않습니다.</yellow>",
                         "<dark_gray>클릭 → 2단계 확인 화면</dark_gray>"), true));
+    }
+
+    /** 0.10.2: 무기 4계열 중 하나만 골라 레벨을 조정하는 화면(좌클릭 +1 · Shift +5 · 우클릭 최대). */
+    private void buildAdminWeaponIndividual(Inventory inventory, MenuHolder holder) {
+        UUID targetId = holder.target();
+        String name = holder.targetName() == null ? "?" : holder.targetName();
+        WeaponProficiencyService wp = plugin.weaponProficiency();
+        int maxLevel = plugin.rpgConfig().weaponMaxLevel();
+        List<String> headLore = new ArrayList<>();
+        if (targetId != null) {
+            headLore.add("<gray>현재: 검 <white>Lv." + wp.level(targetId, WeaponCategory.SWORD) + "</white> / 도끼·철퇴 <white>Lv."
+                    + wp.level(targetId, WeaponCategory.AXE_MACE) + "</white> / 활·석궁 <white>Lv."
+                    + wp.level(targetId, WeaponCategory.BOW_CROSSBOW) + "</white> / 창·삼지창 <white>Lv."
+                    + wp.level(targetId, WeaponCategory.SPEAR_TRIDENT) + "</white></gray>");
+            headLore.add("<dark_gray>계열 하나만 바뀌고 나머지는 그대로입니다.</dark_gray>");
+        }
+        Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+        ItemStack head = target != null
+                ? playerHead(target, "<white><bold>" + name + "</bold></white>", headLore, false)
+                : icon(Material.PLAYER_HEAD, "<white><bold>" + name + "</bold></white>", headLore, false);
+        inventory.setItem(SLOT_ACTION_TARGET, head);
+        inventory.setItem(SLOT_SINGLE_SWORD, singleWeaponIcon(wp, targetId, WeaponCategory.SWORD, maxLevel));
+        inventory.setItem(SLOT_SINGLE_AXE, singleWeaponIcon(wp, targetId, WeaponCategory.AXE_MACE, maxLevel));
+        inventory.setItem(SLOT_SINGLE_BOW, singleWeaponIcon(wp, targetId, WeaponCategory.BOW_CROSSBOW, maxLevel));
+        inventory.setItem(SLOT_SINGLE_SPEAR, singleWeaponIcon(wp, targetId, WeaponCategory.SPEAR_TRIDENT, maxLevel));
+        inventory.setItem(SLOT_ACTION_BACK, backButton());
+    }
+
+    private ItemStack singleWeaponIcon(WeaponProficiencyService wp, UUID targetId, WeaponCategory category, int maxLevel) {
+        int level = targetId == null ? 1 : wp.level(targetId, category);
+        List<String> lore = new ArrayList<>();
+        lore.add("<white>현재 레벨: Lv." + level + " / Lv." + maxLevel + "</white>");
+        lore.add("<yellow>좌클릭</yellow> <gray>: +1 레벨</gray>");
+        lore.add("<yellow>Shift+클릭</yellow> <gray>: +5 레벨</gray>");
+        lore.add("<yellow>우클릭</yellow> <gray>: Lv." + maxLevel + "(최대)으로 설정</gray>");
+        lore.add("<dark_gray>이 계열만 바뀌고 나머지 3계열은 그대로입니다.</dark_gray>");
+        return icon(weaponIconMaterial(category), "<aqua><bold>" + category.displayName() + "</bold></aqua>", lore,
+                level >= maxLevel);
+    }
+
+    private static WeaponCategory weaponCategoryAtSlot(int slot) {
+        return switch (slot) {
+            case SLOT_SINGLE_SWORD -> WeaponCategory.SWORD;
+            case SLOT_SINGLE_AXE -> WeaponCategory.AXE_MACE;
+            case SLOT_SINGLE_BOW -> WeaponCategory.BOW_CROSSBOW;
+            case SLOT_SINGLE_SPEAR -> WeaponCategory.SPEAR_TRIDENT;
+            default -> null;
+        };
     }
 
     private void buildAdminConfirm(Inventory inventory, MenuHolder holder) {
@@ -684,7 +752,7 @@ public final class RoyMenu implements Listener, TabExecutor {
         if (rawSlot < 0 || rawSlot >= top.getSize()) {
             return;
         }
-        handleClick(player, holder, rawSlot);
+        handleClick(player, holder, rawSlot, event.getClick());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -696,6 +764,11 @@ public final class RoyMenu implements Listener, TabExecutor {
 
     /** 슬롯 클릭 처리 — 반환값은 무언가 동작했는지 여부. (자동 검증에서 직접 호출) */
     public boolean handleClick(Player player, MenuHolder holder, int slot) {
+        return handleClick(player, holder, slot, ClickType.LEFT);
+    }
+
+    /** 0.10.2: 클릭 종류(좌클릭·Shift·우클릭)까지 받는 클릭 처리. */
+    public boolean handleClick(Player player, MenuHolder holder, int slot, ClickType clickType) {
         if (player == null || holder == null || slot < 0 || slot >= SIZE) {
             return false;
         }
@@ -726,6 +799,9 @@ public final class RoyMenu implements Listener, TabExecutor {
             }
             case ADMIN_PLAYER_ACTION -> {
                 return handleAdminPlayerActionClick(player, holder, slot);
+            }
+            case ADMIN_WEAPON_INDIVIDUAL -> {
+                return handleAdminWeaponIndividualClick(player, holder, slot, clickType);
             }
             case ADMIN_CONFIRM -> {
                 return handleAdminConfirmClick(player, holder, slot);
@@ -960,6 +1036,10 @@ public final class RoyMenu implements Listener, TabExecutor {
             openAdminConfirm(admin, targetId, targetName);
             return true;
         }
+        if (slot == SLOT_WEAPON_INDIVIDUAL) {
+            openAdminWeaponIndividual(admin, targetId, targetName);
+            return true;
+        }
         Player target = Bukkit.getPlayer(targetId);
         if (slot == SLOT_WEAPON_PLUS1 || slot == SLOT_WEAPON_PLUS5 || slot == SLOT_WEAPON_MAX10 || slot == SLOT_WEAPON_RESET) {
             switch (slot) {
@@ -992,6 +1072,45 @@ public final class RoyMenu implements Listener, TabExecutor {
             return true;
         }
         return false;
+    }
+
+    /** 0.10.2: 무기 계열 개별 조정 클릭 — 좌클릭 +1 · Shift+클릭 +5 · 우클릭 최대 레벨. */
+    private boolean handleAdminWeaponIndividualClick(Player admin, MenuHolder holder, int slot, ClickType clickType) {
+        if (!hasAdmin(admin)) {
+            Msg.send(admin, plugin, "no-permission", Map.of());
+            return true;
+        }
+        UUID targetId = holder.target();
+        String targetName = holder.targetName() == null ? "?" : holder.targetName();
+        if (targetId == null) {
+            return false;
+        }
+        if (slot == SLOT_ACTION_BACK) {
+            openAdminPlayerAction(admin, targetId, targetName);
+            return true;
+        }
+        WeaponCategory category = weaponCategoryAtSlot(slot);
+        if (category == null) {
+            return false;
+        }
+        WeaponProficiencyService wp = plugin.weaponProficiency();
+        int maxLevel = plugin.rpgConfig().weaponMaxLevel();
+        int before = wp.level(targetId, category);
+        boolean rightClick = clickType != null && clickType.isRightClick();
+        int after;
+        if (rightClick) {
+            // 우클릭: 해당 계열을 최대 레벨(기본 Lv.20)으로 설정
+            wp.setLevel(targetId, category, maxLevel);
+            after = wp.level(targetId, category);
+        } else {
+            int delta = clickType != null && clickType.isShiftClick() ? 5 : 1;
+            after = wp.addLevels(targetId, category, delta);
+        }
+        refreshTarget(Bukkit.getPlayer(targetId));
+        Msg.sendRaw(admin, plugin, "<green>" + targetName + " · " + category.displayName() + " 숙련도 <white>Lv." + before
+                + "</white> → <white>Lv." + after + "</white></green>", Map.of());
+        openAdminWeaponIndividual(admin, targetId, targetName);
+        return true;
     }
 
     private boolean handleAdminConfirmClick(Player admin, MenuHolder holder, int slot) {

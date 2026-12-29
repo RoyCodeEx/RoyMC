@@ -244,4 +244,18 @@ public final class WeaponProficiencyService {
             setLevel(playerId, category, level);
         }
     }
+
+    /**
+     * 0.10.2: 선택한 무기 계열 하나만 레벨을 delta만큼 더합니다 (최대 레벨 상한, XP 0).
+     * 나머지 계열은 건드리지 않으며, 적용 후 해당 계열의 새 레벨을 돌려줍니다.
+     */
+    public int addLevels(UUID playerId, WeaponCategory category, int delta) {
+        if (playerId == null || category == null) {
+            return 1;
+        }
+        int maxLevel = plugin.rpgConfig().weaponMaxLevel();
+        int next = Math.max(1, Math.min(maxLevel, level(playerId, category) + delta));
+        setLevel(playerId, category, next);
+        return next;
+    }
 }

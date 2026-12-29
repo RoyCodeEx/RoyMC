@@ -8,9 +8,11 @@ import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -23,12 +25,14 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * 1.5.1 출석 상점 고정 NPC.
+ * 1.5.1 출석 상점 고정 NPC. 1.5.2: 500ms 재오픈 디바운스 + [NPC-DEBUG] 1줄 진단 로그.
  *
  * <ul>
  *   <li>{@code /roycore shop setnpc} (OP · {@code roycore.admin}): OP가 서 있는 위치에 상점 NPC를 등록·소환합니다.
@@ -43,6 +47,12 @@ import org.bukkit.scheduler.BukkitTask;
 public final class ShopNpcService implements Listener {
     /** roycore_shop_npc 테이블의 고정 행 번호 (한 마리만 유지). */
     public static final int DEFAULT_NPC_ID = 1;
+
+    /** 1.5.2: 같은 플레이어가 500ms 안에 다시 우클릭(또는 호버 이벤트)해도 GUI는 한 번만 엽니다. */
+    public static final long REOPEN_DEBOUNCE_MS = 500L;
+
+    /** 1.5.2: 마지막 오픈 시각이 이보다 오래된 항목은 다음 호출 때 정리합니다. */
+    private static final long LAST_OPEN_RETENTION_MS = 10_000L;
 
     /** 상점 NPC 1마리의 저장 데이터. {@code registeredAt > 0}이면 활성입니다. */
     public record NpcData(
@@ -69,6 +79,8 @@ public final class ShopNpcService implements Listener {
     private String registeredBy;
     private UUID npcEntityUuid;
     private BukkitTask ensureTask;
+    /** 1.5.2: 플레이어별 마지막 GUI 오픈 시각(ms) — 500ms 디바운스용 인메모리 맵. */
+    private final Map<UUID, Long> lastOpenMs = new ConcurrentHashMap<>();
 
     public ShopNpcService(RoyCorePlugin plugin) {
         this.plugin = plugin;
@@ -371,19 +383,60 @@ public final class ShopNpcService implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (event.getHand() != EquipmentSlot.HAND) {
-            return;
-        }
         Player player = event.getPlayer();
         if (player == null) {
             return;
         }
+        // 1.5.2: 오프핸드 우클릭은 무시(로그 skipped=offhand).
+        if (event.getHand() != EquipmentSlot.HAND) {
+            debugNpcInteract(event, player, entity, "offhand");
+            return;
+        }
+        // 1.5.2: 500ms 재오픈 디바운스 — 커서만 대거나 연속 우클릭할 때 GUI가 여러 번 열리지 않게 합니다.
+        long now = System.currentTimeMillis();
+        pruneLastOpen(now);
+        Long last = lastOpenMs.get(player.getUniqueId());
+        if (last != null && now - last < REOPEN_DEBOUNCE_MS) {
+            debugNpcInteract(event, player, entity, "cooldown");
+            return;
+        }
+        lastOpenMs.put(player.getUniqueId(), now);
+        debugNpcInteract(event, player, entity, "ok");
         // /attendance shop 명령과 같은 권한 검사 후, 같은 출석 상점 GUI를 엽니다.
         if (!player.hasPermission("roycore.attendance.shop")) {
             plugin.configManager().send(player, "no-permission", Map.of());
             return;
         }
         plugin.getAttendanceShop().open(player);
+    }
+
+    /** 1.5.2: 호버 오픈 제보 진단용 1줄 콘솔 로그. config {@code debug.npc-interact-log}로 끌 수 있습니다(기본 ON). */
+    private void debugNpcInteract(PlayerInteractEntityEvent event, Player player, Entity entity, String skipped) {
+        if (!plugin.configManager().getBoolean("debug.npc-interact-log", true)) {
+            return;
+        }
+        Location loc = entity.getLocation();
+        ItemStack mainHand = player.getInventory() == null ? null : player.getInventory().getItemInMainHand();
+        Material held = mainHand == null ? Material.AIR : mainHand.getType();
+        plugin.getLogger().info(String.format(Locale.ROOT,
+                "[NPC-DEBUG] shop event=%s player=%s hand=%s sneak=%s held=%s entity=%s loc=%.2f,%.2f,%.2f skipped=%s",
+                event.getClass().getSimpleName(), player.getName(), event.getHand(), player.isSneaking(), held,
+                entity.getUniqueId(), loc.getX(), loc.getY(), loc.getZ(), skipped));
+    }
+
+    /** 오래된 디바운스 기록을 정리합니다 (연결 종료를 놓친 플레이어의 메모리 누수 방지). */
+    private void pruneLastOpen(long now) {
+        if (!lastOpenMs.isEmpty()) {
+            lastOpenMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
+        }
+    }
+
+    /** 1.5.2: 연결 종료 시 디바운스 기록 정리. */
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        if (event.getPlayer() != null) {
+            lastOpenMs.remove(event.getPlayer().getUniqueId());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

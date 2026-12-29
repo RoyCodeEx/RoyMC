@@ -196,7 +196,9 @@ public final class EgoService {
         }
         int required = cfg().egoRequiredLevel(egoId);
         int current = plugin.weaponProficiency().level(player.getUniqueId(), WeaponCategory.SWORD);
-        if (current < required) {
+        // 0.10.2: OP(player.isOp)는 검 숙련도 레벨 미달(LEVEL_LOW)을 통과합니다.
+        // 타인 귀속(NOT_OWNER) 규칙과 일반 유저의 Lv.20 제한은 그대로 유지합니다.
+        if (!player.isOp() && current < required) {
             deny(player, egoId, RoyEgoEquipDeniedEvent.REASON_LEVEL_LOW, "");
             return false;
         }

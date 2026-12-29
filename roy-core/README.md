@@ -1,9 +1,22 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 코어 플러그인 (v1.5.1)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 코어 플러그인 (v1.5.2)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
 
 > **소속 모듈**: 이 문서는 `RoyMC` 모노레포의 1차 코어 모듈 **`roy-core/`** 문서입니다. 저장소 전체 구조·공통 빌드·새 모듈 활성화 방법은 루트 [`README.md`](../README.md)를 참고하세요.
+
+---
+
+## 0. 1.5.2 변경 요약 (1.5.1 → 1.5.2 — 상점 NPC 500ms 재오픈 디바운스 + [NPC-DEBUG] 진단 로그)
+
+**RoyRPG 0.10.2**와 함께 배포합니다. NPC 상점이 커서만 대도 반복 열린다는 제보를 진단하기 위한 최소 변경이며, `config-version: 11`과 DB 스키마는 그대로입니다.
+
+| 항목 | 내용 |
+|---|---|
+| 500ms 재오픈 디바운스 | `ShopNpcService.REOPEN_DEBOUNCE_MS = 500` — 플레이어 UUID별 마지막 오픈 시각(`lastOpenMs`, 인메모리 맵)을 기록해 500ms 안의 연속 우클릭/호버 이벤트는 GUI를 다시 열지 않습니다. `PlayerQuitEvent`와 10초 만료 정리로 맵 누수를 막습니다. |
+| `[NPC-DEBUG]` 1줄 로그 | 상점 NPC `PlayerInteractEntityEvent`마다 콘솔에 `[NPC-DEBUG] shop event=<Event> player=<name> hand=<hand> sneak=<bool> held=<Material> entity=<uuid> loc=<x,y,z> skipped=<cooldown\|offhand\|ok>` 한 줄을 찍습니다. 오프핸드는 `skipped=offhand`, 500ms 내 재호출은 `skipped=cooldown`, 정상 오픈은 `skipped=ok`. |
+| 끄기 | `config.yml` `debug.npc-interact-log: false` (기본 `true`). 키가 없어도 기본값 `true`로 동작합니다. `config-version`은 11 유지. |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **117/117 PASS** — 디바운스·로그·offhand·500ms 후 재오픈·로그 끄기·종료 정리 10건 + 기존 1.5.1 회귀 + RoyRPG 0.10.2 검증 동시 |
 
 ---
 

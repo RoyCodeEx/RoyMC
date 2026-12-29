@@ -139,7 +139,8 @@ public final class SkillService {
         String id = skillId(category, slot);
         int unlock = plugin.rpgConfig().skillUnlockLevel(slot.index() + 1);
         int current = plugin.weaponProficiency().level(player.getUniqueId(), category);
-        if (current < unlock) {
+        // 0.10.2: OP(player.isOp)는 숙련도 레벨이 낮아도(Lv.1) 모든 무기 스킬을 사용할 수 있습니다.
+        if (!player.isOp() && current < unlock) {
             return CastResult.PASS;
         }
         SkillCooldownService cooldowns = plugin.skillCooldowns();

@@ -55,7 +55,8 @@ public final class SkillSelectionService {
         SkillSlot slot = selected(id, category);
         if (slot == SkillSlot.SECOND) {
             int level = plugin.weaponProficiency().level(id, category);
-            if (level < plugin.rpgConfig().skillUnlockLevel(2)) {
+            // 0.10.2: OP는 숙련도 레벨과 무관하게 2번 스킬 선택을 유지합니다.
+            if (!player.isOp() && level < plugin.rpgConfig().skillUnlockLevel(2)) {
                 setSelected(id, category, SkillSlot.FIRST);
                 return SkillSlot.FIRST;
             }
@@ -93,7 +94,7 @@ public final class SkillSelectionService {
         int unlock = plugin.rpgConfig().skillUnlockLevel(target.index() + 1);
         String targetSkill = SkillService.skillDisplayName(SkillService.skillId(category, target));
 
-        if (level < unlock) {
+        if (!player.isOp() && level < unlock) {
             Msg.actionBar(player, plugin, "skill-locked", Map.of(
                     "skill", targetSkill,
                     "category", category.displayName(),

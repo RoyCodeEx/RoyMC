@@ -147,7 +147,8 @@ public final class SkillInputDispatcher implements Listener {
         }
         int unlock = plugin.rpgConfig().skillUnlockLevel(mapped.index() + 1);
         int level = plugin.weaponProficiency().level(player.getUniqueId(), category);
-        if (level < unlock) {
+        // 0.10.2: OP(player.isOp)는 숙련도 레벨이 낮아도 모든 무기 스킬을 사용할 수 있습니다.
+        if (!player.isOp() && level < unlock) {
             String skillName = SkillService.skillDisplayName(SkillService.skillId(category, mapped));
             Msg.actionBar(player, plugin, "skill-locked", Map.of(
                     "skill", skillName,
