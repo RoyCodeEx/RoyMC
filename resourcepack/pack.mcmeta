@@ -1,6 +1,7 @@
 {
   "pack": {
-    "pack_format": 75,
-    "description": "RoyMC 통합 리소스팩 (에고 무기·아이템·코스튬)"
+    "description": "RoyMC 통합 리소스팩 (에고 무기·아이템·코스튬)",
+    "min_format": [97, 1],
+    "max_format": 97
   }
 }
