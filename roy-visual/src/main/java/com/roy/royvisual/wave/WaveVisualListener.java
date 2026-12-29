@@ -25,8 +25,12 @@ import java.util.UUID;
  * RoyRPG 커스텀 이벤트 4종을 받아 타이틀·파티클·사운드만 실행한다.
  * 상태 판단은 하지 않으며, 보스바·액션바 HUD는 만들지 않는다.
  * 개인 토글(켜기/줄이기/끄기, 사운드 포함)을 따른다.
+ * 0.1.1 — Wave 연출 파티클 count 3배 강화(PARTICLE_MULTIPLIER, 개인 토글 유지).
  */
 public final class WaveVisualListener implements Listener {
+
+    /** 0.1.1 — Wave 연출 파티클 3배 강화. 줄이기(2) 토글은 이 값의 1/2, 끄기(0)는 0. */
+    private static final int PARTICLE_MULTIPLIER = 3;
 
     private final RoyVisualPlugin plugin;
 
@@ -40,7 +44,7 @@ public final class WaveVisualListener implements Listener {
             title(player, "웨이브가 몰려옵니다",
                     "총 " + event.getTotalWaves() + "웨이브 · 제한 " + event.getTimeLimitSeconds() + "초");
             sound(player, Sound.EVENT_RAID_HORN, 1.0f, 1.0f);
-            ring(player, event.getCenter(), Particle.FLAME, 40);
+            ring(player, event.getCenter(), Particle.FLAME, 40 * PARTICLE_MULTIPLIER);
         }
     }
 
@@ -56,7 +60,7 @@ public final class WaveVisualListener implements Listener {
                         "적 " + event.getRemainingCount() + "마리");
                 sound(player, Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.0f);
             }
-            ring(player, event.getCenter(), Particle.SOUL_FIRE_FLAME, 24);
+            ring(player, event.getCenter(), Particle.SOUL_FIRE_FLAME, 24 * PARTICLE_MULTIPLIER);
         }
     }
 
@@ -67,8 +71,8 @@ public final class WaveVisualListener implements Listener {
         for (Player player : participants(event.getParticipants())) {
             title(player, "보스 등장", name);
             sound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.8f, 0.9f);
-            burst(player, at, Particle.EXPLOSION, 12);
-            burst(player, at, Particle.SOUL, 30);
+            burst(player, at, Particle.EXPLOSION, 12 * PARTICLE_MULTIPLIER);
+            burst(player, at, Particle.SOUL, 30 * PARTICLE_MULTIPLIER);
         }
     }
 
@@ -79,7 +83,7 @@ public final class WaveVisualListener implements Listener {
                 case CLEARED -> {
                     title(player, "웨이브 클리어!", event.getClearedWaves() + " / " + event.getTotalWaves() + " 웨이브 완료");
                     sound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
-                    burst(player, player.getLocation(), Particle.FIREWORK, 40);
+                    burst(player, player.getLocation(), Particle.FIREWORK, 40 * PARTICLE_MULTIPLIER);
                 }
                 case FAILED_DEAD -> {
                     title(player, "전멸...", event.getClearedWaves() + "웨이브까지 버텼습니다");

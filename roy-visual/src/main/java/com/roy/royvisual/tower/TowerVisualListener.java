@@ -23,8 +23,12 @@ import java.util.List;
  * RoyRPG Tower 커스텀 이벤트 4종을 받아 타이틀·파티클·사운드만 실행한다.
  * Floor는 층당 1회만 발행되며 클리어 시 재발행이 없다.
  * 개인 토글(켜기/줄이기/끄기, 사운드 포함)을 따른다.
+ * 0.1.1 — Tower 연출 파티클 count 3배 강화(PARTICLE_MULTIPLIER, 개인 토글 유지).
  */
 public final class TowerVisualListener implements Listener {
+
+    /** 0.1.1 — Tower 연출 파티클 3배 강화. 줄이기(2) 토글은 이 값의 1/2, 끄기(0)는 0. */
+    private static final int PARTICLE_MULTIPLIER = 3;
 
     private final RoyVisualPlugin plugin;
 
@@ -36,7 +40,7 @@ public final class TowerVisualListener implements Listener {
     public void onStart(RoyTowerStartEvent event) {
         for (Player player : enabled(event.getParticipants())) {
             sound(player, Sound.BLOCK_END_PORTAL_SPAWN, 0.7f, 1.0f);
-            burst(player, Particle.PORTAL, 40);
+            burst(player, Particle.PORTAL, 40 * PARTICLE_MULTIPLIER);
         }
     }
 
@@ -48,23 +52,23 @@ public final class TowerVisualListener implements Listener {
                     title(player, event.getFloor() + "층 · 쉼터",
                             event.isCheckpointSaved() ? "체크포인트 저장됨" : "잠시 쉬어가세요");
                     sound(player, Sound.BLOCK_CAMPFIRE_CRACKLE, 0.8f, 1.0f);
-                    burst(player, Particle.FLAME, 20);
+                    burst(player, Particle.FLAME, 20 * PARTICLE_MULTIPLIER);
                 }
                 case "MID_BOSS" -> {
                     title(player, event.getFloor() + "층 · 중간보스", "적 " + event.getEnemyCount() + "마리");
                     sound(player, Sound.ENTITY_WITHER_SPAWN, 0.6f, 1.3f);
-                    burst(player, themeParticle(event.getTheme()), 30);
+                    burst(player, themeParticle(event.getTheme()), 30 * PARTICLE_MULTIPLIER);
                 }
                 case "BOSS" -> {
                     title(player, event.getFloor() + "층 · 보스", "적 " + event.getEnemyCount() + "마리");
                     sound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.8f, 0.9f);
-                    burst(player, Particle.EXPLOSION, 12);
-                    burst(player, themeParticle(event.getTheme()), 30);
+                    burst(player, Particle.EXPLOSION, 12 * PARTICLE_MULTIPLIER);
+                    burst(player, themeParticle(event.getTheme()), 30 * PARTICLE_MULTIPLIER);
                 }
                 default -> {
                     title(player, event.getFloor() + "층", "적 " + event.getEnemyCount() + "마리");
                     sound(player, Sound.BLOCK_NOTE_BLOCK_BELL, 0.7f, 1.0f);
-                    burst(player, themeParticle(event.getTheme()), 20);
+                    burst(player, themeParticle(event.getTheme()), 20 * PARTICLE_MULTIPLIER);
                 }
             }
         }
@@ -76,12 +80,12 @@ public final class TowerVisualListener implements Listener {
         if (target != null && plugin.effectToggle(target) != 0) {
             title(target, "부활!", event.getFloor() + "층 쉼터에서 다시 일어났습니다");
             sound(target, Sound.ITEM_TOTEM_USE, 0.9f, 1.0f);
-            burst(target, Particle.TOTEM_OF_UNDYING, 40);
+            burst(target, Particle.TOTEM_OF_UNDYING, 40 * PARTICLE_MULTIPLIER);
         }
         Player reviver = event.getReviver();
         if (reviver != null && reviver != target && plugin.effectToggle(reviver) != 0) {
             sound(reviver, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.2f);
-            burst(reviver, Particle.HEART, 10);
+            burst(reviver, Particle.HEART, 10 * PARTICLE_MULTIPLIER);
         }
     }
 
@@ -108,7 +112,7 @@ public final class TowerVisualListener implements Listener {
                 }
             }
             if (event.isNewRecord()) {
-                burst(player, Particle.FIREWORK, 40);
+                burst(player, Particle.FIREWORK, 40 * PARTICLE_MULTIPLIER);
             }
         }
     }
