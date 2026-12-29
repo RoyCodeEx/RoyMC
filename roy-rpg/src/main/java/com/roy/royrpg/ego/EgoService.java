@@ -1,0 +1,642 @@
+package com.roy.royrpg.ego;
+
+import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.api.event.RoyEgoBindEvent;
+import com.roy.royrpg.api.event.RoyEgoEnhanceEvent;
+import com.roy.royrpg.api.event.RoyEgoEquipDeniedEvent;
+import com.roy.royrpg.config.RpgConfig;
+import com.roy.royrpg.util.Msg;
+import com.roy.royrpg.weapon.WeaponCategory;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.scheduler.BukkitTask;
+
+/**
+ * 0.10.0 화염 에고 무기 핵심 서비스.
+ *
+ * <ul>
+ *   <li><b>귀속·사용 판정</b>({@link #allowUse}): 미귀속이면 처음 사용/공격/스킬/강화 시도 시
+ *       {@code roymc:owner_uuid}를 본인 UUID로 고정하고 {@link RoyEgoBindEvent}를 1회 발행.</li>
+ *   <li><b>착용 제한</b>: 검(SWORD) 숙련도 Lv.20 미만이면 차단({@link RoyEgoEquipDeniedEvent} reason LEVEL_LOW),
+ *       타인 귀속이면 차단(reason NOT_OWNER). 같은 플레이어·사유에 쿨타임을 걸어 과발행 방지.</li>
+ *   <li><b>강화</b>({@link #enhance}): 에고 검 + 각성석 1개 → 성공 확률표 · 공격력 보너스 · 쿨타임 감소.
+ *       실패 시 단계 유지. 시도마다 {@link RoyEgoEnhanceEvent} 1회.</li>
+ *   <li><b>제작·교환</b>: 재료 5개 → 에고 검 1자루(미귀속) · 파편 5개 → 각성석 1개.</li>
+ *   <li><b>사망 미유실</b>: {@code PlayerDeathEvent}(HIGH) 드롭에서 에고 검을 분리해 메모리+DB(royrpg_ego_pending)에
+ *       보관 → 리스폰/재접속 시 1개씩 복구. 동일 {@code ego_uid} 중복은 1개만 남기고 제거.</li>
+ * </ul>
+ */
+public final class EgoService {
+    public record EnhanceResult(boolean attempted, boolean success, int beforeLevel, int afterLevel,
+                                String reason, String egoId, UUID egoUid) {
+        public boolean ok() {
+            return attempted;
+        }
+    }
+
+    private final RoyRPGPlugin plugin;
+    private final EgoItemFactory items;
+    private final Map<UUID, List<ItemStack>> pendingMemory = new LinkedHashMap<>();
+    private final Map<String, Long> denyGates = new HashMap<>();
+    private volatile java.util.function.Function<String, Player> playerNameLookup = Bukkit::getPlayerExact;
+    private BukkitTask dedupeTask;
+
+    public EgoService(RoyRPGPlugin plugin) {
+        this.plugin = plugin;
+        this.items = new EgoItemFactory(plugin);
+    }
+
+    public EgoItemFactory items() {
+        return items;
+    }
+
+    /** 자동 검증용 플레이어 이름 조회 교체 (기본은 Bukkit.getPlayerExact). */
+    public void setPlayerNameLookup(java.util.function.Function<String, Player> lookup) {
+        this.playerNameLookup = lookup == null ? Bukkit::getPlayerExact : lookup;
+    }
+
+    /** 온라인 플레이어를 이름으로 찾습니다 (자동 검증 하네스의 가짜 플레이어 포함). */
+    public Player lookupPlayerByName(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        Player found = null;
+        try {
+            found = playerNameLookup.apply(name);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        if (found != null) {
+            return found;
+        }
+        return Bukkit.getPlayerExact(name);
+    }
+
+    private RpgConfig cfg() {
+        return plugin.rpgConfig();
+    }
+
+    // ------------------------------------------------------------------
+    // 수명주기
+    // ------------------------------------------------------------------
+
+    public void start() {
+        long interval = cfg().egoDedupeIntervalTicks();
+        dedupeTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                if (player != null && player.isOnline()) {
+                    dedupeInventory(player);
+                }
+            }
+        }, interval, interval);
+    }
+
+    public void stop() {
+        if (dedupeTask != null) {
+            dedupeTask.cancel();
+            dedupeTask = null;
+        }
+    }
+
+    /** 서버 종료: 예약 작업 정리(사망 보관분은 DB·메모리에 남아 다음 접속 시 복구됩니다). */
+    public void shutdown() {
+        stop();
+    }
+
+    public void onJoin(Player player) {
+        if (player == null) {
+            return;
+        }
+        dedupeInventory(player);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                restorePending(player);
+            }
+        }, 1L);
+    }
+
+    public void onQuit(Player player) {
+        if (player == null) {
+            return;
+        }
+        UUID id = player.getUniqueId();
+        denyGates.keySet().removeIf(key -> key.startsWith(id + ":"));
+    }
+
+    // ------------------------------------------------------------------
+    // 사용 판정 · 귀속 · 차단
+    // ------------------------------------------------------------------
+
+    public boolean isHoldingEgoSword(Player player) {
+        if (player == null || player.getInventory() == null) {
+            return false;
+        }
+        return items.isEgoSword(player.getInventory().getItemInMainHand());
+    }
+
+    /** 미귀속 검의 ego_uid를 확보합니다(없으면 새로 기록). */
+    private UUID ensureEgoUid(ItemStack sword) {
+        UUID uid = items.egoUuid(sword);
+        if (uid != null) {
+            return uid;
+        }
+        uid = UUID.randomUUID();
+        if (sword != null && sword.getItemMeta() != null) {
+            var meta = sword.getItemMeta();
+            meta.getPersistentDataContainer().set(EgoItemFactory.PDC_EGO_UID,
+                    org.bukkit.persistence.PersistentDataType.STRING, uid.toString());
+            sword.setItemMeta(meta);
+        }
+        return uid;
+    }
+
+    /**
+     * 에고 무기 사용 가능 여부 판정 (공격 · 스킬 · 강화 공통).
+     * 미귀속이면 이 플레이어에게 귀속(1회)한 뒤 숙련도 Lv.20 조건을 검사합니다.
+     *
+     * @return true면 사용 허용, false면 차단(안내 메시지 + RoyEgoEquipDeniedEvent 발행 완료)
+     */
+    public boolean allowUse(Player player, ItemStack sword) {
+        if (player == null || !items.isEgoSword(sword)) {
+            return true;
+        }
+        String egoId = items.egoId(sword);
+        if (egoId == null) {
+            return true;
+        }
+        if (!cfg().egoWeaponEnabled(egoId)) {
+            return true; // 기능 비활성 시 평범한 바닐라 검처럼 통과
+        }
+        UUID owner = items.ownerUuid(sword);
+        if (owner != null && !owner.equals(player.getUniqueId())) {
+            deny(player, egoId, RoyEgoEquipDeniedEvent.REASON_NOT_OWNER, items.ownerUuidRaw(sword));
+            return false;
+        }
+        if (owner == null) {
+            bind(player, sword, egoId);
+        }
+        int required = cfg().egoRequiredLevel(egoId);
+        int current = plugin.weaponProficiency().level(player.getUniqueId(), WeaponCategory.SWORD);
+        if (current < required) {
+            deny(player, egoId, RoyEgoEquipDeniedEvent.REASON_LEVEL_LOW, "");
+            return false;
+        }
+        return true;
+    }
+
+    /** 미귀속 검을 플레이어에게 귀속하고 RoyEgoBindEvent를 1회 발행합니다. */
+    public UUID bind(Player player, ItemStack sword, String egoId) {
+        UUID uid = ensureEgoUid(sword);
+        int level = items.level(sword);
+        items.bindOwner(sword, player.getUniqueId());
+        if (player.getInventory() != null && player.getInventory().getItemInMainHand() == sword) {
+            // 실서버 인벤토리 반영 보강 (같은 참조로 이미 갱신되지만 확실히 다시 씁니다)
+            player.getInventory().setItemInMainHand(sword);
+        }
+        String display = items.swordDisplayName(egoId, level);
+        Msg.send(player, plugin, "ego-bound", Map.of(
+                "item", display,
+                "player", player.getName() == null ? "?" : player.getName()));
+        try {
+            Bukkit.getPluginManager().callEvent(new RoyEgoBindEvent(player, egoId, uid, level));
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("RoyEgoBindEvent 처리 중 오류: " + ex.getMessage());
+        }
+        playBindEffect(player);
+        return uid;
+    }
+
+    private void playBindEffect(Player player) {
+        try {
+            Location at = player.getLocation().add(0, 1.0, 0);
+            if (at.getWorld() != null) {
+                at.getWorld().spawnParticle(Particle.FLAME, at, 18, 0.4, 0.5, 0.4, 0.02);
+                at.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, at, 8, 0.3, 0.4, 0.3, 0.01);
+                at.getWorld().playSound(at, Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.2f);
+            }
+        } catch (RuntimeException ignored) {
+            // 파티클 실패는 기능에 영향 없음
+        }
+    }
+
+    /** 차단 안내 + RoyEgoEquipDeniedEvent (쿨타임으로 과발행 방지). */
+    private void deny(Player player, String egoId, String reason, String ownerRaw) {
+        String gateKey = player.getUniqueId() + ":" + reason;
+        long now = System.currentTimeMillis();
+        Long last = denyGates.get(gateKey);
+        long cooldown = cfg().egoDeniedCooldownMillis();
+        if (last != null && now - last < cooldown) {
+            return;
+        }
+        denyGates.put(gateKey, now);
+        int required = cfg().egoRequiredLevel(egoId);
+        int current = plugin.weaponProficiency().level(player.getUniqueId(), WeaponCategory.SWORD);
+        String display = items.swordPlainName(egoId);
+        if (RoyEgoEquipDeniedEvent.REASON_NOT_OWNER.equals(reason)) {
+            Msg.actionBar(player, plugin, "ego-denied-not-owner", Map.of(
+                    "owner", EgoItemFactory.ownerDisplayName(ownerRaw),
+                    "item", display));
+        } else {
+            Msg.actionBar(player, plugin, "ego-denied-level-low", Map.of(
+                    "item", display,
+                    "required", String.valueOf(required),
+                    "current", String.valueOf(current)));
+        }
+        try {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.7f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        try {
+            Bukkit.getPluginManager().callEvent(new RoyEgoEquipDeniedEvent(player, egoId, reason));
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("RoyEgoEquipDeniedEvent 처리 중 오류: " + ex.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 강화
+    // ------------------------------------------------------------------
+
+    /** 강화 시도 (성공 확률은 ThreadLocalRandom). */
+    public EnhanceResult enhance(Player player, ItemStack sword, ItemStack stone) {
+        return enhance(player, sword, stone, () -> ThreadLocalRandom.current().nextDouble());
+    }
+
+    /**
+     * 강화 시도 코어 (자동 검증용 roll 주입 가능 · roll ∈ [0,1) · roll < chance면 성공).
+     * 성공/실패 모두 각성석 {@code stone-cost}개를 소모하며, 실패 시 단계는 그대로입니다.
+     * 성공·실패 시도마다 {@link RoyEgoEnhanceEvent}를 정확히 1회 발행합니다.
+     */
+    public EnhanceResult enhance(Player player, ItemStack sword, ItemStack stone, DoubleSupplier rng) {
+        if (player == null || sword == null || !items.isEgoSword(sword)) {
+            Msg.send(player, plugin, "ego-enhance-need-sword", Map.of());
+            return new EnhanceResult(false, false, 0, 0, "NOT_EGO", null, null);
+        }
+        String egoId = items.egoId(sword);
+        if (egoId == null || !cfg().egoWeaponEnabled(egoId)) {
+            Msg.send(player, plugin, "ego-disabled", Map.of());
+            return new EnhanceResult(false, false, 0, 0, "DISABLED", egoId, null);
+        }
+        // 귀속·소유자 판정 (미귀속이면 이 플레이어에게 귀속)
+        UUID owner = items.ownerUuid(sword);
+        if (owner != null && !owner.equals(player.getUniqueId())) {
+            deny(player, egoId, RoyEgoEquipDeniedEvent.REASON_NOT_OWNER, items.ownerUuidRaw(sword));
+            return new EnhanceResult(false, false, items.level(sword), items.level(sword), "NOT_OWNER",
+                    egoId, items.egoUuid(sword));
+        }
+        if (owner == null) {
+            bind(player, sword, egoId);
+        }
+        UUID egoUid = items.egoUuid(sword);
+        int before = items.level(sword);
+        int max = cfg().egoMaxLevel(egoId);
+        String display = items.swordDisplayName(egoId, before);
+        if (before >= max) {
+            Msg.send(player, plugin, "ego-enhance-max", Map.of("item", display, "max", String.valueOf(max)));
+            return new EnhanceResult(false, false, before, before, "MAX_LEVEL", egoId, egoUid);
+        }
+        int stoneCost = cfg().egoEnhanceStoneCost(egoId);
+        if (stone == null || !items.isEgoItemType(stone, EgoItemFactory.ITEM_STONE) || stone.getAmount() < stoneCost) {
+            Msg.send(player, plugin, "ego-enhance-need-stone", Map.of());
+            return new EnhanceResult(false, false, before, before, "NO_STONE", egoId, egoUid);
+        }
+        // 각성석 소모 (시도 시점)
+        if (stone.getAmount() <= stoneCost) {
+            stone.setAmount(0);
+        } else {
+            stone.setAmount(stone.getAmount() - stoneCost);
+        }
+        double chance = cfg().egoEnhanceChance(egoId, before);
+        double roll = rng == null ? ThreadLocalRandom.current().nextDouble() : rng.getAsDouble();
+        boolean success = roll < chance;
+        int after = before;
+        if (success) {
+            after = before + 1;
+            items.setLevel(sword, after);
+        }
+        String afterDisplay = items.swordDisplayName(egoId, after);
+        if (success) {
+            Msg.send(player, plugin, "ego-enhance-success", Map.of(
+                    "item", afterDisplay,
+                    "before", String.valueOf(before),
+                    "after", String.valueOf(after)));
+            playEnhanceSuccessEffect(player, after);
+        } else {
+            Msg.send(player, plugin, "ego-enhance-fail", Map.of(
+                    "item", display,
+                    "before", String.valueOf(before)));
+            playEnhanceFailEffect(player);
+        }
+        try {
+            Bukkit.getPluginManager().callEvent(new RoyEgoEnhanceEvent(player, egoId, egoUid, before, after, success));
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("RoyEgoEnhanceEvent 처리 중 오류: " + ex.getMessage());
+        }
+        return new EnhanceResult(true, success, before, after, null, egoId, egoUid);
+    }
+
+    private void playEnhanceSuccessEffect(Player player, int afterLevel) {
+        try {
+            Location at = player.getLocation().add(0, 1.0, 0);
+            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.25f);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.5f);
+            if (at.getWorld() != null) {
+                int count = 16 + afterLevel * 6;
+                at.getWorld().spawnParticle(Particle.FLAME, at, count, 0.4, 0.5, 0.4, 0.04);
+                at.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, at, 10, 0.3, 0.4, 0.3, 0.02);
+                at.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, at, 8, 0.3, 0.4, 0.3, 0.05);
+                at.getWorld().spawnParticle(Particle.DUST, at, 20, 0.5, 0.5, 0.5, 0.0,
+                        new Particle.DustOptions(Color.fromRGB(255, 140, 40), 1.2f));
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    private void playEnhanceFailEffect(Player player) {
+        try {
+            Location at = player.getLocation().add(0, 1.0, 0);
+            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 1.0f, 0.8f);
+            player.playSound(player.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 0.9f, 1.0f);
+            if (at.getWorld() != null) {
+                at.getWorld().spawnParticle(Particle.SMOKE, at, 14, 0.35, 0.4, 0.35, 0.03);
+                at.getWorld().spawnParticle(Particle.LARGE_SMOKE, at, 4, 0.25, 0.3, 0.25, 0.01);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 제작 · 교환 (대장장이 NPC GUI)
+    // ------------------------------------------------------------------
+
+    /** 재료 5개 → 화염 에고 검 1자루 (미귀속). */
+    public boolean craftSword(Player player) {
+        if (player == null) {
+            return false;
+        }
+        RpgConfig c = cfg();
+        int cost = c.egoSwordMaterialCost();
+        int have = items.countItem(player, EgoItemFactory.ITEM_MATERIAL);
+        if (have < cost) {
+            Msg.send(player, plugin, "ego-craft-insufficient", Map.of(
+                    "cost", String.valueOf(cost), "have", String.valueOf(have)));
+            playDenySound(player);
+            return false;
+        }
+        if (!items.consumeItem(player, EgoItemFactory.ITEM_MATERIAL, cost)) {
+            Msg.send(player, plugin, "ego-craft-insufficient", Map.of(
+                    "cost", String.valueOf(cost), "have", String.valueOf(have)));
+            return false;
+        }
+        String egoId = RpgConfig.EGO_FLAME_SWORD;
+        ItemStack sword = items.createSword(egoId, 0, "");
+        giveToPlayer(player, List.of(sword));
+        Msg.send(player, plugin, "ego-craft-success", Map.of(
+                "item", items.swordDisplayName(egoId, 0), "cost", String.valueOf(cost)));
+        try {
+            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.2f);
+            player.playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.1f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        return true;
+    }
+
+    /** 파편 5개 → 각성석 1개. */
+    public boolean exchangeStone(Player player) {
+        if (player == null) {
+            return false;
+        }
+        int cost = cfg().egoStoneFragmentCost();
+        int have = items.countItem(player, EgoItemFactory.ITEM_FRAGMENT);
+        if (have < cost) {
+            Msg.send(player, plugin, "ego-exchange-insufficient", Map.of(
+                    "cost", String.valueOf(cost), "have", String.valueOf(have)));
+            playDenySound(player);
+            return false;
+        }
+        if (!items.consumeItem(player, EgoItemFactory.ITEM_FRAGMENT, cost)) {
+            Msg.send(player, plugin, "ego-exchange-insufficient", Map.of(
+                    "cost", String.valueOf(cost), "have", String.valueOf(have)));
+            return false;
+        }
+        giveToPlayer(player, List.of(items.createItem(EgoItemFactory.ITEM_STONE, 1)));
+        Msg.send(player, plugin, "ego-exchange-success", Map.of("cost", String.valueOf(cost)));
+        try {
+            player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.2f);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.6f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        return true;
+    }
+
+    private void playDenySound(Player player) {
+        try {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.7f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    /** 아이템 지급 — 인벤토리 우선, 남으면 발밑에 드롭. */
+    public void giveToPlayer(Player player, List<ItemStack> stacks) {
+        if (player == null || stacks == null || stacks.isEmpty()) {
+            return;
+        }
+        Inventory inv = player.getInventory();
+        List<ItemStack> list = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            if (stack != null && !stack.getType().isAir() && stack.getAmount() > 0) {
+                list.add(stack);
+            }
+        }
+        if (list.isEmpty()) {
+            return;
+        }
+        Map<Integer, ItemStack> leftover = inv.addItem(list.toArray(new ItemStack[0]));
+        if (leftover != null && !leftover.isEmpty() && player.getWorld() != null) {
+            for (ItemStack rest : leftover.values()) {
+                player.getWorld().dropItemNaturally(player.getLocation(), rest);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 사망 미유실 (GravesX 호환 — HIGH에서 드롭 목록에서 먼저 분리)
+    // ------------------------------------------------------------------
+
+    /**
+     * PlayerDeathEvent(HIGH)에서 호출. 드롭 목록에서 에고 검을 꺼내 보관합니다.
+     * GravesX 등 MONITOR 단계 무덤 플러그인보다 먼저 실행되므로 무덤에 넣지 않습니다.
+     *
+     * @return 보관한 에고 검 개수
+     */
+    public int handleDeath(Player player, List<ItemStack> drops) {
+        if (player == null || drops == null || drops.isEmpty()) {
+            return 0;
+        }
+        List<ItemStack> removed = new ArrayList<>();
+        try {
+            Iterator<ItemStack> it = drops.iterator();
+            while (it.hasNext()) {
+                ItemStack stack = it.next();
+                if (stack != null && items.isEgoSword(stack)) {
+                    removed.add(stack.clone());
+                    it.remove();
+                }
+            }
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("사망 드롭에서 에고 무기 분리 중 오류: " + ex.getMessage());
+            return 0;
+        }
+        if (removed.isEmpty()) {
+            return 0;
+        }
+        storePending(player.getUniqueId(), removed);
+        return removed.size();
+    }
+
+    private void storePending(UUID playerId, List<ItemStack> swords) {
+        List<ItemStack> existing = pendingMemory.computeIfAbsent(playerId, id -> new ArrayList<>());
+        existing.addAll(swords);
+        persistPending(playerId, existing);
+    }
+
+    private void persistPending(UUID playerId, List<ItemStack> swords) {
+        try {
+            byte[] data = ItemStack.serializeItemsAsBytes(swords.toArray(new ItemStack[0]));
+            plugin.database().saveEgoPending(playerId, data);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("에고 무기 사망 보관 직렬화 실패: " + ex.getMessage());
+        }
+    }
+
+    /** 보관된 에고 검을 인벤토리로 복구합니다 (리스폰 다음 틱 / 재접속 폴백). */
+    public int restorePending(Player player) {
+        if (player == null) {
+            return 0;
+        }
+        UUID id = player.getUniqueId();
+        List<ItemStack> pending = new ArrayList<>();
+        List<ItemStack> inMemory = pendingMemory.remove(id);
+        if (inMemory != null) {
+            pending.addAll(inMemory);
+        }
+        if (pending.isEmpty()) {
+            byte[] data = plugin.database().loadEgoPending(id);
+            if (data != null && data.length > 0) {
+                try {
+                    ItemStack[] decoded = ItemStack.deserializeItemsFromBytes(data);
+                    if (decoded != null) {
+                        for (ItemStack stack : decoded) {
+                            if (stack != null && items.isEgoSword(stack)) {
+                                pending.add(stack);
+                            }
+                        }
+                    }
+                } catch (RuntimeException ex) {
+                    plugin.getLogger().warning("에고 무기 사망 보관 역직렬화 실패: " + ex.getMessage());
+                }
+            }
+        }
+        plugin.database().deleteEgoPending(id);
+        if (pending.isEmpty()) {
+            return 0;
+        }
+        // 동일 ego_uid 중복 방지: 1개만 복구
+        Map<String, ItemStack> unique = new LinkedHashMap<>();
+        for (ItemStack sword : pending) {
+            String uid = items.egoUidRaw(sword);
+            if (uid == null || uid.isBlank()) {
+                uid = "no-uid:" + unique.size();
+            }
+            unique.putIfAbsent(uid, sword);
+        }
+        List<ItemStack> toGive = new ArrayList<>(unique.values());
+        giveToPlayer(player, toGive);
+        int removed = dedupeInventory(player);
+        Msg.send(player, plugin, "ego-restored", Map.of("count", String.valueOf(toGive.size())));
+        if (removed > 0) {
+            plugin.getLogger().warning("리스폰 복구 후 중복 ego_uid " + removed + "개를 제거했습니다: " + player.getName());
+        }
+        return toGive.size();
+    }
+
+    // ------------------------------------------------------------------
+    // ego_uid 중복 제거 (복사 방지)
+    // ------------------------------------------------------------------
+
+    /**
+     * 인벤토리(보관 36 + 핫바 + 갑옷 + 보조손)에서 동일 ego_uid 에고 검이 2개 이상이면
+     * 첫 번째 1개만 남기고 나머지를 제거합니다. 제거한 개수를 돌려줍니다.
+     */
+    public int dedupeInventory(Player player) {
+        if (player == null || player.getInventory() == null) {
+            return 0;
+        }
+        Inventory inv = player.getInventory();
+        Map<String, Integer> seen = new HashMap<>();
+        int removed = 0;
+        int size = inv.getSize();
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack stack = inv.getItem(slot);
+            if (stack == null || !items.isEgoSword(stack)) {
+                continue;
+            }
+            String uid = items.egoUidRaw(stack);
+            if (uid == null || uid.isBlank()) {
+                continue;
+            }
+            if (seen.containsKey(uid)) {
+                inv.setItem(slot, null);
+                removed++;
+                plugin.getLogger().warning("중복 ego_uid 에고 검 제거: " + player.getName()
+                        + " 슬롯 " + slot + " (uid=" + uid + ", 최초 슬롯 " + seen.get(uid) + ")");
+            } else {
+                seen.put(uid, slot);
+            }
+        }
+        return removed;
+    }
+
+    /** 테스트·상태 표시용: 메모리에 보관 중인 사망 대기 플레이어 수. */
+    public int pendingMemorySize() {
+        return pendingMemory.size();
+    }
+
+    /** 온라인 플레이어가 보유한 에고 검 개수 (상태 표시용). */
+    public int countOnlineHeldSwords() {
+        int count = 0;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (player == null || player.getInventory() == null) {
+                continue;
+            }
+            for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
+                ItemStack stack = player.getInventory().getItem(slot);
+                if (stack != null && items.isEgoSword(stack)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+}

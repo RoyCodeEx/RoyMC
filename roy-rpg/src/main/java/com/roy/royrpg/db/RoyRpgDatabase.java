@@ -175,6 +175,26 @@ public final class RoyRpgDatabase {
                 cleared_at INTEGER NOT NULL,
                 PRIMARY KEY (player_uuid, floor)
             )
+            """,
+            // 0.10.0: 에고 등록 오브젝트 — 대장장이 NPC(id='npc') · 강화 모루(id='anvil')
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_ego_objects (
+                id TEXT PRIMARY KEY,
+                world TEXT NOT NULL,
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                z REAL NOT NULL,
+                yaw REAL NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )
+            """,
+            // 0.10.0: 사망으로 분리한 에고 무기 임시 보관 (ItemStack.serializeItemsAsBytes · 리스폰/재접속 복구)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_ego_pending (
+                player_uuid TEXT PRIMARY KEY,
+                items BLOB NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
             """
     }; 
 
@@ -218,6 +238,10 @@ public final class RoyRpgDatabase {
                              int goal, int progress, int reward, boolean claimed) {
             this(slot, questType, targetId, targetName, goal, progress, reward, claimed, false);
         }
+    }
+
+    /** 0.10.0 에고 오브젝트 행 (royrpg_ego_objects) — 대장장이 NPC · 강화 모루 좌표. */
+    public record EgoObjectRow(String world, double x, double y, double z, float yaw) {
     }
 
     /** 0.7.0 현상수배 행 (royrpg_bounties) — 플레이어별 활성 토벌 1건. */
@@ -1241,6 +1265,126 @@ public final class RoyRpgDatabase {
 
     public void deleteTowerCoins(UUID playerId) {
         deleteByPlayer("DELETE FROM royrpg_tower_coins WHERE player_uuid = ?", playerId);
+    }
+
+    // ------------------------------------------------------------------
+    // 0.10.0 화염 에고 무기 (royrpg_ego_objects · royrpg_ego_pending)
+    // ------------------------------------------------------------------
+
+    /** 에고 오브젝트(NPC/강화 모루) 좌표를 저장합니다. */
+    public void saveEgoObject(String id, String world, double x, double y, double z, float yaw) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_ego_objects(id, world, x, y, z, yaw, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?) "
+                                + "ON CONFLICT(id) DO UPDATE SET world = excluded.world, x = excluded.x, y = excluded.y, "
+                                + "z = excluded.z, yaw = excluded.yaw, updated_at = excluded.updated_at")) {
+                    ps.setString(1, id);
+                    ps.setString(2, world);
+                    ps.setDouble(3, x);
+                    ps.setDouble(4, y);
+                    ps.setDouble(5, z);
+                    ps.setDouble(6, yaw);
+                    ps.setLong(7, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 오브젝트 저장 실패: " + id, ex);
+        }
+    }
+
+    /** 에고 오브젝트 좌표를 읽습니다 (없으면 null). */
+    public EgoObjectRow loadEgoObject(String id) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT world, x, y, z, yaw FROM royrpg_ego_objects WHERE id = ?")) {
+                    ps.setString(1, id);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            return new EgoObjectRow(rs.getString("world"), rs.getDouble("x"), rs.getDouble("y"),
+                                    rs.getDouble("z"), rs.getFloat("yaw"));
+                        }
+                        return null;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 오브젝트 조회 실패: " + id, ex);
+            return null;
+        }
+    }
+
+    public void deleteEgoObject(String id) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM royrpg_ego_objects WHERE id = ?")) {
+                    ps.setString(1, id);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 오브젝트 삭제 실패: " + id, ex);
+        }
+    }
+
+    /** 사망으로 분리한 에고 무기 아이템 목록(직렬화 바이트)을 저장합니다. */
+    public void saveEgoPending(UUID playerId, byte[] items) {
+        if (playerId == null || items == null) {
+            return;
+        }
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_ego_pending(player_uuid, items, updated_at) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(player_uuid) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setBytes(2, items);
+                    ps.setLong(3, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 무기 사망 보관 저장 실패: " + playerId, ex);
+        }
+    }
+
+    /** 사망으로 분리한 에고 무기 보관분을 읽습니다 (없으면 null). */
+    public byte[] loadEgoPending(UUID playerId) {
+        if (playerId == null) {
+            return null;
+        }
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT items FROM royrpg_ego_pending WHERE player_uuid = ?")) {
+                    ps.setString(1, playerId.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getBytes("items") : null;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 무기 사망 보관 조회 실패: " + playerId, ex);
+            return null;
+        }
+    }
+
+    public void deleteEgoPending(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM royrpg_ego_pending WHERE player_uuid = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 무기 사망 보관 삭제 실패: " + playerId, ex);
+        }
     }
 
     private void deleteByPlayer(String sql, UUID playerId) {

@@ -13,6 +13,12 @@ import com.roy.royrpg.command.JobCommand;
 import com.roy.royrpg.command.RoyRpgCommand;
 import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.db.RoyRpgDatabase;
+import com.roy.royrpg.ego.EgoAnvilGui;
+import com.roy.royrpg.ego.EgoListener;
+import com.roy.royrpg.ego.EgoNpcGui;
+import com.roy.royrpg.ego.EgoNpcService;
+import com.roy.royrpg.ego.EgoService;
+import com.roy.royrpg.ego.EgoSkillService;
 import com.roy.royrpg.enchants.AlertService;
 import com.roy.royrpg.enchants.AnvilListener;
 import com.roy.royrpg.enchants.ArmorEnchantListener;
@@ -101,9 +107,14 @@ import org.bukkit.scheduler.BukkitTask;
  * 괭이 우클릭 1칸 수확 · Shift+우클릭 Lv.8 3×3 범위 수확(PlayerInteractEvent) 추가 · config-version 10 유지.
  * 0.9.2 — 무한의 탑 사망 리스폰 복귀 버그 수정: 사망 화면(WIPE) 중 참가자를 pendingReturns에 확실히 등록하고
  * PlayerRespawnEvent → onParticipantRespawn에서 로비 복귀(SURVIVAL)를 보장 · 탑 방 내부 returnLocation은 기본 로비로 폴백.
+ * 0.10.0 — 화염 에고 무기 v1.0: 화염 에고 검(flame_sword · Lv.20 · 화염 공격 · 사거리 +2 · F체인 좌=화염의 길/우=화염 휠윈드)
+ * · 강화 0→5강(성공률표 · 누적 공격력 +16 · 쿨감 -25%) · 재료/파편/각성석 3종 · 귀속(owner_uuid)
+ * · 사망 미유실(PlayerDeathEvent HIGH · royrpg_ego_pending) · ego_uid 중복 제거 · Haven 대장장이 NPC + 강화 모루
+ * · 무한의 탑 5층 보스 파편 / 10층 재료+각성석 / 20층 에고 검 · 커스텀 이벤트 4종(RoyEgo*Event) · config-version 11.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.10.0 config-version 11 (0.9.x의 config-version 10은 config-v0.9.0.bak.yml로 백업 후 교체 — ego.* 추가·tower.rewards.ego-fragment·first-clear.extra-items).
      * 0.9.0 config-version 10 (0.8.0의 config-version 9는 config-v0.8.0.bak.yml로 백업 후 교체 — tower.* 추가).
      * 0.8.0 config-version 9 (0.7.1/0.7.0의 config-version 8은 config-v0.7.1.bak.yml로 백업 후 교체).
      * 0.6.0(config-version 7)은 config-v0.6.0.bak.yml, 0.5.1/0.5.0(config-version 6)은 config-v0.5.1.bak.yml,
@@ -111,7 +122,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 10;
+    public static final int CURRENT_CONFIG_VERSION = 11;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -155,6 +166,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private TowerService towerService;
     private TowerBoardGui towerBoardGui;
     private TowerRestGui towerRestGui;
+    private EgoService egoService;
+    private EgoSkillService egoSkills;
+    private EgoNpcService egoNpcService;
+    private EgoNpcGui egoNpcGui;
+    private EgoAnvilGui egoAnvilGui;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -235,6 +251,13 @@ public final class RoyRPGPlugin extends JavaPlugin {
         towerService = new TowerService(this);
         towerBoardGui = new TowerBoardGui(this, towerService);
         towerRestGui = new TowerRestGui(this, towerService);
+        // 0.10.0: 화염 에고 무기 — 화염 에고 검 · 강화 · 귀속 · 사망 미유실 · 대장장이 NPC + 강화 모루
+        egoService = new EgoService(this);
+        egoSkills = new EgoSkillService(this, egoService);
+        egoNpcGui = new EgoNpcGui(this, egoService);
+        egoAnvilGui = new EgoAnvilGui(this, egoService);
+        egoNpcService = new EgoNpcService(this, egoService, egoNpcGui, egoAnvilGui);
+        egoNpcService.load();
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -259,6 +282,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(towerBoardGui, this);
         getServer().getPluginManager().registerEvents(towerRestGui, this);
         getServer().getPluginManager().registerEvents(new TowerListener(this, towerService, towerRestGui), this);
+        // 0.10.0: 에고 무기 리스너 4종 (전투·사망·보관 보호 / 스킬 취소 / NPC·모루 / GUI)
+        getServer().getPluginManager().registerEvents(new EgoListener(this, egoService, egoSkills), this);
+        getServer().getPluginManager().registerEvents(egoNpcService, this);
+        getServer().getPluginManager().registerEvents(egoNpcGui, this);
+        getServer().getPluginManager().registerEvents(egoAnvilGui, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -277,6 +305,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         bountyService.start();
         waveService.start();
         towerService.start();
+        egoService.start();
+        egoNpcService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -295,7 +325,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.9.2 (스킬 8·인챈트 20종·보조직업 5종[농부 포함]·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트/괭이 우클릭 수확·탑 리스폰 복귀 수정, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.10.0 (스킬 8·에고 무기 1[화염 에고 검]·에고 스킬 2·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
@@ -304,7 +334,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + ", 현상수배=" + rpgConfig.bountyEnabled()
                 + ", 웨이브=" + rpgConfig.waveEnabled() + "/" + rpgConfig.waveTotalWaves() + "웨이브/생존상한" + rpgConfig.waveMaxAliveMobs()
                 + ", 무한의탑=" + rpgConfig.towerEnabled() + "/월드:" + rpgConfig.towerWorldName() + "/일일" + rpgConfig.towerDailyEntries() + "회/동시" + rpgConfig.towerMaxParties()
-                + ", 무기XP=" + (rpgConfig.weaponFrontierOnlyXp() ? "Frontier전용" : "전월드") + ")"
+                + ", 무기XP=" + (rpgConfig.weaponFrontierOnlyXp() ? "Frontier전용" : "전월드")
+                + ", 에고무기=" + rpgConfig.egoWeaponEnabled("flame_sword") + "/사거리+" + rpgConfig.egoReachBonus("flame_sword")
+                + "/필요검Lv" + rpgConfig.egoRequiredLevel("flame_sword") + "/최대" + rpgConfig.egoMaxLevel("flame_sword") + "강"
+                + ", NPC=" + (egoNpcService.hasNpc() ? "등록" : "미등록") + ", 강화모루=" + (egoNpcService.hasAnvil() ? "등록" : "미등록") + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -387,6 +420,15 @@ public final class RoyRPGPlugin extends JavaPlugin {
             if (towerService != null) {
                 // 서버 종료: 참가자 SURVIVAL 복구 + 로비 귀환 + 잔여 탑 몹 제거 + RoyTowerEndEvent(SHUTDOWN) 발행
                 towerService.shutdown();
+            }
+            if (egoSkills != null) {
+                egoSkills.cancelAll();
+            }
+            if (egoService != null) {
+                egoService.shutdown();
+            }
+            if (egoNpcService != null) {
+                egoNpcService.stop();
             }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
@@ -537,13 +579,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 7 ? "config-v0.6.0.bak.yml"
                 : version == 8 ? "config-v0.7.1.bak.yml"
                 : version == 9 ? "config-v0.8.0.bak.yml"
+                : version == 10 ? "config-v0.9.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.9.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.10.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -565,6 +608,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
             if (bountyService != null) {
                 bountyService.onJoin(player);
             }
+            // 0.10.0: 사망 보관 에고 무기 복구(폴백) · ego_uid 중복 검사
+            if (egoService != null) {
+                egoService.onJoin(player);
+            }
             sidebarHud.refreshNow(player);
         }
 
@@ -580,6 +627,12 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (bountyService != null) {
                 bountyService.onQuit(player);
+            }
+            if (egoService != null) {
+                egoService.onQuit(player);
+            }
+            if (egoSkills != null) {
+                egoSkills.cancelPlayer(id);
             }
             xpBossBar.clearPlayer(player);
             sidebarHud.clearPlayer(id);
@@ -746,6 +799,31 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.9.0 쉼터 독서대 GUI. */
     public TowerRestGui towerRestGui() {
         return towerRestGui;
+    }
+
+    /** 0.10.0 화염 에고 무기 핵심 서비스. */
+    public EgoService egoService() {
+        return egoService;
+    }
+
+    /** 0.10.0 에고 스킬(화염의 길 · 화염 휠윈드) 서비스. */
+    public EgoSkillService egoSkills() {
+        return egoSkills;
+    }
+
+    /** 0.10.0 Haven 대장장이 NPC + 강화 모루 서비스. */
+    public EgoNpcService egoNpcService() {
+        return egoNpcService;
+    }
+
+    /** 0.10.0 대장장이 NPC GUI. */
+    public EgoNpcGui egoNpcGui() {
+        return egoNpcGui;
+    }
+
+    /** 0.10.0 강화 모루 GUI. */
+    public EgoAnvilGui egoAnvilGui() {
+        return egoAnvilGui;
     }
 
     /**

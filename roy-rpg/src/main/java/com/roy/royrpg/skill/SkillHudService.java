@@ -209,6 +209,19 @@ public final class SkillHudService {
 
     /** 대기 HUD용 스킬 이름. 미해금이면 {@code 이름 Lv.N}, 쿨타임 중이면 {@code 이름 (3.2초)}. */
     private String chainSkillLabel(Player player, WeaponCategory category, SkillSlot slot, int level) {
+        // 0.10.0: 화염 에고 검을 들면 HUD에도 에고 스킬 이름·쿨타임을 표시합니다.
+        if (category == WeaponCategory.SWORD && plugin.egoService() != null) {
+            org.bukkit.inventory.ItemStack hand = player.getInventory().getItemInMainHand();
+            String egoId = plugin.egoService().items().isEgoSword(hand) ? plugin.egoService().items().egoId(hand) : null;
+            if (egoId != null && plugin.rpgConfig().egoWeaponEnabled(egoId)) {
+                String key = slot == SkillSlot.FIRST ? "flame_path" : "flame_whirlwind";
+                String egoName = plugin.egoService().items().skillDisplayName(key);
+                if (plugin.skillCooldowns().isCooling(player, key)) {
+                    return egoName + " (" + String.format("%.1f", plugin.skillCooldowns().remainingSeconds(player, key)) + "초)";
+                }
+                return egoName;
+            }
+        }
         String skillId = SkillService.skillId(category, slot);
         String name = SkillService.skillDisplayName(skillId);
         int unlock = plugin.rpgConfig().skillUnlockLevel(slot.index() + 1);

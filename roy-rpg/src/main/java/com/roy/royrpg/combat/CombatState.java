@@ -10,7 +10,8 @@ public final class CombatState {
         SWORD_SLASH("sword_slash"), SWORD_DASH("sword_dash"),
         AXE_CRUSH("axe_crush"), AXE_QUAKE("axe_quake"),
         BOW_PIERCE("bow_pierce"), SPEAR_BIND("spear_bind"), SPEAR_WHIRL("spear_whirl"),
-        FLAME_BLAST("flame_blast"), LANDING_SHOCKWAVE("landing_shockwave");
+        FLAME_BLAST("flame_blast"), LANDING_SHOCKWAVE("landing_shockwave"),
+        FLAME_PATH("flame_path"), FLAME_WHIRLWIND("flame_whirlwind");
 
         private final String id;
 

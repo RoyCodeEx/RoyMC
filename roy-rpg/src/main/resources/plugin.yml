@@ -1,7 +1,7 @@
 name: RoyRPG
 version: '${version}'
 main: com.roy.royrpg.RoyRPGPlugin
-description: 'Paper 26.3 RoyRPG 0.9.2 — 0.9.2 Respawn fix: WIPE/LEAVE participants awaiting respawn are always returned to lobby on PlayerRespawnEvent (awaitingRespawn tracked from PlayerDeathEvent, not player.isDead timing) with safe lobby fallback when the stored return location is inside a tower room. 0.9.1 Farming patch: daily FARMING quest counts harvested mature crops with bare hand or any tool (placed mature crops excluded), hoe right-click = single-block harvest, Shift+right-click = Lv.8 3x3 area harvest (Lv.5 replant, durability per_crop/per_use, durability-1 protection; tool-only bonus/XP/replant stay hoe-only; sweet berry bush vanilla double-drop blocked). Infinite Tower (C-2 v1.0: 5-floor sets NORMAL/MID_BOSS/REST/BOSS with stone-nethernet-ice-end theme rotation, 16x16x8 auto-generated arenas with config origins, lobby tower lectern GUI solo/party + floor1/checkpoint, ticket roymc:tower_ticket 30-coin shop, revive ticket roymc:tower_revive_ticket 20-coin shop + 25% boss drop, daily entries 2 royrpg_tower_daily, checkpoints royrpg_tower_progress, coin cap 15 royrpg_tower_coins, first-clear bonus royrpg_tower_first_clear, KeepInventory/KeepLevel + SPECTATOR + rest lectern revive, WIPE/LEAVE/ABORT/SHUTDOWN restore, custom events com.roy.royrpg.api.event RoyTower Start/Floor/Revive/End for RoyVisual, /royrpg tower setroom|generate|stop|leave|give|status, /royrpg reset <player> tower), Frontier Wave event (C-1), weapon proficiency XP Frontier-only with tower exception, elite/boss special mobs on Frontier, bounty ELITE_HUNT compass, party system, dynamic mob scaling, daily quests (town board lectern GUI), /roy hub GUI, sidebar HUD, XP bossbar, level-up titles, jobs, skills, 20 special enchants'
+description: 'Paper 26.3 RoyRPG 0.10.0 — Flame Ego Weapon v1.0: flame_sword (NETHERITE_SWORD, PDC roymc:ego_id/ego_type/ego_level/ego_uid/owner_uuid, item_model 3 tiers ego_sword_01/_t1/_t2), sword proficiency Lv.20 gate, fire aspect normal attack, reach +2.0 via ENTITY_INTERACTION_RANGE MAINHAND ADD_NUMBER, F-chain left=flame_path (5-block 3s burning strip, particles+hitbox only, no block placement) right=flame_whirlwind (2.5s 3 rotations radius 3.5, Shift cancel), enhance 0->5 (90/75/55/35/20%, +1/+2/+3/+4/+6 = +16 cumulative, cooldown -5%/level, fail keeps level, RoyEgoEnhanceEvent), items material/fragment/awakening_stone (roymc:ego_item_type), owner binding on first use (RoyEgoBindEvent once), bound items blocked for others (attack/skill/enhance/container take/drag/hopper/pickup), death-safe PlayerDeathEvent HIGH split -> royrpg_ego_pending -> respawn/join restore, ego_uid duplicate removal, Haven smith NPC (/royrpg ego setnpc, craft 5 material -> sword / exchange 5 fragment -> stone GUI) + enhance anvil (/royrpg ego setanvil, enhance GUI), /royrpg ego give <player> <sword|material|fragment|stone> [amount] [level] | status, tower rewards (5-floor boss awakening fragment 100% 1-2, floor 10 first clear material 5 + awakening stone 1, floor 20 first clear ego sword 1), custom events com.roy.royrpg.api.event RoyEgo{Bind,Enhance,Skill,EquipDenied}Event, config-version 11 (v10 -> config-v0.9.0.bak.yml), DB royrpg_ego_objects + royrpg_ego_pending. Prior: 0.9.2 respawn fix, Infinite Tower C-2 v1.0, Frontier Wave, special mobs/bounty, party, daily quests, jobs, skills, 20 special enchants'
 author: Roy
 api-version: '26.3'
 depend: [RoyCore]
@@ -9,7 +9,7 @@ depend: [RoyCore]
 commands:
   royrpg:
     description: RoyRPG 상태·관리자 명령어
-    usage: /royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave [give|start|stop]|tower [setroom|generate|stop|leave|give|status]|info>
+    usage: /royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave [give|start|stop]|tower [setroom|generate|stop|leave|give|status]|ego [setnpc|removenpc|setanvil|removeanvil|give|status]|info>
   job:
     description: 보조직업 선택·전환·상태
     usage: /job <status|list|switch|choose> [직업]
@@ -27,5 +27,5 @@ permissions:
     description: RoyRPG 일반 기능 사용 (스킬·보조직업·상태 확인)
     default: true
   royrpg.admin:
-    description: RoyRPG 관리자 (reload, givebook, xp, setlevel, reset, info, /roy 관리자 메뉴)
+    description: RoyRPG 관리자 (reload, givebook, xp, setlevel, reset, wave, tower, ego, info, /roy 관리자 메뉴)
     default: op

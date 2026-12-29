@@ -1099,4 +1099,218 @@ public final class RpgConfig {
     public org.bukkit.configuration.ConfigurationSection towerFirstClearSection() {
         return plugin.getConfig().getConfigurationSection("tower.rewards.first-clear");
     }
+
+    // --- 0.10.0 무한의 탑 에고 보상 (tower.rewards.ego-fragment.*) ---
+    public double towerBossFragmentChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("tower.rewards.ego-fragment.boss-chance", 1.0)));
+    }
+
+    public int towerBossFragmentMin() {
+        return Math.max(0, getInt("tower.rewards.ego-fragment.boss-min", 1));
+    }
+
+    public int towerBossFragmentMax() {
+        return Math.max(towerBossFragmentMin(), getInt("tower.rewards.ego-fragment.boss-max", 2));
+    }
+
+    // ------------------------------------------------------------------
+    // 0.10.0 화염 에고 무기 (ego.*)
+    // ------------------------------------------------------------------
+    public static final String EGO_FLAME_SWORD = "flame_sword";
+    public static final String EGO_SKILL_FLAME_PATH = "flame_path";
+    public static final String EGO_SKILL_FLAME_WHIRLWIND = "flame_whirlwind";
+
+    private static final double[] EGO_DEFAULT_CHANCE = {0.90, 0.75, 0.55, 0.35, 0.20};
+    private static final int[] EGO_DEFAULT_ATTACK_BONUS = {1, 2, 3, 4, 6};
+
+    public boolean egoEnabled() {
+        return getBoolean("ego.enabled", true);
+    }
+
+    public long egoDeniedCooldownMillis() {
+        return Math.max(0L, getLong("ego.denied-message-cooldown-ms", 1500L));
+    }
+
+    public int egoDedupeIntervalTicks() {
+        return Math.max(20, Math.min(1200, getInt("ego.dedupe-interval-ticks", 100)));
+    }
+
+    private String egoWeaponBase(String egoId) {
+        String id = egoId == null || egoId.isBlank() ? EGO_FLAME_SWORD : egoId.toLowerCase(java.util.Locale.ROOT);
+        return "ego.weapons." + id;
+    }
+
+    public boolean egoWeaponEnabled(String egoId) {
+        return egoEnabled() && getBoolean(egoWeaponBase(egoId) + ".enabled", true);
+    }
+
+    public Material egoSwordMaterial(String egoId) {
+        String raw = getString(egoWeaponBase(egoId) + ".material", "NETHERITE_SWORD");
+        Material material = raw == null ? null : Material.matchMaterial(raw.trim());
+        return material == null ? Material.NETHERITE_SWORD : material;
+    }
+
+    public int egoRequiredLevel(String egoId) {
+        return Math.max(1, getInt(egoWeaponBase(egoId) + ".required-sword-level", 20));
+    }
+
+    public String egoSwordName(String egoId) {
+        return getString(egoWeaponBase(egoId) + ".name",
+                "<gradient:#f97316:#dc2626><bold>🔥 화염 에고 검</bold></gradient>");
+    }
+
+    /** 단계(0~5)에 맞는 item_model 키 문자열 (tier 0: 0~2강 · tier 1: 3~4강 · tier 2: 5강). */
+    public int egoModelTier(int level) {
+        if (level >= 5) {
+            return 2;
+        }
+        return level >= 3 ? 1 : 0;
+    }
+
+    public String egoItemModel(String egoId, int tier) {
+        String base = egoWeaponBase(egoId) + ".item-models.";
+        return switch (tier) {
+            case 2 -> getString(base + "tier2", "roymc:ego_sword_01_t2");
+            case 1 -> getString(base + "tier1", "roymc:ego_sword_01_t1");
+            default -> getString(base + "tier0", "roymc:ego_sword_01");
+        };
+    }
+
+    /** 타격 사거리 보너스 (블록). 0.0이면 미적용. */
+    public double egoReachBonus(String egoId) {
+        double value = getDouble(egoWeaponBase(egoId) + ".reach-bonus", 2.0);
+        return value > 0.0 && Double.isFinite(value) ? Math.min(16.0, value) : 0.0;
+    }
+
+    public int egoAttackFireTicks(String egoId) {
+        return Math.max(0, getInt(egoWeaponBase(egoId) + ".attack.fire-ticks", 80));
+    }
+
+    public double egoAttackBonusDamage(String egoId) {
+        return Math.max(0.0, getDouble(egoWeaponBase(egoId) + ".attack.bonus-damage", 2.0));
+    }
+
+    public boolean egoAttackAffectPlayers(String egoId) {
+        return getBoolean(egoWeaponBase(egoId) + ".attack.affect-players", false);
+    }
+
+    private String egoSkillBase(String egoId, String skillKey) {
+        String key = switch (skillKey == null ? "" : skillKey.toLowerCase(java.util.Locale.ROOT)) {
+            case "flame_path", "flame-path" -> "flame-path";
+            case "flame_whirlwind", "flame-whirlwind" -> "flame-whirlwind";
+            default -> skillKey == null ? "" : skillKey.toLowerCase(java.util.Locale.ROOT);
+        };
+        return egoWeaponBase(egoId) + ".skills." + key;
+    }
+
+    public double egoSkillCooldownSeconds(String egoId, String skillKey) {
+        double def = EGO_SKILL_FLAME_WHIRLWIND.equals(skillKey) ? 15.0 : 10.0;
+        return Math.max(0.0, getDouble(egoSkillBase(egoId, skillKey) + ".cooldown-seconds", def));
+    }
+
+    public double egoSkillDouble(String egoId, String skillKey, String key, double def) {
+        return getDouble(egoSkillBase(egoId, skillKey) + "." + key, def);
+    }
+
+    public int egoSkillInt(String egoId, String skillKey, String key, int def) {
+        return getInt(egoSkillBase(egoId, skillKey) + "." + key, def);
+    }
+
+    public int egoMaxLevel(String egoId) {
+        return Math.max(0, Math.min(20, getInt(egoWeaponBase(egoId) + ".enhance.max-level", 5)));
+    }
+
+    /** 현재 단계에서 다음 단계로 갈 성공 확률 (0.0~1.0). */
+    public double egoEnhanceChance(String egoId, int level) {
+        double fallback = level >= 0 && level < EGO_DEFAULT_CHANCE.length ? EGO_DEFAULT_CHANCE[level] : 0.0;
+        double value = getDouble(egoWeaponBase(egoId) + ".enhance.table." + level + ".chance", fallback);
+        return Math.max(0.0, Math.min(1.0, value));
+    }
+
+    /** 현재 단계(level)에서 성공 시 오르는 공격력 보너스 (그 단계의 증가분). */
+    public int egoEnhanceStepBonus(String egoId, int level) {
+        int fallback = level >= 0 && level < EGO_DEFAULT_ATTACK_BONUS.length ? EGO_DEFAULT_ATTACK_BONUS[level] : 0;
+        return Math.max(0, getInt(egoWeaponBase(egoId) + ".enhance.table." + level + ".attack-bonus", fallback));
+    }
+
+    /** 0~level 강화의 누적 공격력 보너스 (0강 0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16). */
+    public int egoAttackBonusAt(String egoId, int level) {
+        int total = 0;
+        int max = egoMaxLevel(egoId);
+        for (int i = 0; i < Math.min(level, max); i++) {
+            total += egoEnhanceStepBonus(egoId, i);
+        }
+        return total;
+    }
+
+    public double egoCooldownReductionPerLevel(String egoId) {
+        return Math.max(0.0, Math.min(0.5, getDouble(egoWeaponBase(egoId) + ".enhance.cooldown-reduction-per-level", 0.05)));
+    }
+
+    /** 강화 단계별 쿨타임 배율 (5강 = 1 - 5×0.05 = 0.75 → -25%). */
+    public double egoCooldownMultiplier(String egoId, int level) {
+        double raw = 1.0 - Math.max(0, level) * egoCooldownReductionPerLevel(egoId);
+        return Math.max(0.25, Math.min(1.0, raw));
+    }
+
+    public int egoEnhanceStoneCost(String egoId) {
+        return Math.max(1, getInt(egoWeaponBase(egoId) + ".enhance.stone-cost", 1));
+    }
+
+    // --- 에고 아이템 3종 (ego.items.<material|fragment|stone>) ---
+    public Material egoItemMaterial(String itemType) {
+        String fallback = switch (itemType) {
+            case "fragment" -> "AMETHYST_SHARD";
+            case "stone" -> "NETHER_STAR";
+            default -> "BLAZE_ROD";
+        };
+        String raw = getString("ego.items." + itemType + ".material", fallback);
+        Material material = raw == null ? null : Material.matchMaterial(raw.trim());
+        if (material == null) {
+            material = Material.matchMaterial(fallback);
+        }
+        return material == null ? Material.BLAZE_ROD : material;
+    }
+
+    public String egoItemName(String itemType) {
+        String fallback = switch (itemType) {
+            case "fragment" -> "<light_purple><bold>✦ 각성석 파편</bold></light_purple>";
+            case "stone" -> "<gradient:#f59e0b:#fde68a><bold>✦ 각성석</bold></gradient>";
+            default -> "<gold><bold>🔥 화염 에고 검 재료</bold></gold>";
+        };
+        return getString("ego.items." + itemType + ".name", fallback);
+    }
+
+    public String egoItemModel(String itemType) {
+        String fallback = switch (itemType) {
+            case "fragment" -> "roymc:ego_fragment_01";
+            case "stone" -> "roymc:ego_awakening_stone_01";
+            default -> "roymc:ego_material_01";
+        };
+        return getString("ego.items." + itemType + ".model", fallback);
+    }
+
+    public int egoSwordMaterialCost() {
+        return Math.max(1, getInt("ego.craft.sword-material-cost", 5));
+    }
+
+    public int egoStoneFragmentCost() {
+        return Math.max(1, getInt("ego.craft.stone-fragment-cost", 5));
+    }
+
+    public boolean egoNpcEnabled() {
+        return egoEnabled() && getBoolean("ego.npc.enabled", true);
+    }
+
+    public String egoNpcType() {
+        return getString("ego.npc.type", "VILLAGER");
+    }
+
+    public String egoNpcName() {
+        return getString("ego.npc.name", "<gold><bold>⚒ 대장장이</bold></gold>");
+    }
+
+    public boolean egoAnvilEnabled() {
+        return egoEnabled() && getBoolean("ego.anvil.enabled", true);
+    }
 }

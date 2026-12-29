@@ -8,6 +8,8 @@ import com.roy.royrpg.api.event.RoyTowerReviveEvent;
 import com.roy.royrpg.api.event.RoyTowerStartEvent;
 import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.db.RoyRpgDatabase;
+import com.roy.royrpg.ego.EgoItemFactory;
+import com.roy.royrpg.ego.EgoService;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.party.PartyService;
@@ -1256,6 +1258,8 @@ public final class TowerService {
         }
         if (tier == MobTier.BOSS) {
             rollBossReviveDrop(session, killer);
+            // 0.10.0: 5층 단위 보스 처치 → 각성석 파편 (config tower.rewards.ego-fragment.*)
+            rollBossFragmentDrop(session, killer, session.currentFloor);
         }
         checkFloorClear(session);
     }
@@ -1369,6 +1373,53 @@ public final class TowerService {
         broadcast(session, "tower-revive-ticket-drop", Map.of("player", receiver.getName() == null ? "?" : receiver.getName()));
     }
 
+    /** 0.10.0: 5층 단위 보스 처치 시 각성석 파편 지급 (확률·수량 config). */
+    private void rollBossFragmentDrop(TowerSession session, Player killer, int floor) {
+        if (floor <= 0 || floor % FLOORS_PER_SET != 0) {
+            return;
+        }
+        double chance = plugin.rpgConfig().towerBossFragmentChance();
+        int min = plugin.rpgConfig().towerBossFragmentMin();
+        int max = plugin.rpgConfig().towerBossFragmentMax();
+        if (chance <= 0.0 || max <= 0) {
+            return;
+        }
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        if (rng.nextDouble() >= chance) {
+            return;
+        }
+        int amount = min + (max > min ? rng.nextInt(max - min + 1) : 0);
+        if (amount <= 0) {
+            return;
+        }
+        EgoService ego = plugin.egoService();
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        if (ego == null || core == null || core.getAttendanceService() == null) {
+            return;
+        }
+        Player receiver = null;
+        if (killer != null && session.participants.contains(killer.getUniqueId()) && killer.isOnline()) {
+            receiver = killer;
+        } else {
+            for (UUID id : session.participants) {
+                Player candidate = lookupPlayer(id);
+                if (candidate != null && candidate.isOnline()) {
+                    receiver = candidate;
+                    break;
+                }
+            }
+        }
+        if (receiver == null) {
+            return;
+        }
+        List<ItemStack> stacks = ego.items().createItemStacks(EgoItemFactory.ITEM_FRAGMENT, amount);
+        if (core.getAttendanceService().grantItemsSafely(receiver, stacks, "royrpg:tower:boss-drop")) {
+            broadcast(session, "tower-fragment-drop", Map.of(
+                    "player", receiver.getName() == null ? "?" : receiver.getName(),
+                    "amount", String.valueOf(amount)));
+        }
+    }
+
     private void grantFirstClearBonus(TowerSession session, Player player, int floor) {
         ConfigurationSection section = plugin.rpgConfig().towerFirstClearSection();
         if (section == null) {
@@ -1378,20 +1429,53 @@ public final class TowerService {
         if (floorSection == null) {
             return;
         }
-        String kind = floorSection.getString("item", "none");
-        if (kind == null || kind.isBlank() || kind.equalsIgnoreCase("none")) {
+        // 0.10.0: 기존 item·amount(첫 보상) + extra-items(같은 층 추가 보상 목록)를 함께 지급합니다.
+        List<String[]> grants = new ArrayList<>();
+        String primary = floorSection.getString("item", "none");
+        if (primary != null && !primary.isBlank() && !primary.equalsIgnoreCase("none")) {
+            grants.add(new String[]{primary.toLowerCase(Locale.ROOT),
+                    String.valueOf(Math.max(1, floorSection.getInt("amount", 1)))});
+        }
+        for (Map<?, ?> extra : floorSection.getMapList("extra-items")) {
+            if (extra == null) {
+                continue;
+            }
+            Object itemObj = extra.get("item");
+            if (itemObj == null) {
+                continue;
+            }
+            String kind = String.valueOf(itemObj).toLowerCase(Locale.ROOT);
+            if (kind.isBlank() || kind.equals("none")) {
+                continue;
+            }
+            int amount = 1;
+            Object amtObj = extra.get("amount");
+            if (amtObj instanceof Number number) {
+                amount = number.intValue();
+            } else if (amtObj != null) {
+                try {
+                    amount = Integer.parseInt(String.valueOf(amtObj).trim());
+                } catch (NumberFormatException ignored) {
+                    amount = 1;
+                }
+            }
+            grants.add(new String[]{kind, String.valueOf(Math.max(1, amount))});
+        }
+        if (grants.isEmpty()) {
             return;
         }
-        int amount = Math.max(1, floorSection.getInt("amount", 1));
         if (!plugin.database().markTowerFirstClear(player.getUniqueId(), floor)) {
             return;
         }
-        String display = giveFirstClearItem(player, kind.toLowerCase(Locale.ROOT), amount);
-        if (display != null) {
-            Msg.send(player, plugin, "tower-first-clear", Map.of(
-                    "floor", String.valueOf(floor),
-                    "item", display,
-                    "amount", String.valueOf(amount)));
+        for (String[] grant : grants) {
+            int amount = Integer.parseInt(grant[1]);
+            String display = giveFirstClearItem(player, grant[0], amount);
+            if (display != null) {
+                Msg.send(player, plugin, "tower-first-clear", Map.of(
+                        "floor", String.valueOf(floor),
+                        "item", display,
+                        "amount", String.valueOf(amount)));
+            }
         }
     }
 
@@ -1426,10 +1510,47 @@ public final class TowerService {
                 }
                 return null;
             }
+            // 0.10.0: 에고 재료·파편·각성석·에고 검 최초 돌파 보상
+            case "ego_material" -> {
+                return giveEgoFirstClear(player, EgoItemFactory.ITEM_MATERIAL, amount);
+            }
+            case "ego_fragment" -> {
+                return giveEgoFirstClear(player, EgoItemFactory.ITEM_FRAGMENT, amount);
+            }
+            case "ego_awakening_stone", "ego_stone" -> {
+                return giveEgoFirstClear(player, EgoItemFactory.ITEM_STONE, amount);
+            }
+            case "ego_sword" -> {
+                EgoService ego = plugin.egoService();
+                if (ego == null || core.getAttendanceService() == null) {
+                    return null;
+                }
+                List<ItemStack> swords = new ArrayList<>();
+                for (int i = 0; i < Math.max(1, amount); i++) {
+                    swords.add(ego.items().createSword(RpgConfig.EGO_FLAME_SWORD, 0, ""));
+                }
+                if (core.getAttendanceService().grantItemsSafely(player, swords, "royrpg:tower:first-clear")) {
+                    return ego.items().swordPlainName(RpgConfig.EGO_FLAME_SWORD);
+                }
+                return null;
+            }
             default -> {
                 return null;
             }
         }
+    }
+
+    private String giveEgoFirstClear(Player player, String itemType, int amount) {
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        EgoService ego = plugin.egoService();
+        if (core == null || core.getAttendanceService() == null || ego == null) {
+            return null;
+        }
+        List<ItemStack> stacks = ego.items().createItemStacks(itemType, amount);
+        if (core.getAttendanceService().grantItemsSafely(player, stacks, "royrpg:tower:first-clear")) {
+            return ego.items().itemPlainName(itemType);
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------

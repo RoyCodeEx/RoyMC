@@ -1,6 +1,18 @@
 # ============================================================
-#  RoyRPG 0.9.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.10.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 0.10.0 변경(기본값): 화염 에고 무기 v1.0 (ego.*)
+#      · 화염 에고 검(ego_id: flame_sword · NETHERITE_SWORD) 1종 — 검 숙련도 Lv.20 이상 착용
+#      · 일반 공격 화염 속성(발화 + 추가 피해) · 타격 사거리 +2.0블록(ENTITY_INTERACTION_RANGE, MAINHAND, ADD_NUMBER)
+#      · F 체인 좌클릭 = 화염의 길(전방 5블록 장판 3초) · 우클릭 = 화염 휠윈드(2.5초 3바퀴 · 반경 3.5 · Shift 취소)
+#      · 강화 0→5강 (성공률 90/75/55/35/20% · 공격력 +1/+2/+3/+4/+6 누적 +16 · 쿨감 단계당 -5% · 실패 시 현상유지)
+#      · 아이템 3종: 재료(ego_material_01) · 파편(ego_fragment_01) · 각성석(ego_awakening_stone_01) · item_model 3단계
+#      · 귀속(owner_uuid): 미귀속은 자유 · 처음 사용/공격/스킬/강화 시도 시 귀속 + RoyEgoBindEvent 1회
+#      · 사망 미유실(PlayerDeathEvent HIGH에서 분리 → DB royrpg_ego_pending · 리스폰/재접속 복구) · ego_uid 중복 제거
+#      · Haven 대장장이 NPC(/royrpg ego setnpc) + 강화 모루(/royrpg ego setanvil) · /royrpg ego give|status
+#      · 무한의 탑: 5층 단위 보스 → 각성석 파편 / 10층 최초 돌파 재료+각성석 / 20층 최초 돌파 에고 검
+#      · 커스텀 이벤트 4종: RoyEgo{Bind,Enhance,Skill,EquipDenied}Event (012-1 계약)
+#      · DB: royrpg_ego_objects · royrpg_ego_pending (기존 15개 + 2 = 17개) · config-version 10 → 11 (config-v0.9.0.bak.yml 백업)
 #  - 0.9.0 변경(기본값): 무한의 탑 (tower.*) — C-2 v1.0
 #      · 5층 1세트 반복: 1·2층 일반(NORMAL) · 3층 중간보스(MID_BOSS) · 4층 모닥불 쉼터(REST · 체크포인트 자동 저장) · 5층 보스(BOSS)
 #      · 전투 테마 4종(stone → nether → ice → end) 로테이션 · 쉼터는 rest 방 · 바닥 중심 origin 기준 16×16×8 아레나 자동 생성
@@ -57,7 +69,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 10
+config-version: 11
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -926,7 +938,14 @@ tower:
     floor-xp-max: 40
     # 5층 보스 처치 시 부활 티켓 랜덤 드롭 확률
     boss-revive-ticket-chance: 0.25
-    # 층 최초 돌파 보너스 (플레이어별 각 층 1회 · item: special_book | wave_horn | revive_ticket | none)
+    # 0.10.0: 5층 단위 보스 처치 시 각성석 파편 지급 (킬러 인벤 · 확률 1.0 = 100%)
+    ego-fragment:
+      boss-chance: 1.0
+      boss-min: 1
+      boss-max: 2
+    # 층 최초 돌파 보너스 (플레이어별 각 층 1회)
+    #   item: special_book | wave_horn | revive_ticket | ego_material | ego_fragment | ego_awakening_stone | ego_sword | none
+    #   extra-items: 같은 층에서 함께 지급할 추가 보상 목록 (item · amount)
     first-clear:
       "5":
         item: "special_book"
@@ -934,12 +953,20 @@ tower:
       "10":
         item: "wave_horn"
         amount: 1
+        extra-items:
+          - item: "ego_material"
+            amount: 5
+          - item: "ego_awakening_stone"
+            amount: 1
       "15":
         item: "special_book"
         amount: 1
       "20":
         item: "wave_horn"
         amount: 1
+        extra-items:
+          - item: "ego_sword"
+            amount: 1
 
 # ------------------------------------------------------------
 # 0.6.0 파티 시스템 (PartyService)
@@ -1047,6 +1074,113 @@ scaling:
     VINDICATOR: "변명자"
 
 # ------------------------------------------------------------
+# 0.10.0 화염 에고 무기 (ego.* — EgoItemFactory · EgoService · EgoSkillService · EgoNpcService)
+#  - ego_id: flame_sword 1종 · PDC 키는 모두 roymc: 네임스페이스
+#      · roymc:ego_id · roymc:ego_type(sword) · roymc:ego_level(0~5) · roymc:ego_uid · roymc:owner_uuid
+#      · roymc:ego_item_type(material|fragment|stone)
+#  - item_model 3단계: 0~2강 tier0 · 3~4강 tier1 · 5강 tier2 (리소스팩 미적용 시 바닐라 검으로 폴백)
+#  - 타격 사거리: reach-bonus 2.0 → AttributeModifier(ENTITY_INTERACTION_RANGE · MAINHAND · ADD_NUMBER)
+#  - 강화 표(table)는 "현재 단계" 키의 성공 확률과 그 단계 성공 시 오르는 공격력 보너스입니다
+# ------------------------------------------------------------
+ego:
+  enabled: true
+  # 착용 불가·타인 차단 안내(액션바)와 RoyEgoEquipDeniedEvent 과발행 방지 쿨타임 (밀리초)
+  denied-message-cooldown-ms: 1500
+  # 동일 ego_uid 중복(복사 방지) 검사 주기 (틱 · 20틱 = 1초)
+  dedupe-interval-ticks: 100
+  weapons:
+    flame_sword:
+      enabled: true
+      material: "NETHERITE_SWORD"
+      # 착용/사용 요구: 검(SWORD) 숙련도
+      required-sword-level: 20
+      name: "<gradient:#f97316:#dc2626><bold>🔥 화염 에고 검</bold></gradient>"
+      # Paper 26.3 ItemMeta#setItemModel 키 (0~2강 / 3~4강 / 5강)
+      item-models:
+        tier0: "roymc:ego_sword_01"
+        tier1: "roymc:ego_sword_01_t1"
+        tier2: "roymc:ego_sword_01_t2"
+      # 타격 사거리 보너스(블록) — 0.0이면 미적용
+      reach-bonus: 2.0
+      attack:
+        # 일반 공격 적중 시 대상 발화 틱 (20틱 = 1초)
+        fire-ticks: 80
+        # 일반 공격 추가 피해 (강화 공격력 보너스와 합산)
+        bonus-damage: 2.0
+        # 플레이어 대상(PvP)에도 화염 속성을 적용할지
+        affect-players: false
+      skills:
+        # F 체인 대기 중 좌클릭 — 전방 불길 장판 (불 블록 설치 없음 · 파티클+히트박스만)
+        flame-path:
+          cooldown-seconds: 10.0
+          length: 5.0
+          width: 1.6
+          duration-seconds: 3.0
+          tick-interval-ticks: 10
+          damage-per-tick: 1.5
+          fire-ticks: 40
+        # F 체인 대기 중 우클릭 — 자동 회전 휠윈드 (Shift 입력 시 즉시 취소)
+        flame-whirlwind:
+          cooldown-seconds: 15.0
+          radius: 3.5
+          duration-seconds: 2.5
+          rotations: 3
+          tick-interval-ticks: 10
+          damage-per-tick: 2.0
+          fire-ticks: 40
+      enhance:
+        max-level: 5
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
+        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16
+        table:
+          "0":
+            chance: 0.90
+            attack-bonus: 1
+          "1":
+            chance: 0.75
+            attack-bonus: 2
+          "2":
+            chance: 0.55
+            attack-bonus: 3
+          "3":
+            chance: 0.35
+            attack-bonus: 4
+          "4":
+            chance: 0.20
+            attack-bonus: 6
+        # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
+        cooldown-reduction-per-level: 0.05
+        # 강화 시도 1회당 소모하는 각성석 수
+        stone-cost: 1
+  # 아이템 3종 (roymc:ego_item_type = material | fragment | stone)
+  items:
+    material:
+      material: "BLAZE_ROD"
+      name: "<gold><bold>🔥 화염 에고 검 재료</bold></gold>"
+      model: "roymc:ego_material_01"
+    fragment:
+      material: "AMETHYST_SHARD"
+      name: "<light_purple><bold>✦ 각성석 파편</bold></light_purple>"
+      model: "roymc:ego_fragment_01"
+    stone:
+      material: "NETHER_STAR"
+      name: "<gradient:#f59e0b:#fde68a><bold>✦ 각성석</bold></gradient>"
+      model: "roymc:ego_awakening_stone_01"
+  craft:
+    # 대장장이 NPC: 재료 5개 → 화염 에고 검 1개(미귀속)
+    sword-material-cost: 5
+    # 대장장이 NPC: 파편 5개 → 각성석 1개
+    stone-fragment-cost: 5
+  npc:
+    enabled: true
+    # Citizens 없이 RoyRPG가 직접 소환하는 무적·무음 고정 NPC
+    type: "VILLAGER"
+    name: "<gold><bold>⚒ 대장장이</bold></gold>"
+  anvil:
+    # /royrpg ego setanvil 로 등록한 모루 우클릭 시 바닐라 모루 대신 에고 강화 전용 GUI를 엽니다
+    enabled: true
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # ------------------------------------------------------------
 messages:
@@ -1054,7 +1188,7 @@ messages:
   no-permission: "<red>권한이 없습니다.</red>"
   player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
   reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
-  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|info></yellow>"
+  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|tower|ego|info></yellow>"
   unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
   skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
   skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
@@ -1255,3 +1389,43 @@ messages:
   tower-status-idle: "<gray>진행 중인 도전이 없습니다.</gray>"
   tower-status-room: "<gray>방 {theme}: <white>{origin}</white> · auto-generate {auto}</gray>"
   tower-reset-done: "<green>{player}의 무한의 탑 기록(도전 횟수·체크포인트·최고 층수·코인 캡·최초 돌파)을 초기화했습니다.</green>"
+  tower-fragment-drop: "<gold>✦ 각성석 파편 {amount}개가 떨어졌습니다!</gold> <gray>{player} 님이 획득했습니다.</gray>"
+  # ---- 0.10.0 화염 에고 무기 ----
+  ego-usage-admin: "<yellow>/royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <player> <sword|material|fragment|stone> [수량] [강화단계]|status></yellow>"
+  ego-disabled: "<gray>에고 무기 기능이 비활성화되어 있습니다.</gray>"
+  ego-bound: "<gold>✦ {item}</gold> 이(가) <white>{player}</white> 님에게 귀속되었습니다. <gray>(미귀속 상태에서 처음 사용)</gray>"
+  ego-denied-not-owner: "<red>이것은 <white>{owner}</white> 님의 에고 무기입니다.</red> <gray>다른 플레이어는 사용할 수 없습니다.</gray>"
+  ego-denied-level-low: "<red>{item}</red> 은(는) 검 숙련도 <white>Lv.{required}</white> 이상부터 사용할 수 있습니다. <gray>(현재 Lv.{current})</gray>"
+  ego-skill-flame-path: "화염의 길"
+  ego-skill-flame-whirlwind: "화염 휠윈드"
+  ego-whirlwind-cancelled: "<gray>화염 휠윈드를 중단했습니다.</gray>"
+  ego-whirlwind-active: "<red>이미 화염 휠윈드를 사용 중입니다.</red>"
+  ego-world-disabled: "<gray>이 월드에서는 에고 스킬을 사용할 수 없습니다.</gray>"
+  ego-enhance-success: "<gold><bold>✦ 강화 성공!</bold></gold> <white>{item}</white> <gray>{before}강 → </gray><yellow>{after}강</yellow>"
+  ego-enhance-fail: "<red>✖ 강화 실패…</red> <gray>{item} {before}강 유지 (각성석 1개 소모)</gray>"
+  ego-enhance-max: "<gold>{item}</gold> 은(는) 이미 최대 강화({max}강)입니다."
+  ego-enhance-need-sword: "<red>에고 검을 왼쪽 칸에 놓으세요.</red>"
+  ego-enhance-need-stone: "<red>각성석이 필요합니다.</red> <gray>(오른쪽 칸에 각성석 1개)</gray>"
+  ego-craft-success: "<gold><bold>⚔ {item}</bold></gold> 을(를) 제작했습니다! <gray>(재료 {cost}개 소모 · 미귀속)</gray>"
+  ego-craft-insufficient: "<red>재료가 부족합니다.</red> <gray>(필요 {cost}개 · 보유 {have}개)</gray>"
+  ego-exchange-success: "<aqua>✦ 각성석 1개를 만들었습니다.</aqua> <gray>(파편 {cost}개 소모)</gray>"
+  ego-exchange-insufficient: "<red>파편이 부족합니다.</red> <gray>(필요 {cost}개 · 보유 {have}개)</gray>"
+  ego-owner-blocked: "<red>{owner} 님의 에고 무기는 옮길 수 없습니다.</red>"
+  ego-restored: "<gold>✦ 사망으로 보관해 둔 에고 무기 {count}개를 되찾았습니다.</gold>"
+  ego-given: "<green>{player}에게 {item} {amount}개를 지급했습니다.</green>"
+  ego-received: "<light_purple>{item} {amount}개를 받았습니다.</light_purple>"
+  ego-player-not-found: "<red>플레이어를 찾을 수 없습니다: {player}</red>"
+  ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|material|fragment|stone> [수량] [강화단계]</yellow>"
+  ego-npc-set: "<green>대장장이 NPC를 이 위치에 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  ego-npc-removed: "<gray>등록된 대장장이 NPC를 제거했습니다.</gray>"
+  ego-npc-not-set: "<gray>등록된 대장장이 NPC가 없습니다.</gray>"
+  ego-anvil-set: "<green>강화 모루를 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  ego-anvil-not-anvil: "<red>바라보는 블록이 모루(ANVIL/CHIPPED_ANVIL/DAMAGED_ANVIL)가 아닙니다.</red>"
+  ego-anvil-removed: "<gray>등록된 강화 모루를 제거했습니다.</gray>"
+  ego-anvil-not-set: "<gray>등록된 강화 모루가 없습니다.</gray>"
+  ego-status-header: "<gradient:#f97316:#dc2626><bold>🔥 화염 에고 무기 상태</bold></gradient>"
+  ego-status-config: "<gray>기능: <white>{enabled}</white> · 필요 검 숙련도 <white>Lv.{level}</white> · 최대 <white>{max}강</white> · 사거리 <white>+{reach}블록</white></gray>"
+  ego-status-npc: "<gray>대장장이 NPC: <white>{npc}</white></gray>"
+  ego-status-anvil: "<gray>강화 모루: <white>{anvil}</white></gray>"
+  ego-status-not-set: "미등록"
+  ego-status-held: "<gray>온라인 플레이어 보유 에고 검: <white>{count}자루</white> · 보관 중(사망 대기) <white>{pending}개</white></gray>"

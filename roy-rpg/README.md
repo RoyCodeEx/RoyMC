@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.9.2 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.10.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.5.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -7,6 +7,28 @@
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
+
+## 0-00. 0.10.0 패치 요약 (0.9.2 → 0.10.0 — 화염 에고 무기 v1.0 · 대장장이 NPC · 강화 모루 · 탑 보상 확장)
+
+- **화염 에고 검(`flame_sword`) 1종**: `NETHERITE_SWORD` · PDC `roymc:ego_id` / `ego_type=sword` / `ego_level 0~5` / `ego_uid` / `owner_uuid`
+  - `item_model` 3단계: 0~2강 `roymc:ego_sword_01` · 3~4강 `roymc:ego_sword_01_t1` · 5강 `roymc:ego_sword_01_t2` (리소스팩 미적용 시 바닐라 검 폴백)
+  - 착용: 검(SWORD) 숙련도 **Lv.20** 이상(`ego.weapons.flame_sword.required-sword-level`) — 미달 `LEVEL_LOW`, 타인 귀속 `NOT_OWNER` 차단 + `RoyEgoEquipDeniedEvent`(쿨타임 `ego.denied-message-cooldown-ms` 1500ms)
+  - 일반 공격: 대상 발화 80틱 + 추가 피해 2.0 + **강화 누적 공격력 보너스** (0/+1/+3/+6/+10/+16)
+  - **타격 사거리 +2.0블록**: `Attribute.ENTITY_INTERACTION_RANGE` · `AttributeModifier(roymc:ego_reach_bonus, +2.0, ADD_NUMBER, EquipmentSlotGroup.MAINHAND)` · config `ego.weapons.flame_sword.reach-bonus`(0.0이면 미적용) · Lore `사거리: +2블록` 표시. Lv.20 미만은 사거리 수치가 붙어 있어도 공격 이벤트가 취소되어 실효 없음(자동 검증 포함)
+- **에고 스킬 2종** (`SkillInputDispatcher` f_chain/direct 앞단 분기 · 발동당 `RoyEgoSkillEvent` 1회)
+  - **화염의 길** `flame_path` — F 체인 대기 중 좌클릭 · 전방 5블록 × 폭 1.6 · 3초 · 10틱마다 1.5 피해 · **불 블록 설치 없음**(파티클 + 히트박스)
+  - **화염 휠윈드** `flame_whirlwind` — F 체인 대기 중 우클릭 · 2.5초 자동 3바퀴 회전 · 반경 3.5 · 10틱마다 2.0 피해 · **Shift(웅크리기) 즉시 취소** · 시작 시 이벤트 1회
+  - `F→F`는 기존대로 보류(에고 검을 들면 안내 문구에 화염 스킬 이름 표시) · 쿨타임 = 기본(10s/15s) × (1 − 단계×0.05) → 5강 -25%(7.5s / 11.25s)
+- **강화 0→5강** (`ego.weapons.flame_sword.enhance.table`): 성공률 90/75/55/35/20% · 성공 시 공격력 +1/+2/+3/+4/+6(누적 +16) · 실패 시 단계 유지 · 각성석 1개 소모 · 시도마다 `RoyEgoEnhanceEvent` 1회
+- **아이템 3종** (`roymc:ego_item_type`): 재료 `BLAZE_ROD`/`roymc:ego_material_01` · 파편 `AMETHYST_SHARD`/`roymc:ego_fragment_01` · 각성석 `NETHER_STAR`/`roymc:ego_awakening_stone_01`
+- **귀속(owner_uuid)**: 미귀속은 자유(드롭·보관·나눔) · 처음 사용/공격/스킬/강화 시도 시 본인 귀속 + `RoyEgoBindEvent` 1회 · 타인은 공격/스킬/강화 차단 · 상자에서 꺼내기(클릭·쉬프트·숫자키·더블클릭·드래그)·호퍼 이동(`InventoryMoveItemEvent`)·드롭 줍기(`EntityPickupItemEvent`) 차단
+- **사망 미유실 + GravesX 호환**: `PlayerDeathEvent` **HIGH**에서 `getDrops()`의 에고 검을 먼저 분리 → 메모리 + DB `royrpg_ego_pending`(`ItemStack.serializeItemsAsBytes`) → `PlayerRespawnEvent` 다음 틱 복구 · `PlayerJoinEvent` 폴백 · 동일 `ego_uid` 중복은 1개만 남기고 제거 + 경고 로그(주기 검사 `ego.dedupe-interval-ticks` 100)
+- **Haven 거점**: `/royrpg ego setnpc|removenpc` — Citizens 없이 자체 소환하는 무적·무음·AI OFF 고정 NPC(`VILLAGER`, PDC `roymc:ego_npc`) · 우클릭 GUI: 재료 5→에고 검(미귀속) · 파편 5→각성석 1 · `/royrpg ego setanvil|removeanvil` — OP가 보는 모루 블록 등록 · 우클릭 시 바닐라 모루 대신 강화 전용 GUI(슬롯 4 미리보기 · 11 에고 검 · 13 각성석 · 15 강화하기 · 22 닫기 · 닫으면 반환) · 좌표는 `royrpg_ego_objects`
+- **관리자**: `/royrpg ego give <닉> <sword|material|fragment|stone> [수량] [강화단계]` · `/royrpg ego status`
+- **무한의 탑 연동**: 5층 단위 보스 처치 → 각성석 파편 100% 1~2개(`tower.rewards.ego-fragment`) · 10층 최초 돌파 → 재료 5 + 각성석 1(기존 뿔피리 유지) · 20층 최초 돌파 → 에고 검 1자루(기존 뿔피리 유지 · 5/15층 특수 북 유지) — `first-clear.<층>.extra-items` 목록 지원
+- **커스텀 이벤트 4종** (`com.roy.royrpg.api.event`, 012-1 계약): `RoyEgoBindEvent(Player, String egoId, UUID egoUid, int level)` · `RoyEgoEnhanceEvent(Player, String egoId, UUID egoUid, int beforeLevel, int afterLevel, boolean success)` · `RoyEgoSkillEvent(Player, String egoId, String skillKey, int level, Location origin)` · `RoyEgoEquipDeniedEvent(Player, String egoId, String reason)`
+- **설정·DB**: `config-version: 10 → 11`(0.9.x config는 `config-v0.9.0.bak.yml` 자동 백업) · `ego.*` 추가 · DB `royrpg_ego_objects` · `royrpg_ego_pending`(총 17)
+- **검증**: Paper 26.3 build 278 신규 서버 **114/114 PASS** · v10 승계 **6/6 PASS** · 예외 0건 · JDK 25 / Gradle 9.8.1 3모듈 클린 빌드 경고·에러 0건 (zip 미생성 · `roy-visual/` 무변경)
 
 ## 0-00. 0.9.2 패치 요약 (0.9.1 → 0.9.2 — 무한의 탑 사망 리스폰 복귀 버그 수정)
 
