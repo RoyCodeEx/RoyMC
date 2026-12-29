@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.10.2 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.10.3 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.5.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -7,6 +7,19 @@
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
+
+## 0-00. 0.10.3 패치 요약 (0.10.2 → 0.10.3 — [에고] 적염도 · 등급: 에고 · NPC Shift+우클릭)
+
+**RoyCore 1.6.0**(공용 개인 금고 · 상점 NPC Shift+우클릭)과 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 에고 검 이름 변경 | `ego.weapons.flame_sword.name` 기본값·코드 기본값 → `<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>`. 내부 ID `flame_sword`와 모든 PDC 키(`roymc:*`)는 그대로(기존 검·DB·이벤트 100% 호환). **사거리 `reach-bonus: 2.0` 유지.** |
+| 툴팁 등급 줄 | `EgoItemFactory.buildLore` 첫 줄에 `<gold>등급: <bold>에고</bold></gold>` 추가 — 나머지 강화·귀속·사거리·스킬 lore 그대로. |
+| 고정 문구 정리 | 대장장이 GUI(`EgoNpcGui` 제작 칸·OP 테스트 칸 lore) · 강화 모루 GUI(`EgoAnvilGui` 제목·안내 책) · 재료 아이템 lore · `/royrpg info` 안내가 설정된 검 이름을 따릅니다. |
+| NPC Shift+우클릭 | `ego.npc.require-sneak: true`(기본 · 키가 없어도 true). 웅크리지 않으면 미오픈 + `[NPC-DEBUG] ego ... skipped=no_sneak` + 액션바 힌트 `Shift + 우클릭으로 대장장이를 엽니다`(1.5초 쿨다운). Shift면 기존 500ms 디바운스 후 정상 오픈(`skipped=ok`). |
+| `config-version` | **12 → 13** — 기존 0.10.2 `config.yml`은 **`config-v0.10.2.bak.yml`**로 백업 후 0.10.3 기본값(새 이름·`ego.npc.require-sneak`·`messages.ego-npc-sneak-hint`)으로 교체(DB 유지). 이름 기본값이 기존 서버에도 반영되도록 올렸습니다. |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **101/101 PASS** + 0.10.2 config/DB 승계 **15/15 PASS** (RoyCore 1.6.0 검증과 합산 · 예외 0건 · 컴파일 경고 0건) |
 
 ## 0-00. 0.10.2 패치 요약 (0.10.1 → 0.10.2 — OP 숙련도 레벨 무시 · NPC 디바운스/진단 로그 · /roy 무기 계열 개별 조정)
 

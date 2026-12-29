@@ -1,14 +1,14 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: Paper 26.3 RoyCore 1.5.2 - shop NPC interact 500ms reopen debounce + [NPC-DEBUG] shop one-line console diagnostics (config debug.npc-interact-log default true); prior 1.5.1 - attendance shop 7 centered slots 10-16 (town_portal 10/300, scroll 11/10, tower_ticket 12/30 royrpg:tower_ticket, wave_horn 13/50, tower_revive_ticket 14/20 royrpg:tower_revive_ticket, golden_apple 15/5, skill_book_example 16/100) with OP free test purchase (player.isOp, no coin deduction, lore 'OP 테스트 무료 (코인 차감 없음)'), fixed attendance shop NPC (/roycore shop setnpc|removenpc|info, roycore_shop_npc table, invulnerable silent Villager, right-click opens AttendanceShop), Tower board lectern (/roycore tower register|unregister|info, TowerBoardInteractEvent, roycore_tower table), town registration (lectern board), 1.5s return scroll channel, world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API
+description: 'Paper 26.3 RoyCore 1.6.0 - shared personal vault: OP registers any block (/roycore vault register|unregister|info|cleardisplays), right-clicking a registered block opens the player''s own 54-slot virtual storage (ender-chest style SQLite roycore_vault_data via ItemStack.serializeItemsAsBytes / deserializeItemsFromBytes; roycore_vault_blocks; TextDisplay marker with PDC roycore:vault_display; ghost/duplicate cleanup on startup+5s and cleardisplays; block break/explosion protection) + shop NPC Shift+right-click requirement (shop.npc.require-sneak default true, config-version 11 kept, actionbar hint 1.5s cooldown, skipped=no_sneak). Prior 1.5.2 - shop NPC interact 500ms reopen debounce + [NPC-DEBUG] shop one-line console diagnostics (config debug.npc-interact-log default true); 1.5.1 - attendance shop 7 centered slots 10-16, OP free test purchase, fixed attendance shop NPC (/roycore shop setnpc|removenpc|info), Tower board lectern (/roycore tower), town registration (lectern board), 1.5s return scroll channel, world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API'
 author: Roy
 api-version: '26.3'
 
 commands:
   roycore:
     description: RoyCore 관리자 명령어
-    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|shop <setnpc|removenpc|info>|reload|info>
+    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|shop <setnpc|removenpc|info>|vault <register|unregister|info|cleardisplays>|reload|info>
   portal:
     description: RoyCore 포탈 보조 명령어
     usage: /portal back
@@ -18,7 +18,7 @@ commands:
 
 permissions:
   roycore.admin:
-    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, shop setnpc/removenpc/info, reload, info)
+    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, shop setnpc/removenpc/info, vault register/unregister/info/cleardisplays, reload, info)
     default: op
     children:
       roycore.portal.use: true

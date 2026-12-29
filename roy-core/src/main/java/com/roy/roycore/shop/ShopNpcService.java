@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -51,6 +52,9 @@ public final class ShopNpcService implements Listener {
     /** 1.5.2: 같은 플레이어가 500ms 안에 다시 우클릭(또는 호버 이벤트)해도 GUI는 한 번만 엽니다. */
     public static final long REOPEN_DEBOUNCE_MS = 500L;
 
+    /** 1.6.0: Shift 없이 우클릭했을 때 보여 주는 액션바 힌트의 플레이어별 쿨다운(1.5초). */
+    public static final long SNEAK_HINT_COOLDOWN_MS = 1500L;
+
     /** 1.5.2: 마지막 오픈 시각이 이보다 오래된 항목은 다음 호출 때 정리합니다. */
     private static final long LAST_OPEN_RETENTION_MS = 10_000L;
 
@@ -81,6 +85,8 @@ public final class ShopNpcService implements Listener {
     private BukkitTask ensureTask;
     /** 1.5.2: 플레이어별 마지막 GUI 오픈 시각(ms) — 500ms 디바운스용 인메모리 맵. */
     private final Map<UUID, Long> lastOpenMs = new ConcurrentHashMap<>();
+    /** 1.6.0: 플레이어별 마지막 'Shift + 우클릭' 힌트 시각(ms) — 힌트 도배 방지 쿨다운. */
+    private final Map<UUID, Long> lastHintMs = new ConcurrentHashMap<>();
 
     public ShopNpcService(RoyCorePlugin plugin) {
         this.plugin = plugin;
@@ -180,6 +186,11 @@ public final class ShopNpcService implements Listener {
     /** config.yml의 {@code shop.npc.enabled} (기본 true). */
     private boolean npcEnabled() {
         return plugin.configManager().getBoolean("shop.npc.enabled", true);
+    }
+
+    /** 1.6.0: config.yml {@code shop.npc.require-sneak} (기본 true — 키가 없어도 true로 동작). */
+    public boolean requireSneak() {
+        return plugin.configManager().getBoolean("shop.npc.require-sneak", true);
     }
 
     // ------------------------------------------------------------------
@@ -392,6 +403,12 @@ public final class ShopNpcService implements Listener {
             debugNpcInteract(event, player, entity, "offhand");
             return;
         }
+        // 1.6.0: require-sneak=true면 Shift(웅크리기) 없이는 열지 않습니다. (호버 오픈 방지)
+        if (requireSneak() && !player.isSneaking()) {
+            debugNpcInteract(event, player, entity, "no_sneak");
+            sendSneakHint(player);
+            return;
+        }
         // 1.5.2: 500ms 재오픈 디바운스 — 커서만 대거나 연속 우클릭할 때 GUI가 여러 번 열리지 않게 합니다.
         long now = System.currentTimeMillis();
         pruneLastOpen(now);
@@ -410,6 +427,24 @@ public final class ShopNpcService implements Listener {
         plugin.getAttendanceShop().open(player);
     }
 
+    /** 1.6.0: 'Shift + 우클릭으로 열기' 액션바 힌트 — 플레이어별 1.5초 쿨다운으로 도배를 막습니다. */
+    private void sendSneakHint(Player player) {
+        long now = System.currentTimeMillis();
+        pruneLastOpen(now);
+        UUID id = player.getUniqueId();
+        Long last = lastHintMs.get(id);
+        if (last != null && now - last < SNEAK_HINT_COOLDOWN_MS) {
+            return;
+        }
+        lastHintMs.put(id, now);
+        Component hint = plugin.configManager().rawMsg("shop-npc-sneak-hint", Map.of());
+        try {
+            player.sendActionBar(hint);
+        } catch (RuntimeException ignored) {
+            // 액션바 전송 실패는 상호작용을 막지 않음
+        }
+    }
+
     /** 1.5.2: 호버 오픈 제보 진단용 1줄 콘솔 로그. config {@code debug.npc-interact-log}로 끌 수 있습니다(기본 ON). */
     private void debugNpcInteract(PlayerInteractEntityEvent event, Player player, Entity entity, String skipped) {
         if (!plugin.configManager().getBoolean("debug.npc-interact-log", true)) {
@@ -424,10 +459,13 @@ public final class ShopNpcService implements Listener {
                 entity.getUniqueId(), loc.getX(), loc.getY(), loc.getZ(), skipped));
     }
 
-    /** 오래된 디바운스 기록을 정리합니다 (연결 종료를 놓친 플레이어의 메모리 누수 방지). */
+    /** 오래된 디바운스·힌트 기록을 정리합니다 (연결 종료를 놓친 플레이어의 메모리 누수 방지). */
     private void pruneLastOpen(long now) {
         if (!lastOpenMs.isEmpty()) {
             lastOpenMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
+        }
+        if (!lastHintMs.isEmpty()) {
+            lastHintMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
         }
     }
 
@@ -436,6 +474,7 @@ public final class ShopNpcService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         if (event.getPlayer() != null) {
             lastOpenMs.remove(event.getPlayer().getUniqueId());
+            lastHintMs.remove(event.getPlayer().getUniqueId());
         }
     }
 

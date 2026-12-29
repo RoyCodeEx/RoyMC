@@ -107,6 +107,8 @@ public final class EgoNpcGui implements Listener {
             inventory.setItem(i, filler);
         }
         EgoItemFactory items = ego.items();
+        // 0.10.3: 고정 문구 '화염 에고 검' 대신 설정된 에고 검 이름을 사용합니다 ([에고] 적염도).
+        String swordName = items.swordPlainName(RpgConfig.EGO_FLAME_SWORD);
         int craftCost = cfg().egoSwordMaterialCost();
         int exchangeCost = cfg().egoStoneFragmentCost();
         int materials = items.countItem(player, EgoItemFactory.ITEM_MATERIAL);
@@ -127,8 +129,8 @@ public final class EgoNpcGui implements Listener {
 
         boolean canCraft = materials >= craftCost;
         inventory.setItem(SLOT_CRAFT, ItemUtil.create(Material.NETHERITE_SWORD, 1,
-                "<gold><bold>⚔ 화염 에고 검 제작</bold></gold>",
-                List.of("<gray>재료 <yellow>" + craftCost + "개</yellow> → <white>화염 에고 검 1자루</white></gray>",
+                "<gold><bold>⚔ " + swordName + " 제작</bold></gold>",
+                List.of("<gray>재료 <yellow>" + craftCost + "개</yellow> → <white>" + swordName + " 1자루</white></gray>",
                         "<gray>제작한 검은 <white>미귀속</white> 상태입니다.</gray>",
                         "<gray>처음 사용하는 플레이어에게 귀속됩니다.</gray>",
                         "<gray>보유 재료: <yellow>" + materials + " / " + craftCost + "</yellow></gray>",
@@ -178,7 +180,7 @@ public final class EgoNpcGui implements Listener {
                     "<yellow>▶ 클릭: 1개 · Shift+클릭: " + OP_SHIFT_AMOUNT + "개</yellow>"));
             inventory.setItem(SLOT_OP_SWORD, withOpLore(
                     () -> items.createSword(RpgConfig.EGO_FLAME_SWORD, 0, ""),
-                    "<yellow>▶ 클릭: 화염 에고 검 1자루 (미귀속)</yellow>"));
+                    "<yellow>▶ 클릭: " + swordName + " 1자루 (미귀속)</yellow>"));
         }
 
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",

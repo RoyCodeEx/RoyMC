@@ -6,7 +6,9 @@ import com.roy.roycore.portal.TownPortalService;
 import com.roy.roycore.shop.ShopNpcService;
 import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownService;
+import com.roy.roycore.vault.VaultService;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +41,7 @@ import org.bukkit.inventory.ItemStack;
  * /roycore tower register                       보고 있는 독서대를 무한의 탑 게시판으로 등록 (1.5.0 · OP)
  * /roycore tower unregister | info              탑 게시판 등록 해제 / 상태
  * /roycore shop setnpc | removenpc | info       출석 상점 고정 NPC 등록/해제/상태 (1.5.1 · OP)
+ * /roycore vault register | unregister | info | cleardisplays  공용 개인 금고 등록/해제/목록/유령 표시 정리 (1.6.0 · OP)
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
  * /roycore reload | info
@@ -70,6 +73,7 @@ public final class RoyCoreCommand implements TabExecutor {
             case "town" -> handleTown(sender, args);
             case "tower" -> handleTower(sender, args);
             case "shop" -> handleShop(sender, args);
+            case "vault" -> handleVault(sender, args);
             case "reload" -> handleReload(sender);
             case "info" -> handleInfo(sender);
             default -> sendHelp(sender);
@@ -562,6 +566,95 @@ public final class RoyCoreCommand implements TabExecutor {
     }
 
     // ------------------------------------------------------------------
+    // vault (1.6.0 — 공용 개인 금고: /roycore vault register|unregister|info|cleardisplays, OP 전용)
+    // ------------------------------------------------------------------
+
+    private void handleVault(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            plugin.configManager().send(sender, "vault-usage", Map.of());
+            return;
+        }
+        VaultService vaults = plugin.getVaultService();
+        if (vaults == null) {
+            plugin.configManager().send(sender, "vault-register-failed", Map.of());
+            return;
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "register" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!player.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(player, "no-permission", Map.of());
+                    return;
+                }
+                Block target = player.getTargetBlockExact(VaultService.TARGET_RANGE);
+                if (target == null || target.getWorld() == null) {
+                    plugin.configManager().send(player, "vault-register-no-block", Map.of());
+                    return;
+                }
+                VaultService.RegisterResult result = vaults.register(target, player.getName());
+                if (result == VaultService.RegisterResult.SUCCESS) {
+                    plugin.configManager().send(player, "vault-register-success", locationPlaceholders(target.getLocation()));
+                } else if (result == VaultService.RegisterResult.ALREADY) {
+                    plugin.configManager().send(player, "vault-register-already", locationPlaceholders(target.getLocation()));
+                } else {
+                    plugin.configManager().send(player, "vault-register-failed", Map.of());
+                }
+            }
+            case "unregister" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!player.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(player, "no-permission", Map.of());
+                    return;
+                }
+                Block target = player.getTargetBlockExact(VaultService.TARGET_RANGE);
+                if (target == null || target.getWorld() == null) {
+                    plugin.configManager().send(player, "vault-register-no-block", Map.of());
+                    return;
+                }
+                VaultService.UnregisterResult result = vaults.unregister(target);
+                switch (result) {
+                    case SUCCESS -> plugin.configManager().send(player, "vault-unregister-success",
+                            locationPlaceholders(target.getLocation()));
+                    case NOT_REGISTERED -> plugin.configManager().send(player, "vault-unregister-not-registered", Map.of());
+                    default -> plugin.configManager().send(player, "vault-unregister-failed", Map.of());
+                }
+            }
+            case "info" -> {
+                Collection<VaultService.VaultBlock> list = vaults.vaults();
+                if (list.isEmpty()) {
+                    plugin.configManager().send(sender, "vault-info-none", Map.of());
+                    return;
+                }
+                plugin.configManager().send(sender, "vault-info-header", Map.of("count", String.valueOf(list.size())));
+                for (VaultService.VaultBlock vb : list) {
+                    plugin.configManager().send(sender, "vault-info-entry", Map.of(
+                            "world", vb.world(),
+                            "x", String.valueOf(vb.x()),
+                            "y", String.valueOf(vb.y()),
+                            "z", String.valueOf(vb.z()),
+                            "by", vb.registeredBy() == null ? "?" : vb.registeredBy()));
+                }
+            }
+            case "cleardisplays" -> {
+                VaultService.ClearResult result = vaults.clearDisplays();
+                plugin.configManager().send(sender, result.removed() > 0 ? "vault-cleardisplays-result" : "vault-cleardisplays-none", Map.of(
+                        "ghost", String.valueOf(result.ghost()),
+                        "duplicate", String.valueOf(result.duplicate()),
+                        "kept", String.valueOf(result.kept()),
+                        "removed", String.valueOf(result.removed())));
+            }
+            default -> plugin.configManager().send(sender, "vault-usage", Map.of());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // reload / info / help
     // ------------------------------------------------------------------
 
@@ -608,6 +701,7 @@ public final class RoyCoreCommand implements TabExecutor {
         plugin.configManager().send(sender, "info-town", Map.of("town", townInfoText()));
         plugin.configManager().send(sender, "info-tower-board", Map.of("tower", towerBoardInfoText()));
         plugin.configManager().send(sender, "info-shop-npc", Map.of("shopnpc", shopNpcInfoText()));
+        plugin.configManager().send(sender, "info-vault", Map.of("vault", vaultInfoText()));
         plugin.configManager().send(sender, "info-database", Map.of("database", databaseText));
     }
 
@@ -640,6 +734,14 @@ public final class RoyCoreCommand implements TabExecutor {
                 + " (등록자 " + (shopNpc.registeredBy() == null ? "?" : shopNpc.registeredBy()) + ")";
     }
 
+    private String vaultInfoText() {
+        VaultService vaults = plugin.getVaultService();
+        if (vaults == null || vaults.count() == 0) {
+            return "미등록";
+        }
+        return vaults.count() + "곳";
+    }
+
     private void sendHelp(CommandSender sender) {
         for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
@@ -648,6 +750,7 @@ public final class RoyCoreCommand implements TabExecutor {
             plugin.configManager().send(sender, "roycore-help-8", Map.of());
             plugin.configManager().send(sender, "roycore-help-9", Map.of());
             plugin.configManager().send(sender, "roycore-help-10", Map.of());
+            plugin.configManager().send(sender, "roycore-help-11", Map.of());
         }
     }
 
@@ -684,13 +787,16 @@ public final class RoyCoreCommand implements TabExecutor {
             return List.of();
         }
         if (args.length == 1) {
-            return filter(List.of("portal", "give", "reset", "town", "tower", "shop", "setspawn", "reload", "info"), args[0]);
+            return filter(List.of("portal", "give", "reset", "town", "tower", "shop", "vault", "setspawn", "reload", "info"), args[0]);
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("town") || args[0].equalsIgnoreCase("tower"))) {
             return filter(List.of("register", "unregister", "info"), args[1]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("shop")) {
             return filter(List.of("setnpc", "removenpc", "info"), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("vault")) {
+            return filter(List.of("register", "unregister", "info", "cleardisplays"), args[1]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("town") && args[1].equalsIgnoreCase("register")) {
             return filter(List.of("32", "48", "64"), args[2]);

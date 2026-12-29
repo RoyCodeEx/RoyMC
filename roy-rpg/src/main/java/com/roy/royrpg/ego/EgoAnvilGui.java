@@ -42,7 +42,6 @@ public final class EgoAnvilGui implements Listener {
     public static final int SLOT_CLOSE = 22;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
-    private static final String TITLE = "<dark_red><bold>🔨 강화 모루</bold></dark_red> <gray>· 화염 에고 검</gray>";
 
     /** 강화 모루 GUI 홀더. */
     public static final class AnvilHolder implements InventoryHolder {
@@ -77,9 +76,18 @@ public final class EgoAnvilGui implements Listener {
         player.openInventory(createInventory(player));
     }
 
+    /** 0.10.3: 제목의 검 이름은 설정된 에고 검 이름([에고] 적염도)을 따라갑니다. */
+    private String title() {
+        return "<dark_red><bold>🔨 강화 모루</bold></dark_red> <gray>· " + swordName() + "</gray>";
+    }
+
+    private String swordName() {
+        return ego.items().swordPlainName(RpgConfig.EGO_FLAME_SWORD);
+    }
+
     public Inventory createInventory(Player player) {
         AnvilHolder holder = new AnvilHolder();
-        Inventory inventory = Bukkit.createInventory(holder, SIZE, Msg.parse(TITLE, Map.of()));
+        Inventory inventory = Bukkit.createInventory(holder, SIZE, Msg.parse(title(), Map.of()));
         holder.setInventory(inventory);
         ItemStack filler = ItemUtil.create(FILLER, 1, " ", List.of(), false, -1, false, Map.of());
         for (int i = 0; i < SIZE; i++) {
@@ -114,7 +122,7 @@ public final class EgoAnvilGui implements Listener {
             lore.add("<gray>왼쪽 칸에 <white>에고 검</white>을, 오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
             lore.add("<gray>성공하면 강화 단계가 1 오르고, 실패해도 단계는 내려가지 않습니다.</gray>");
             lore.add("<gray>실패 시에도 각성석 1개가 소모됩니다.</gray>");
-            return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 화염 에고 검 강화</bold></gold>",
+            return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 " + swordName() + " 강화</bold></gold>",
                     lore, false, -1, false, Map.of());
         }
         String egoId = ego.items().egoId(sword);
@@ -145,7 +153,7 @@ public final class EgoAnvilGui implements Listener {
         lore.add(stone != null && ego.items().isEgoItemType(stone, EgoItemFactory.ITEM_STONE)
                 ? "<gray>각성석 칸: <gold>" + stone.getAmount() + "개</gold></gray>"
                 : "<red>각성석 칸: 비어 있음</red>");
-        return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 화염 에고 검 강화</bold></gold>",
+        return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 " + swordName() + " 강화</bold></gold>",
                 lore, level > 0, -1, false, Map.of());
     }
 

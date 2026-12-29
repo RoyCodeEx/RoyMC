@@ -221,7 +221,8 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
-                        + "<newline><gray>0.10.0: 화염 에고 무기 v1.0 — 화염 에고 검(flame_sword · 검 숙련도 Lv.20 · 일반 공격 화염 · 사거리 +2.0블록) · F 체인 좌=화염의 길 / 우=화염 휠윈드(Shift 취소) · 강화 0→5강(90/75/55/35/20% · 누적 +16 · 쿨감 -25%) · 재료·파편·각성석 3종 · 귀속(owner_uuid) · 사망 미유실(GravesX 호환) · Haven 대장장이 NPC + 강화 모루 · 탑 5층 보스 파편 / 10층 재료+각성석 / 20층 에고 검 · 커스텀 이벤트 4종(RoyEgo{Bind,Enhance,Skill,EquipDenied}Event)</gray>"
+                        + "<newline><gray>0.10.3: 에고 검 이름 [에고] 적염도 + lore 첫 줄 '등급: 에고' · NPC Shift+우클릭 조건(ego.npc.require-sneak 기본 true)</gray>"
+                        + "<newline><gray>0.10.0: 화염 에고 무기 v1.0 — [에고] 적염도(flame_sword · 검 숙련도 Lv.20 · 일반 공격 화염 · 사거리 +2.0블록) · F 체인 좌=화염의 길 / 우=화염 휠윈드(Shift 취소) · 강화 0→5강(90/75/55/35/20% · 누적 +16 · 쿨감 -25%) · 재료·파편·각성석 3종 · 귀속(owner_uuid) · 사망 미유실(GravesX 호환) · Haven 대장장이 NPC + 강화 모루 · 탑 5층 보스 파편 / 10층 재료+각성석 / 20층 에고 검 · 커스텀 이벤트 4종(RoyEgo{Bind,Enhance,Skill,EquipDenied}Event)</gray>"
                         + "<newline><gray>0.9.2: 무한의 탑 사망 리스폰 복귀 — WIPE로 끝난 참가자가 [리스폰] 시 로비로 확실히 복귀(사망 화면 대기 추적 · 탑 방 내부 복귀 좌표 폴백)</gray>"
                         + "<newline><gray>0.9.1: 농사 퀘스트·우클릭 수확 — 맨손·아무 도구로 다 자란 작물 수확 시 일일 '농사' 퀘스트 집계(보조직업 XP·보너스는 괭이 전용 유지) · 괭이 우클릭 1칸 수확 · 괭이 Shift+우클릭 3×3 범위 수확(Lv.8)</gray>"
                         + "<newline><gray>0.9.0: 무한의 탑 — 5층 1세트 반복(1·2 NORMAL · 3 MID_BOSS · 4 REST 모닥불 쉼터 · 5 BOSS) · 테마 4종 로테이션 · 로비 탑 독서대 GUI(솔로/파티·1층/체크포인트) · 일일 2회 · 입장권 1장(파티 전원 각 1장) · 부활 티켓 쉼터 부활 · 출석 코인(일일 캡 15)·무기 XP 25~40(탑 XP 예외) · 보스 부활 티켓 25% · 최초 돌파 보너스 → 커스텀 이벤트 4종(com.roy.royrpg.api.event.RoyTower{Start,Floor,Revive,End}Event)</gray>"

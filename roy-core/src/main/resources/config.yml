@@ -1,5 +1,5 @@
 # ============================================================
-#  RoyCore 1.5.2 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.6.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
@@ -10,6 +10,9 @@
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
 #    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml / 1.4.1(config-version 8) → config-v1.4.1.bak.yml
 #    · 1.4.2(config-version 9) → config-v1.4.2.bak.yml / 1.5.0(config-version 10) → config-v1.5.0.bak.yml
+#  - 1.6.0 변경: 공용 개인 금고(/roycore vault register|unregister|info|cleardisplays · roycore_vault_blocks/roycore_vault_data · 54칸 개인 창고 · TextDisplay 표시)
+#    · 상점 NPC Shift+우클릭 조건(shop.npc.require-sneak 기본 true · 키가 없어도 기본값 true · config-version 11 유지)
+#    · 새 메시지 vault-* · shop-npc-sneak-hint · info-vault · roycore-help-11
 #  - 1.5.2 변경: 상점 NPC 우클릭 500ms 재오픈 디바운스 + [NPC-DEBUG] 1줄 진단 로그 (debug.npc-interact-log 기본 ON · config-version 11 유지)
 #  - 1.5.1 변경: 출석 상점 고정 NPC (/roycore shop setnpc|removenpc|info · roycore_shop_npc 테이블 · shop.npc.*)
 #    · 출석 상점 OP 무료 구매: player.isOp()이면 모든 품목을 코인 차감 없이 구매 (일반 유저 가격·잔액·한도 그대로)
@@ -585,6 +588,25 @@ shop:
     # Citizens 없이 RoyCore가 직접 소환하는 고정 NPC 타입 (기본 VILLAGER)
     type: "VILLAGER"
     name: "<green><bold>🛒 출석 상점 상인</bold></green>"
+    # 1.6.0: true(기본)면 Shift(웅크리기)를 누른 상태에서 우클릭해야 상점을 엽니다.
+    #   - 커서만 올려도 오는 호버 이벤트(PlayerInteractAtEntityEvent)로 GUI가 열리는 현상을 막습니다.
+    #   - false면 예전처럼 Shift 없이 우클릭해도 열립니다. (키가 없어도 기본값 true · config-version 11 유지)
+    require-sneak: true
+
+# ------------------------------------------------------------
+# 공용 개인 금고 (1.6.0 · roycore_vault_blocks / roycore_vault_data)
+#  - OP가 /roycore vault register 로 등록한 블록을 누가 우클릭하든 본인 전용 54칸 가상 창고가 열립니다.
+#  - 보관 내용은 엔더상자처럼 플레이어 UUID별 SQLite에 저장됩니다 (블록은 "여는 문").
+#  - 금고 블록 위 +height 높이에 TextDisplay 1개(roycore:vault_display PDC)가 표시됩니다.
+# ------------------------------------------------------------
+vault:
+  # 창고 GUI 제목
+  inventory-title: "<dark_gray>✦</dark_gray> <gold><bold>개인 금고</bold></gold> <gray>· 54칸</gray>"
+  display:
+    # 금고 블록 위로 띄우는 높이 (블록 좌표 기준 · 기본 1.35)
+    height: 1.35
+    line1: "<gold><bold>✦ 개인 금고</bold></gold>"
+    line2: "<gray>우클릭 · 54칸 개인 보관함</gray>"
 
 # ------------------------------------------------------------
 # 메시지 (MiniMessage)
@@ -708,6 +730,25 @@ messages:
   shop-npc-info-none: "<gray>등록된 출석 상점 NPC가 없습니다.</gray> <yellow>/roycore shop setnpc</yellow> <gray>(OP)</gray>"
   shop-npc-info-registered: "<gray>출석 상점 NPC: <white>{npc}</white> · 등록자 <white>{by}</white></gray>"
   info-shop-npc: "<gray>상점 NPC: <white>{shopnpc}</white></gray>"
+  shop-npc-sneak-hint: "<yellow>Shift + 우클릭</yellow> <gray>으로 상점을 엽니다</gray>"
+
+  # ---- 1.6.0 공용 개인 금고 (/roycore vault) ----
+  roycore-help-11: "<yellow>/roycore vault <register|unregister|info|cleardisplays></yellow> <dark_gray>-</dark_gray> <gray>공용 개인 금고 등록/해제/목록/유령 표시 정리 (OP)</gray>"
+  vault-usage: "<yellow>/roycore vault <register|unregister|info|cleardisplays></yellow>"
+  vault-register-success: "<green>개인 금고로 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  vault-register-already: "<yellow>이 블록은 이미 개인 금고로 등록되어 있습니다.</yellow> <gray>({world} {x}, {y}, {z})</gray>"
+  vault-register-no-block: "<red>바라보는 블록이 없습니다. 금고로 등록할 블록을 6블록 이내로 바라보고 실행하세요.</red>"
+  vault-register-failed: "<red>개인 금고 등록 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
+  vault-unregister-success: "<green>개인 금고 등록을 해제했습니다.</green> <gray>({world} {x}, {y}, {z} · 보관 데이터는 유지)</gray>"
+  vault-unregister-not-registered: "<gray>바라보는 블록은 등록된 개인 금고가 아닙니다.</gray>"
+  vault-unregister-failed: "<red>개인 금고 등록 해제 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
+  vault-info-none: "<gray>등록된 개인 금고가 없습니다.</gray> <yellow>/roycore vault register</yellow> <gray>(OP)</gray>"
+  vault-info-header: "<gradient:#7f5af0:#2cb67d><bold>개인 금고</bold></gradient> <gray>({count}곳)</gray>"
+  vault-info-entry: "<gray>- <white>{world} {x}, {y}, {z}</white> · 등록자 <white>{by}</white></gray>"
+  vault-cleardisplays-result: "<green>개인 금고 표시 엔티티를 정리했습니다.</green> <gray>(유령 {ghost}개 · 중복 {duplicate}개 제거 · 유지 {kept}개)</gray>"
+  vault-cleardisplays-none: "<green>정리할 개인 금고 표시 엔티티가 없습니다.</green> <gray>(유지 {kept}개)</gray>"
+  vault-block-protected: "<red>등록된 개인 금고 블록은 부술 수 없습니다.</red> <gray>(관리자: <white>/roycore vault unregister</white> 후 해제)</gray>"
+  info-vault: "<gray>개인 금고: <white>{vault}</white></gray>"
   command-return-blocked: "<red>이 월드에서는 명령어로 마을에 이동할 수 없습니다.</red> <gray>귀환 주문서 또는 마을 포탈을 사용해 주세요.</gray>"
   haven-block-protected: "<red>Haven 월드에서는 블록을 설치하거나 부술 수 없습니다.</red>"
   reset-usage: "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"

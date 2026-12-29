@@ -19,6 +19,7 @@ import com.roy.roycore.tower.TowerBoardListener;
 import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownListener;
 import com.roy.roycore.town.TownService;
+import com.roy.roycore.vault.VaultService;
 import com.roy.roycore.util.RoyCoreKeys;
 import com.roy.roycore.world.WorldProtectionListener;
 import java.sql.SQLException;
@@ -56,6 +57,7 @@ public final class RoyCorePlugin extends JavaPlugin {
     private TowerService towerService;
     private TowerBoardListener towerBoardListener;
     private ShopNpcService shopNpcService;
+    private VaultService vaultService;
     private WorldProtectionListener worldProtectionListener;
 
     public static RoyCorePlugin getInstance() {
@@ -120,6 +122,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         // 1.5.1: 출석 상점 고정 NPC (/roycore shop setnpc|removenpc · roycore_shop_npc 테이블)
         shopNpcService = new ShopNpcService(this);
         shopNpcService.load();
+        // 1.6.0: 공용 개인 금고(54칸 · 엔더상자 방식 DB 창고 · TextDisplay 표시)
+        vaultService = new VaultService(this);
+        vaultService.load();
         worldProtectionListener = new WorldProtectionListener(this);
 
         registerCommand("roycore", new RoyCoreCommand(this));
@@ -134,11 +139,14 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(townListener, this);
         getServer().getPluginManager().registerEvents(towerBoardListener, this);
         getServer().getPluginManager().registerEvents(shopNpcService, this);
+        getServer().getPluginManager().registerEvents(vaultService, this);
         getServer().getPluginManager().registerEvents(worldProtectionListener, this);
 
         portalItemFactory.registerRecipes();
         // 1.5.1: 기동 1초 뒤 상점 NPC 확인 + 이후 5초마다 점검
         shopNpcService.start();
+        // 1.6.0: 기동 1초 뒤 개인 금고 표시 확인 + 이후 5초마다 유령/중복 정리
+        vaultService.start();
         getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피(조합 가능: 주문서="
                 + portalItemFactory.isScrollCraftEnabled() + ", 마을 포탈=" + portalItemFactory.isTownPortalCraftEnabled()
                 + "), 활성 마을 포탈 "
@@ -146,6 +154,7 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + attendanceAutoOpen.mode() + ", 마을=" + (townService.isRegistered() ? "등록됨" : "미등록")
                 + ", 탑 게시판=" + (towerService.isRegistered() ? "등록됨" : "미등록")
                 + ", 상점 NPC=" + (shopNpcService.hasNpc() ? "등록됨" : "미등록")
+                + ", 개인 금고=" + vaultService.count() + "곳"
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -164,6 +173,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (shopNpcService != null) {
             shopNpcService.stop();
+        }
+        if (vaultService != null) {
+            vaultService.shutdown();
         }
         if (portalService != null) {
             portalService.shutdown();
@@ -307,6 +319,11 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.5.1: 고정 출석 상점 NPC 서비스 (/roycore shop setnpc|removenpc). */
     public ShopNpcService getShopNpcService() {
         return shopNpcService;
+    }
+
+    /** 1.6.0: 공용 개인 금고 서비스 (/roycore vault register|unregister|info|cleardisplays). */
+    public VaultService getVaultService() {
+        return vaultService;
     }
 
     // ------------------------------------------------------------------

@@ -1156,7 +1156,12 @@ public final class RpgConfig {
 
     public String egoSwordName(String egoId) {
         return getString(egoWeaponBase(egoId) + ".name",
-                "<gradient:#f97316:#dc2626><bold>🔥 화염 에고 검</bold></gradient>");
+                "<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>");
+    }
+
+    /** 0.10.3: config.yml {@code ego.npc.require-sneak} (기본 true — 키가 없어도 true로 동작). */
+    public boolean egoNpcRequireSneak() {
+        return getBoolean("ego.npc.require-sneak", true);
     }
 
     /** 단계(0~5)에 맞는 item_model 키 문자열 (tier 0: 0~2강 · tier 1: 3~4강 · tier 2: 5강). */

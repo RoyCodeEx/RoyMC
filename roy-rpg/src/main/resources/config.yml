@@ -1,5 +1,8 @@
 # ============================================================
-#  RoyRPG 0.10.2 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.10.3 설정 (Paper 26.3 / Java 25)
+#  - 0.10.3 변경(기본값): 에고 검 이름 [에고] 적염도 + lore 첫 줄 '등급: 에고' · NPC Shift+우클릭 조건 ego.npc.require-sneak(기본 true)
+#      · 기존 config.yml의 이름도 반영되도록 config-version 12 → 13 (0.10.2 config는 config-v0.10.2.bak.yml로 백업 후 교체)
+#      · 새 메시지 ego-npc-sneak-hint · skipped=no_sneak 로그
 #  - 0.10.2 변경(기본값): 대장장이 NPC 500ms 재오픈 디바운스 + [NPC-DEBUG] 1줄 진단 로그 (debug.npc-interact-log 기본 ON · config-version 12 유지)
 #      · OP(player.isOp)는 무기 숙련도 레벨을 무시하고 모든 기본 무기 스킬·에고 검을 사용 (일반 유저 제한 유지)
 #      · /roy 관리자 GUI → 플레이어 관리 → 무기 계열 개별 조정 (검 / 도끼·철퇴 / 활·석궁 / 창·삼지창)
@@ -76,7 +79,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 12
+config-version: 13
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1109,7 +1112,7 @@ ego:
       material: "NETHERITE_SWORD"
       # 착용/사용 요구: 검(SWORD) 숙련도
       required-sword-level: 20
-      name: "<gradient:#f97316:#dc2626><bold>🔥 화염 에고 검</bold></gradient>"
+      name: "<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>"
       # Paper 26.3 ItemMeta#setItemModel 키 (0~2강 / 3~4강 / 5강)
       item-models:
         tier0: "roymc:ego_sword_01"
@@ -1191,6 +1194,10 @@ ego:
     # Citizens 없이 RoyRPG가 직접 소환하는 무적·무음 고정 NPC
     type: "VILLAGER"
     name: "<gold><bold>⚒ 대장장이</bold></gold>"
+    # 0.10.3: true(기본)면 Shift(웅크리기)를 누른 상태에서 우클릭해야 대장장이 GUI를 엽니다.
+    #   - 커서만 올려도 오는 호버 이벤트(PlayerInteractAtEntityEvent)로 GUI가 열리는 현상을 막습니다.
+    #   - false면 예전처럼 Shift 없이 우클릭해도 열립니다. (키가 없어도 기본값 true)
+    require-sneak: true
   anvil:
     # /royrpg ego setanvil 로 등록한 모루 우클릭 시 바닐라 모루 대신 에고 강화 전용 GUI를 엽니다
     enabled: true
@@ -1433,6 +1440,7 @@ messages:
   ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|material|fragment|stone> [수량] [강화단계]</yellow>"
   ego-npc-set: "<green>대장장이 NPC를 이 위치에 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
   ego-npc-removed: "<gray>등록된 대장장이 NPC를 제거했습니다.</gray>"
+  ego-npc-sneak-hint: "<yellow>Shift + 우클릭</yellow> <gray>으로 대장장이를 엽니다</gray>"
   ego-npc-not-set: "<gray>등록된 대장장이 NPC가 없습니다.</gray>"
   ego-anvil-set: "<green>강화 모루를 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
   ego-anvil-not-anvil: "<red>바라보는 블록이 모루(ANVIL/CHIPPED_ANVIL/DAMAGED_ANVIL)가 아닙니다.</red>"

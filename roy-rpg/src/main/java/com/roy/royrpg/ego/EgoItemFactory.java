@@ -187,6 +187,7 @@ public final class EgoItemFactory {
                 : "<gray>귀속: <aqua>" + ownerDisplayName(ownerUuid) + "</aqua></gray>";
 
         List<String> lore = new ArrayList<>();
+        lore.add("<gold>등급: <bold>에고</bold></gold>");
         lore.add("<dark_gray>에고 무기 · 화염</dark_gray>");
         lore.add("<gray>강화 단계: <gold>" + level + " / " + max + "</gold></gray>");
         lore.add(ownerLine);
@@ -279,8 +280,8 @@ public final class EgoItemFactory {
                     "<gray>강화 실패 시에도 1개가 소모되며, 단계는 내려가지 않습니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");
             default -> List.of(
-                    "<gray>대장장이에게 가져가면 <white>화염 에고 검</white>을 만듭니다.</gray>",
-                    "<gray>제작 비율: 재료 <yellow>" + costSword + "개</yellow> → 화염 에고 검 1자루</gray>",
+                    "<gray>대장장이에게 가져가면 <white>" + swordPlainName(RpgConfig.EGO_FLAME_SWORD) + "</white>를 만듭니다.</gray>",
+                    "<gray>제작 비율: 재료 <yellow>" + costSword + "개</yellow> → " + swordPlainName(RpgConfig.EGO_FLAME_SWORD) + " 1자루</gray>",
                     "<gray>무한의 탑 10층 최초 돌파 보상으로 받습니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");
         };

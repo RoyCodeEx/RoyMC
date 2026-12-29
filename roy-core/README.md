@@ -1,9 +1,30 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 코어 플러그인 (v1.5.2)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 공용 개인 금고 코어 플러그인 (v1.6.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
 
 > **소속 모듈**: 이 문서는 `RoyMC` 모노레포의 1차 코어 모듈 **`roy-core/`** 문서입니다. 저장소 전체 구조·공통 빌드·새 모듈 활성화 방법은 루트 [`README.md`](../README.md)를 참고하세요.
+
+---
+
+## 0. 1.6.0 변경 요약 (1.5.2 → 1.6.0 — 공용 개인 금고 + 상점 NPC Shift+우클릭)
+
+**RoyRPG 0.10.3**과 함께 배포합니다. `config-version: 11` 유지(기존 1.5.2 `config.yml`은 백업·교체 없이 그대로 사용 — 새 키는 없어도 기본값으로 동작) · DB에 `roycore_vault_blocks` · `roycore_vault_data` 2개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다.
+
+| 항목 | 내용 |
+|---|---|
+| 공용 개인 금고 (54칸) | `/roycore vault register`(OP)가 바라보는 블록(6블록 이내 · 어떤 블록이든)을 등록. 등록된 블록을 **누가 우클릭하든 본인 전용 54칸 창고**가 열립니다(엔더상자 방식 · `VaultHolder`). 내용은 플레이어 UUID별 `roycore_vault_data`에 `ItemStack.serializeItemsAsBytes` / `deserializeItemsFromBytes`로 저장(PDC·인챈트·`item_model`·강화·`ego_uid` 완전 보존). `PlayerInteractEvent`(`RIGHT_CLICK_BLOCK` · 주손만 · `HIGHEST` · `ignoreCancelled=false`) — 호버 오발 0%. `InventoryCloseEvent`에서 즉시 저장 · `onDisable` 시 열린 금고 모두 저장 후 닫기. |
+| 금고 보호 | `BlockBreakEvent` / `EntityExplodeEvent` / `BlockExplodeEvent`에서 등록 블록 보호(OP도 `unregister` 후 파괴). |
+| 표시 + 유령 방지 | 블록 위 `+1.35`에 `TextDisplay` 1개(`✦ 개인 금고` / `우클릭 · 54칸 개인 보관함` · `CENTER` · 반투명 배경 · 영구). PDC `roycore:vault_display`(값 `world\|x\|y\|z\|MATERIAL`)가 붙은 엔티티만 관리 — **GravesX 등 다른 플러그인의 Display는 건드리지 않음**. 기동 1초 뒤 + 5초마다 로드된 청크 기준으로 0개면 생성·2개 이상이면 1개만 유지·등록 외 좌표/깨진 블록은 제거. |
+| 명령어 | `/roycore vault register\|unregister\|info\|cleardisplays` (OP · `roycore.admin` · 도움말 `roycore-help-11` · 탭 완성 · `/roycore info`에 `개인 금고: N곳`). `cleardisplays`는 전 월드(로드된 청크)의 `roycore:vault_display` 표시 중 유령/중복을 정리하고 개수를 보고. |
+| 상점 NPC Shift+우클릭 | `PlayerInteractEntityEvent`에서 `shop.npc.require-sneak`(기본 `true` · 키가 없어도 true)이고 웅크리지 않았으면 GUI를 열지 않고 `[NPC-DEBUG] shop ... skipped=no_sneak` 로그 + 액션바 힌트 `Shift + 우클릭으로 상점을 엽니다`(플레이어별 1.5초 쿨다운). Shift 상태면 기존 500ms 디바운스 후 정상 오픈(`skipped=ok`). |
+| `config-version` | **11 유지** — 새 `shop.npc.require-sneak` · `vault.*` · `messages.vault-*`/`shop-npc-sneak-hint`/`info-vault`/`roycore-help-11` 키는 없어도 코드 내장 기본값으로 동작합니다. 새 기본 `config.yml`이 필요하면 기존 파일을 백업하고 삭제 후 재시작하세요. |
+| 공개 API | `RoyCorePlugin.getVaultService()` → `VaultService`(`isVault(Block)` · `vaults()` · `count()` · `register/unregister` · `openVault` · `loadContents/saveContents` · `reconcile` · `clearDisplays`) · `RoyCoreKeys.vaultDisplay()` |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **101/101 PASS** + 1.5.2·0.10.2 config/DB 승계 **15/15 PASS** (예외 0건 · 컴파일 경고 0건) |
+
+> **업그레이드 참고 (1.5.2 → 1.6.0)**
+> - RoyCore `config.yml`은 그대로입니다(백업 없음). 새 금고/힌트 메시지는 코드 기본값으로 동작하며, 직접 바꾸려면 `plugins/RoyCore/config.yml`에 해당 키를 추가하세요.
+> - DB에는 `roycore_vault_blocks` · `roycore_vault_data`만 추가되며 기존 데이터는 그대로입니다. OP가 금고로 쓸 블록을 바라보고 `/roycore vault register` → `TextDisplay` 1개 자동 생성.
 
 ---
 
@@ -409,6 +430,10 @@ export JAVA_HOME=/path/to/jdk-25
 | **`/roycore town register [반경]`** | **1.4.0** 보고 있는 독서대(`LECTERN`)를 마을 게시판으로 등록(기본 반경 32, 최대 256) | `roycore.admin` |
 | **`/roycore town unregister`** | **1.4.0** 마을 등록 해제(`registered_at=0` → 미등록/비활성) | `roycore.admin` |
 | **`/roycore town info`** | **1.4.0** 마을 게시판 좌표·반경·등록자 확인 | `roycore.admin` |
+| **`/roycore vault register`** | **1.6.0** 보고 있는 블록(6블록 이내)을 공용 개인 금고로 등록 + `TextDisplay` 1개 생성 | `roycore.admin` |
+| **`/roycore vault unregister`** | **1.6.0** 보고 있는 등록 금고 해제 + 표시 제거(보관 데이터 유지) | `roycore.admin` |
+| **`/roycore vault info`** | **1.6.0** 등록 금고 목록·좌표·개수 | `roycore.admin` |
+| **`/roycore vault cleardisplays`** | **1.6.0** 유령/중복 `roycore:vault_display` 표시 정리(다른 플러그인 Display 제외) | `roycore.admin` |
 | `/roycore setspawn` | (호환 별칭) `portal setdest`와 동일 + 안내 문구 | `roycore.admin` |
 | `/roycore portal give <플레이어> [수량]` | (호환 별칭) 귀환 주문서 지급 | `roycore.admin` |
 | `/roycore reload` | `config.yml` 다시 불러오기(활성 마을 포탈은 닫힘) | `roycore.admin` |
@@ -421,7 +446,9 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **7** (1.3.0 파일은 `config-v1.3.0.bak.yml`, 1.2.2 파일은 `config-v1.2.2.bak.yml`로 자동 백업 후 교체, 1.2.1은 `config-v1.2.1.bak.yml`, 1.2.0은 `config-v1.2.0.bak.yml`, 1.1.0은 `config-v1.1.0.bak.yml`, 1.0.0은 `config-v1.0.0.bak.yml`, DB 유지)
+- `config-version`: **11** (1.5.1에서 11로 올림 · 1.6.0 유지) — 11 미만의 구버전 파일은 자동 백업 후 교체됩니다(10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지). 1.6.0은 11 유지로 기존 1.5.2 설정을 백업 없이 그대로 쓰며, 새 키(`shop.npc.require-sneak`, `vault.*`, 새 메시지)는 없어도 기본값으로 동작합니다.
+- `vault.*` **(1.6.0 신규)**: `inventory-title`, `display.height`(1.35), `display.line1`, `display.line2` — 선택 키(없어도 기본값 동작)
+- `shop.npc.*` **(1.5.1 / 1.6.0)**: `enabled`, `type`, `name`, **`require-sneak: true`**(1.6.0 — Shift 없이 우클릭 시 미오픈 + `skipped=no_sneak` + 액션바 힌트 1.5초 쿨다운)
 - `worlds.*` **(1.4.0 신규)**: `haven: "Haven"`, `homestead: "Homestead"`, `frontier: "Frontier"`, `core-gameplay: ["Haven","Homestead","Frontier"]`, `disabled: ["Arcade","Atelier"]`(한 줄 추가로 분리 월드 즉시 제외), `haven-block-protect: true`(Haven 일반 유저 블록 설치/파괴 차단 · `roycore.admin` 바이패스)
 - `town.*` **(1.4.0 신규)**: `default-radius: 32`, `max-radius: 256` — 게시판 좌표는 `roycore_town` 테이블(명령어로 등록)
 - `portal.command-return-admin-bypass`: **true** (1.4.0 신규) — `/portal back` 같은 명령어 마을 복귀를 `roycore.admin`에게 허용
@@ -470,6 +497,8 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 | `roycore_portal_town_spot` | `/roycore portal settownspot` 마을 슬롯 중심 좌표 |
 | `roycore_portal_return_region` | `/roycore portal setreturn` 모서리 1·2 좌표 |
 | `roycore_portal_scroll_map` | **(1.2.1 신규)** 귀환 주문서 `FILLED_MAP` 고정 `map-id` (한 행, `id = 1`). 재시작 후 같은 그림 복원용 |
+| `roycore_vault_blocks` | **(1.6.0 신규)** 공용 개인 금고 블록 — `(world, x, y, z)` PK, `registered_by`, `registered_at` (여러 곳 등록 가능) |
+| `roycore_vault_data` | **(1.6.0 신규)** 플레이어별 54칸 보관함 — `player_uuid` PK, `contents_blob`(`ItemStack.serializeItemsAsBytes`), `updated_at` |
 | `roycore_town` | **(1.4.0 신규)** 마을 등록 — `id` PK(기본 마을 `1`, 향후 확장 가능), `world`, `board_x/board_y/board_z`(등록된 게시판 독서대 좌표 = 마을 중심), `radius`(기본 32), `registered_by`, `registered_at`(`0`이면 미등록/비활성) |
 
 - 두 달력 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가되므로 1.1.0 DB에 그대로 붙습니다. 기존 테이블·행은 수정하지 않습니다.
@@ -558,6 +587,16 @@ ReturnScrollMapManager scrollMap = core.getReturnScrollMapManager();
 MapView scrollMapView = scrollMap.mapView();          // 없으면 지연 생성
 int scrollMapId = scrollMap.mapId();                   // DB에 저장된 고정 map-id
 boolean customMap = core.getPortalItemFactory().scrollCustomMap();
+
+// (1.6.0) 공용 개인 금고
+VaultService vault = core.getVaultService();
+vault.register(block, player.getName());         // OP 등록 (RegisterResult: SUCCESS / ALREADY / FAILED)
+vault.unregister(block);                         // 해제 (보관 데이터 유지)
+vault.isVault(block);                            // 등록 금고 블록인지
+ItemStack[] contents = vault.loadContents(uuid); // 54칸 복원
+vault.saveContents(uuid, contents);
+VaultService.ClearResult clr = vault.clearDisplays(); // ghost / duplicate / kept
+NamespacedKey vaultDisplayKey = core.getKeys().vaultDisplay(); // roycore:vault_display
 ```
 
 - 1.2.0에서도 1.1.0 public 시그니처(`getBalance`, `addCoins`, `trySpendCoins`, `grantItemSafely`, `grantItemsSafely`, `countPendingItems`, `claimPendingRewards`, `withdrawCoins`, `createCoinItem`, `isAttendanceCoin`, `depositHeldCoin(Player, ItemStack)`, `AttendanceShop.registerHandler/registerGuard`, `PortalService`, `PortalItemFactory` 등)는 그대로 유지됩니다.

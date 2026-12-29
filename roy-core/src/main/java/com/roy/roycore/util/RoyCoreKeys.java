@@ -70,4 +70,9 @@ public final class RoyCoreKeys {
     public NamespacedKey shopNpc() {
         return get("shop_npc");
     }
+
+    /** 1.6.0: 개인 금고 TextDisplay 표식 (roycore:vault_display · 값 = 대상 블록 좌표/재질 문자열). */
+    public NamespacedKey vaultDisplay() {
+        return get("vault_display");
+    }
 }

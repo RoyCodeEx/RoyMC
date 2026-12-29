@@ -166,6 +166,26 @@ public final class DatabaseManager {
                 registered_by TEXT,
                 registered_at INTEGER NOT NULL DEFAULT 0
             )
+            """,
+            // 1.6.0: 공용 개인 금고 블록 (여러 곳 등록 가능 · 블록 좌표가 기본키)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_vault_blocks (
+                world TEXT NOT NULL,
+                x INTEGER NOT NULL,
+                y INTEGER NOT NULL,
+                z INTEGER NOT NULL,
+                registered_by TEXT,
+                registered_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (world, x, y, z)
+            )
+            """,
+            // 1.6.0: 개인 금고 54칸 보관함 (플레이어당 1행 · ItemStack[] 바이트 직렬화)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_vault_data (
+                player_uuid TEXT PRIMARY KEY,
+                contents_blob BLOB,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
             """
     };
 
