@@ -1114,11 +1114,32 @@ public final class RpgConfig {
     }
 
     // ------------------------------------------------------------------
-    // 0.10.0 화염 에고 무기 (ego.*)
+    // 0.10.0 → 0.11.0 에고 무기 4종 (ego.* · ego.weapons.<id>.*)
     // ------------------------------------------------------------------
     public static final String EGO_FLAME_SWORD = "flame_sword";
+    public static final String EGO_THUNDER_AXE = "thunder_axe";
+    public static final String EGO_FROST_BOW = "frost_bow";
+    public static final String EGO_JINCHEON = "jincheon";
+
     public static final String EGO_SKILL_FLAME_PATH = "flame_path";
     public static final String EGO_SKILL_FLAME_WHIRLWIND = "flame_whirlwind";
+    public static final String EGO_SKILL_CHAIN_LIGHTNING = "chain_lightning";
+    public static final String EGO_SKILL_THUNDER_STRIKE = "thunder_strike";
+    public static final String EGO_SKILL_FROST_BURST = "frost_burst";
+    public static final String EGO_SKILL_FROST_FIELD = "frost_field";
+    public static final String EGO_SKILL_SHOCKWAVE = "shockwave";
+    public static final String EGO_SKILL_CHEONBUNG = "cheonbung";
+
+    /** 0.11.0: 에고 스킬 키(스네이크) → config 키(케밥). */
+    public static final java.util.Map<String, String> EGO_SKILL_CONFIG_KEYS = java.util.Map.of(
+            EGO_SKILL_FLAME_PATH, "flame-path",
+            EGO_SKILL_FLAME_WHIRLWIND, "flame-whirlwind",
+            EGO_SKILL_CHAIN_LIGHTNING, "chain-lightning",
+            EGO_SKILL_THUNDER_STRIKE, "thunder-strike",
+            EGO_SKILL_FROST_BURST, "frost-burst",
+            EGO_SKILL_FROST_FIELD, "frost-field",
+            EGO_SKILL_SHOCKWAVE, "shockwave",
+            EGO_SKILL_CHEONBUNG, "cheonbung");
 
     private static final double[] EGO_DEFAULT_CHANCE = {0.90, 0.75, 0.55, 0.35, 0.20};
     private static final int[] EGO_DEFAULT_ATTACK_BONUS = {1, 2, 3, 4, 6};
@@ -1136,8 +1157,19 @@ public final class RpgConfig {
     }
 
     private String egoWeaponBase(String egoId) {
-        String id = egoId == null || egoId.isBlank() ? EGO_FLAME_SWORD : egoId.toLowerCase(java.util.Locale.ROOT);
+        String id = egoId == null || egoId.isBlank()
+                ? EGO_FLAME_SWORD : egoId.toLowerCase(java.util.Locale.ROOT);
         return "ego.weapons." + id;
+    }
+
+    /** 0.11.0: ego ID의 코드 정의(없으면 적염도 기본값을 쓰도록 null). */
+    private com.roy.royrpg.ego.EgoWeapon egoDef(String egoId) {
+        return com.roy.royrpg.ego.EgoWeapon.byIdOrNull(egoId);
+    }
+
+    private com.roy.royrpg.ego.EgoWeapon egoDefOrFlame(String egoId) {
+        com.roy.royrpg.ego.EgoWeapon def = egoDef(egoId);
+        return def == null ? com.roy.royrpg.ego.EgoWeapon.FLAME_SWORD : def;
     }
 
     public boolean egoWeaponEnabled(String egoId) {
@@ -1145,18 +1177,23 @@ public final class RpgConfig {
     }
 
     public Material egoSwordMaterial(String egoId) {
-        String raw = getString(egoWeaponBase(egoId) + ".material", "NETHERITE_SWORD");
+        String fallback = egoDefOrFlame(egoId).defaultMaterial().name();
+        String raw = getString(egoWeaponBase(egoId) + ".material", fallback);
         Material material = raw == null ? null : Material.matchMaterial(raw.trim());
+        if (material == null) {
+            material = Material.matchMaterial(fallback);
+        }
         return material == null ? Material.NETHERITE_SWORD : material;
     }
 
+    /** 착용/사용에 필요한 무기 숙련도 레벨 (기본 20 — 검·도끼·활 모두 공통). */
     public int egoRequiredLevel(String egoId) {
-        return Math.max(1, getInt(egoWeaponBase(egoId) + ".required-sword-level", 20));
+        return Math.max(1, getInt(egoWeaponBase(egoId) + ".required-sword-level",
+                egoDefOrFlame(egoId).defaultRequiredLevel()));
     }
 
     public String egoSwordName(String egoId) {
-        return getString(egoWeaponBase(egoId) + ".name",
-                "<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>");
+        return getString(egoWeaponBase(egoId) + ".name", egoDefOrFlame(egoId).defaultName());
     }
 
     /** 0.10.3: config.yml {@code ego.npc.require-sneak} (기본 true — 키가 없어도 true로 동작). */
@@ -1173,17 +1210,19 @@ public final class RpgConfig {
     }
 
     public String egoItemModel(String egoId, int tier) {
+        com.roy.royrpg.ego.EgoWeapon def = egoDefOrFlame(egoId);
         String base = egoWeaponBase(egoId) + ".item-models.";
         return switch (tier) {
-            case 2 -> getString(base + "tier2", "roymc:ego_sword_01_t2");
-            case 1 -> getString(base + "tier1", "roymc:ego_sword_01_t1");
-            default -> getString(base + "tier0", "roymc:ego_sword_01");
+            case 2 -> getString(base + "tier2", def.defaultTier2Model());
+            case 1 -> getString(base + "tier1", def.defaultTier1Model());
+            default -> getString(base + "tier0", def.defaultTier0Model());
         };
     }
 
     /** 타격 사거리 보너스 (블록). 0.0이면 미적용. */
     public double egoReachBonus(String egoId) {
-        double value = getDouble(egoWeaponBase(egoId) + ".reach-bonus", 2.0);
+        double def = egoDefOrFlame(egoId).defaultReachBonus();
+        double value = getDouble(egoWeaponBase(egoId) + ".reach-bonus", def);
         return value > 0.0 && Double.isFinite(value) ? Math.min(16.0, value) : 0.0;
     }
 
@@ -1199,28 +1238,52 @@ public final class RpgConfig {
     }
 
     public int egoAttackFireTicks(String egoId) {
-        return Math.max(0, getInt(egoWeaponBase(egoId) + ".attack.fire-ticks", 80));
+        int def = egoDefOrFlame(egoId).isFlameSword() ? 80 : 0;
+        return Math.max(0, getInt(egoWeaponBase(egoId) + ".attack.fire-ticks", def));
     }
 
     public double egoAttackBonusDamage(String egoId) {
-        return Math.max(0.0, getDouble(egoWeaponBase(egoId) + ".attack.bonus-damage", 2.0));
+        return Math.max(0.0, getDouble(egoWeaponBase(egoId) + ".attack.bonus-damage",
+                egoDefOrFlame(egoId).defaultAttackBonus()));
     }
 
     public boolean egoAttackAffectPlayers(String egoId) {
         return getBoolean(egoWeaponBase(egoId) + ".attack.affect-players", false);
     }
 
+    /** 0.11.0: {@code ego.weapons.<id>.<path>} 실수 설정 (감전·방어무시·휩쓸기 등). */
+    public double egoWeaponDouble(String egoId, String path, double def) {
+        return getDouble(egoWeaponBase(egoId) + "." + path, def);
+    }
+
+    /** 0.11.0: {@code ego.weapons.<id>.<path>} 정수 설정. */
+    public int egoWeaponInt(String egoId, String path, int def) {
+        return getInt(egoWeaponBase(egoId) + "." + path, def);
+    }
+
+    /** 0.11.0: {@code ego.weapons.<id>.<path>} 불리언 설정. */
+    public boolean egoWeaponBoolean(String egoId, String path, boolean def) {
+        return getBoolean(egoWeaponBase(egoId) + "." + path, def);
+    }
+
     private String egoSkillBase(String egoId, String skillKey) {
-        String key = switch (skillKey == null ? "" : skillKey.toLowerCase(java.util.Locale.ROOT)) {
-            case "flame_path", "flame-path" -> "flame-path";
-            case "flame_whirlwind", "flame-whirlwind" -> "flame-whirlwind";
-            default -> skillKey == null ? "" : skillKey.toLowerCase(java.util.Locale.ROOT);
-        };
+        String raw = skillKey == null ? "" : skillKey.trim().toLowerCase(java.util.Locale.ROOT);
+        String key = EGO_SKILL_CONFIG_KEYS.getOrDefault(raw, raw.replace('_', '-'));
         return egoWeaponBase(egoId) + ".skills." + key;
     }
 
+    /** 쿨타임 기본값(초) — 스킬별 0.11.0 기본 표 (config의 cooldown-seconds가 있으면 그 값 우선). */
     public double egoSkillCooldownSeconds(String egoId, String skillKey) {
-        double def = EGO_SKILL_FLAME_WHIRLWIND.equals(skillKey) ? 15.0 : 10.0;
+        double def = switch (skillKey == null ? "" : skillKey) {
+            case EGO_SKILL_FLAME_WHIRLWIND -> 15.0;
+            case EGO_SKILL_CHAIN_LIGHTNING -> 10.0;
+            case EGO_SKILL_THUNDER_STRIKE -> 15.0;
+            case EGO_SKILL_FROST_BURST -> 8.0;
+            case EGO_SKILL_FROST_FIELD -> 15.0;
+            case EGO_SKILL_SHOCKWAVE -> 10.0;
+            case EGO_SKILL_CHEONBUNG -> 18.0;
+            default -> 10.0;
+        };
         return Math.max(0.0, getDouble(egoSkillBase(egoId, skillKey) + ".cooldown-seconds", def));
     }
 
@@ -1230,6 +1293,10 @@ public final class RpgConfig {
 
     public int egoSkillInt(String egoId, String skillKey, String key, int def) {
         return getInt(egoSkillBase(egoId, skillKey) + "." + key, def);
+    }
+
+    public boolean egoSkillBoolean(String egoId, String skillKey, String key, boolean def) {
+        return getBoolean(egoSkillBase(egoId, skillKey) + "." + key, def);
     }
 
     public int egoMaxLevel(String egoId) {
@@ -1292,7 +1359,7 @@ public final class RpgConfig {
         String fallback = switch (itemType) {
             case "fragment" -> "<light_purple><bold>✦ 각성석 파편</bold></light_purple>";
             case "stone" -> "<gradient:#f59e0b:#fde68a><bold>✦ 각성석</bold></gradient>";
-            default -> "<gold><bold>🔥 화염 에고 검 재료</bold></gold>";
+            default -> "<gold><bold>🔥 에고 무기 재료</bold></gold>";
         };
         return getString("ego.items." + itemType + ".name", fallback);
     }

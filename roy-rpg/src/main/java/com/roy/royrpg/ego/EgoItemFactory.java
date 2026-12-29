@@ -23,22 +23,22 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * 0.10.0 화염 에고 무기·아이템 3종 생성/판별 팩토리.
+ * 0.10.0 → 0.11.0 에고 무기 4종([에고] 적염도 · 천뢰부 · 빙월궁 · 진천)·에고 아이템 3종 생성/판별 팩토리.
  *
  * <p>모든 PDC 키는 {@code roymc:} 네임스페이스입니다.</p>
  * <ul>
- *   <li>{@code roymc:ego_id} — 에고 ID ({@code "flame_sword"})</li>
- *   <li>{@code roymc:ego_type} — {@code "sword"}</li>
+ *   <li>{@code roymc:ego_id} — 에고 ID ({@code flame_sword} / {@code thunder_axe} / {@code frost_bow} / {@code jincheon})</li>
+ *   <li>{@code roymc:ego_type} — 기존 적염도 {@code "sword"} (호환 유지) · 0.11.0 신규 3종 {@code "weapon"}</li>
  *   <li>{@code roymc:ego_level} — 강화 단계 (0~5, INTEGER)</li>
  *   <li>{@code roymc:ego_uid} — 아이템 고유 UUID (STRING)</li>
  *   <li>{@code roymc:owner_uuid} — 귀속된 플레이어 UUID (STRING, 미귀속이면 빈 문자열)</li>
  *   <li>{@code roymc:ego_item_type} — {@code "material"} / {@code "fragment"} / {@code "stone"}</li>
  * </ul>
  *
- * <p>item_model 3단계: 0~2강 {@code roymc:ego_sword_01} · 3~4강 {@code roymc:ego_sword_01_t1} ·
- * 5강 {@code roymc:ego_sword_01_t2}. 리소스팩을 적용하지 않아도 바닐라 검으로 정상 동작합니다.</p>
+ * <p>item_model 3단계: 0~2강 {@code _01} · 3~4강 {@code _01_t1} · 5강 {@code _01_t2}
+ * (무기별 베이스는 {@link EgoWeapon} 참고). 리소스팩을 적용하지 않아도 바닐라 무기로 정상 동작합니다.</p>
  *
- * <p>타격 사거리: {@code ego.weapons.flame_sword.reach-bonus}(기본 2.0) → Paper 26.3
+ * <p>타격 사거리: {@code ego.weapons.<id>.reach-bonus} → Paper 26.3
  * {@link Attribute#ENTITY_INTERACTION_RANGE} {@link AttributeModifier}
  * ({@link EquipmentSlotGroup#MAINHAND} · {@link AttributeModifier.Operation#ADD_NUMBER}).</p>
  */
@@ -52,11 +52,22 @@ public final class EgoItemFactory {
     public static final NamespacedKey PDC_OWNER_UUID = new NamespacedKey(NS, "owner_uuid");
     public static final NamespacedKey PDC_EGO_ITEM_TYPE = new NamespacedKey(NS, "ego_item_type");
     public static final NamespacedKey PDC_EGO_NPC = new NamespacedKey(NS, "ego_npc");
+    /** 0.11.0: 빙월궁 화살 불필요용 임시 화살 태그 (값 = 주입한 플레이어 UUID). */
+    public static final NamespacedKey PDC_EGO_TEMP_ARROW = new NamespacedKey(NS, "ego_temp_arrow");
+    /** 0.11.0: 빙월궁/빙월궁 스킬 화살 표식 (값 = 해제 스킬키 또는 "normal"). */
+    public static final NamespacedKey PDC_EGO_FROST_ARROW = new NamespacedKey(NS, "ego_frost_arrow");
+    /** 0.11.0: 진천 전용 필드 화살 표식. */
+    public static final NamespacedKey PDC_EGO_FROST_FIELD_ARROW = new NamespacedKey(NS, "ego_frost_field_arrow");
 
     /** 타격 사거리 AttributeModifier 키 (roymc:ego_reach_bonus). */
     public static final NamespacedKey MODIFIER_REACH = new NamespacedKey(NS, "ego_reach_bonus");
+    /** 0.11.0: 진천 공격력 AttributeModifier 키 (roymc:ego_jincheon_damage). */
+    public static final NamespacedKey MODIFIER_JINCHEON_DAMAGE = new NamespacedKey(NS, "ego_jincheon_damage");
+    /** 0.11.0: 진천 느린 공속 AttributeModifier 키 (roymc:ego_jincheon_speed). */
+    public static final NamespacedKey MODIFIER_JINCHEON_SPEED = new NamespacedKey(NS, "ego_jincheon_speed");
 
-    public static final String TYPE_SWORD = "sword";
+    public static final String TYPE_SWORD = EgoWeapon.TYPE_SWORD;
+    public static final String TYPE_WEAPON = EgoWeapon.TYPE_WEAPON;
     public static final String ITEM_MATERIAL = "material";
     public static final String ITEM_FRAGMENT = "fragment";
     public static final String ITEM_STONE = "stone";
@@ -74,17 +85,28 @@ public final class EgoItemFactory {
     }
 
     // ------------------------------------------------------------------
-    // 에고 검
+    // 에고 무기 (4종 공용)
     // ------------------------------------------------------------------
 
-    /** 화염 에고 검 1자루 (새 ego_uid · 지정 단계 · 지정 귀속 상태). */
+    /** 에고 무기 1자루 (새 ego_uid · 지정 단계 · 지정 귀속 상태). */
     public ItemStack createSword(String egoId, int level, String ownerUuid) {
-        return createSword(egoId, clampLevel(egoId, level), ownerUuid, UUID.randomUUID());
+        return createWeapon(egoId, level, ownerUuid, UUID.randomUUID());
     }
 
-    /** 화염 에고 검 1자루 (ego_uid 지정). */
+    /** 에고 무기 1자루 (ego_uid 지정). */
     public ItemStack createSword(String egoId, int level, String ownerUuid, UUID egoUid) {
-        String id = normalizeEgoId(egoId);
+        return createWeapon(egoId, level, ownerUuid, egoUid);
+    }
+
+    /** 0.11.0: 에고 무기 1자루 생성 (egoId = flame_sword | thunder_axe | frost_bow | jincheon). */
+    public ItemStack createWeapon(String egoId, int level, String ownerUuid) {
+        return createWeapon(egoId, level, ownerUuid, UUID.randomUUID());
+    }
+
+    /** 0.11.0: 에고 무기 1자루 생성 (ego_uid 지정). */
+    public ItemStack createWeapon(String egoId, int level, String ownerUuid, UUID egoUid) {
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        String id = def.id();
         int safeLevel = clampLevel(id, level);
         String owner = ownerUuid == null ? "" : ownerUuid;
         UUID uid = egoUid == null ? UUID.randomUUID() : egoUid;
@@ -100,15 +122,16 @@ public final class EgoItemFactory {
         }
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         pdc.set(PDC_EGO_ID, PersistentDataType.STRING, id);
-        pdc.set(PDC_EGO_TYPE, PersistentDataType.STRING, TYPE_SWORD);
+        pdc.set(PDC_EGO_TYPE, PersistentDataType.STRING, def.egoType());
         pdc.set(PDC_EGO_LEVEL, PersistentDataType.INTEGER, safeLevel);
         pdc.set(PDC_EGO_UID, PersistentDataType.STRING, uid.toString());
         pdc.set(PDC_OWNER_UUID, PersistentDataType.STRING, owner);
-        // 0.10.3: 에고 검은 내구도 무한(setUnbreakable) + 강화 단계별 glint(0~2강 OFF · 3강 이상 ON)
+        // 0.10.3: 에고 무기 내구도 무한(setUnbreakable) + 강화 단계별 glint(0~2강 OFF · 3강 이상 ON)
         applyUnbreakable(meta);
         applyAuraGlint(meta, safeLevel);
         applyItemModel(meta, cfg().egoItemModel(id, cfg().egoModelTier(safeLevel)));
         applyReachModifier(meta, id);
+        applyWeaponAttributes(meta, id);
         item.setItemMeta(meta);
         return item;
     }
@@ -127,18 +150,23 @@ public final class EgoItemFactory {
     }
 
     /**
-     * 0.10.3: 이미 만들어진 에고 검(구버전 포함)의 내구도 무한·피해 0·단계별 glint를 제자리에서 보정합니다.
+     * 0.10.3: 이미 만들어진 에고 무기(구버전 포함)의 내구도 무한·피해 0·단계별 glint를 제자리에서 보정합니다.
      * 강화·귀속·평타(allowUse) 시 호출되며, 바뀐 내용이 있으면 true를 반환합니다.
      */
     public boolean ensureSwordState(ItemStack sword) {
-        if (!isEgoSword(sword)) {
+        return ensureWeaponState(sword);
+    }
+
+    /** 0.11.0: 에고 무기 상태 보정 (내구도 무한·피해 0·glint). */
+    public boolean ensureWeaponState(ItemStack weapon) {
+        if (!isEgoWeapon(weapon)) {
             return false;
         }
-        ItemMeta meta = sword.getItemMeta();
+        ItemMeta meta = weapon.getItemMeta();
         if (meta == null) {
             return false;
         }
-        int level = level(sword);
+        int level = level(weapon);
         Boolean wantGlint = level >= 3 ? Boolean.TRUE : Boolean.FALSE;
         boolean changed = false;
         if (!meta.isUnbreakable()) {
@@ -155,52 +183,57 @@ public final class EgoItemFactory {
             changed = true;
         }
         if (changed) {
-            sword.setItemMeta(meta);
+            weapon.setItemMeta(meta);
         }
         return changed;
     }
 
-    /** 기존 에고 검 ItemStack의 표시·item_model·PDC를 현재 PDC 값 기준으로 다시 만듭니다(제자리 갱신). */
+    /** 기존 에고 무기 ItemStack의 표시·item_model·PDC를 현재 PDC 값 기준으로 다시 만듭니다(제자리 갱신). */
     public ItemStack refreshSword(ItemStack sword) {
-        if (!isEgoSword(sword)) {
-            return sword;
+        return refreshWeapon(sword);
+    }
+
+    /** 0.11.0: 기존 에고 무기 ItemStack을 PDC 값 기준으로 다시 만듭니다. */
+    public ItemStack refreshWeapon(ItemStack weapon) {
+        if (!isEgoWeapon(weapon)) {
+            return weapon;
         }
-        String egoId = egoId(sword);
-        int level = level(sword);
-        String owner = ownerUuidRaw(sword);
-        UUID uid = egoUuid(sword);
-        ItemStack fresh = createSword(egoId, level, owner, uid == null ? UUID.randomUUID() : uid);
-        sword.setType(fresh.getType());
-        sword.setItemMeta(fresh.getItemMeta());
-        return sword;
+        String egoId = egoId(weapon);
+        int level = level(weapon);
+        String owner = ownerUuidRaw(weapon);
+        UUID uid = egoUuid(weapon);
+        ItemStack fresh = createWeapon(egoId, level, owner, uid == null ? UUID.randomUUID() : uid);
+        weapon.setType(fresh.getType());
+        weapon.setItemMeta(fresh.getItemMeta());
+        return weapon;
     }
 
     /** 강화 단계를 바꾸고 표시를 갱신합니다. */
-    public ItemStack setLevel(ItemStack sword, int level) {
-        if (!isEgoSword(sword)) {
-            return sword;
+    public ItemStack setLevel(ItemStack weapon, int level) {
+        if (!isEgoWeapon(weapon)) {
+            return weapon;
         }
-        String id = egoId(sword);
+        String id = egoId(weapon);
         int safeLevel = clampLevel(id, level);
-        ItemMeta meta = sword.getItemMeta();
+        ItemMeta meta = weapon.getItemMeta();
         if (meta != null) {
             meta.getPersistentDataContainer().set(PDC_EGO_LEVEL, PersistentDataType.INTEGER, safeLevel);
-            sword.setItemMeta(meta);
+            weapon.setItemMeta(meta);
         }
-        return refreshSword(sword);
+        return refreshWeapon(weapon);
     }
 
     /** 귀속 플레이어를 기록하고 표시를 갱신합니다. */
-    public ItemStack bindOwner(ItemStack sword, UUID owner) {
-        if (!isEgoSword(sword) || owner == null) {
-            return sword;
+    public ItemStack bindOwner(ItemStack weapon, UUID owner) {
+        if (!isEgoWeapon(weapon) || owner == null) {
+            return weapon;
         }
-        ItemMeta meta = sword.getItemMeta();
+        ItemMeta meta = weapon.getItemMeta();
         if (meta != null) {
             meta.getPersistentDataContainer().set(PDC_OWNER_UUID, PersistentDataType.STRING, owner.toString());
-            sword.setItemMeta(meta);
+            weapon.setItemMeta(meta);
         }
-        return refreshSword(sword);
+        return refreshWeapon(weapon);
     }
 
     private int clampLevel(String egoId, int level) {
@@ -210,28 +243,24 @@ public final class EgoItemFactory {
 
     /** 이름 + (1강 이상) {@code +N} 접미사. */
     public String swordDisplayName(String egoId, int level) {
-        String base = cfg().egoSwordName(normalizeEgoId(egoId));
+        String base = cfg().egoSwordName(EgoWeapon.byId(egoId).id());
         return level > 0 ? base + " <gold>+" + level + "</gold>" : base;
     }
 
     /** 메시지용 평문 이름 (MiniMessage 색상 제거 · 단계 접미사 없음). */
     public String swordPlainName(String egoId) {
-        return Msg.plain(Msg.parse(cfg().egoSwordName(normalizeEgoId(egoId)), Map.of()));
+        return Msg.plain(Msg.parse(cfg().egoSwordName(EgoWeapon.byId(egoId).id()), Map.of()));
     }
 
     private List<String> buildLore(String egoId, int level, String ownerUuid) {
         RpgConfig c = cfg();
-        RpgConfig cfg = c;
-        int max = cfg.egoMaxLevel(egoId);
-        int attackBonus = cfg.egoAttackBonusAt(egoId, level);
-        int cooldownPercent = (int) Math.round((1.0 - cfg.egoCooldownMultiplier(egoId, level)) * 100.0);
-        double reach = cfg.egoReachBonus(egoId);
-        int required = cfg.egoRequiredLevel(egoId);
-        int pathLen = (int) Math.round(cfg.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "length", 5.0));
-        double pathSec = cfg.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "duration-seconds", 3.0);
-        double whirlRadius = cfg.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "radius", 3.5);
-        double whirlSec = cfg.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "duration-seconds", 2.5);
-        int rotations = cfg.egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "rotations", 3);
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        String id = def.id();
+        int max = c.egoMaxLevel(id);
+        int attackBonus = c.egoAttackBonusAt(id, level);
+        int cooldownPercent = (int) Math.round((1.0 - c.egoCooldownMultiplier(id, level)) * 100.0);
+        double reach = c.egoReachBonus(id);
+        int required = c.egoRequiredLevel(id);
 
         String ownerLine = ownerUuid == null || ownerUuid.isBlank()
                 ? "<gray>귀속: <white>미귀속</white></gray> <dark_gray>(처음 사용하는 플레이어에게 귀속됩니다)</dark_gray>"
@@ -239,30 +268,93 @@ public final class EgoItemFactory {
 
         List<String> lore = new ArrayList<>();
         lore.add("<gold>등급: <bold>에고</bold></gold>");
-        lore.add("<dark_gray>에고 무기 · 화염</dark_gray>");
+        lore.add("<dark_gray>에고 무기 · " + elementLabel(def) + "</dark_gray>");
         lore.add("<gray>강화 단계: <gold>" + level + " / " + max + "</gold></gray>");
         lore.add(ownerLine);
-        lore.add("<gray>추가 공격력: <red>+" + attackBonus + "</red></gray>");
+        lore.add("<gray>추가 공격력: <red>+" + attackBonus + "</red> <dark_gray>(강화 누적)</dark_gray></gray>");
         lore.add("<gray>쿨타임 감소: <aqua>-" + cooldownPercent + "%</aqua></gray>");
         if (reach > 0.0) {
             lore.add("<gray>사거리: <yellow>+" + trimNumber(reach) + "블록</yellow></gray>");
         }
         lore.add(SEPARATOR);
+        switch (def) {
+            case FLAME_SWORD -> appendFlameLore(lore, id, c);
+            case THUNDER_AXE -> appendThunderLore(lore, id, c);
+            case FROST_BOW -> appendFrostLore(lore, id, c);
+            case JINCHEON -> appendJincheonLore(lore, id, c);
+        }
+        lore.add("<gray>착용 조건: " + def.categoryLabel() + " 숙련도 <yellow>Lv." + required + "</yellow> 이상</gray>");
+        lore.add("<gray>강화: 강화 모루에서 각성석 " + c.egoEnhanceStoneCost(id) + "개로 시도 (최대 " + max + "강)</gray>");
+        return lore;
+    }
+
+    private static String elementLabel(EgoWeapon def) {
+        return switch (def) {
+            case FLAME_SWORD -> "화염";
+            case THUNDER_AXE -> "번개";
+            case FROST_BOW -> "냉기";
+            case JINCHEON -> "강철";
+        };
+    }
+
+    private void appendFlameLore(List<String> lore, String egoId, RpgConfig c) {
+        int pathLen = (int) Math.round(c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "length", 5.0));
+        double pathSec = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "duration-seconds", 3.0);
+        double whirlRadius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "radius", 3.5);
+        double whirlSec = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "duration-seconds", 2.5);
+        int rotations = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "rotations", 3);
         lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FLAME_PATH) + "</gold> <gray>— 전방 "
                 + pathLen + "블록 불길 장판 " + trimNumber(pathSec) + "초</gray>");
         lore.add("<gold>[우클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FLAME_WHIRLWIND) + "</gold> <gray>— 반경 "
                 + trimNumber(whirlRadius) + "블록 " + rotations + "바퀴 · " + trimNumber(whirlSec) + "초 (Shift 취소)</gray>");
         lore.add("<gray>일반 공격: 화염 속성 (발화 + 추가 피해)</gray>");
-        lore.add("<gray>착용 조건: 검 숙련도 <yellow>Lv." + required + "</yellow> 이상</gray>");
-        lore.add("<gray>강화: 강화 모루에서 각성석 1개로 시도 (최대 " + max + "강)</gray>");
-        return lore;
     }
 
+    private void appendThunderLore(List<String> lore, String egoId, RpgConfig c) {
+        int maxTargets = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "max-targets", 4);
+        double chainDamage = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "damage", 5.0);
+        int stepTicks = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "step-ticks", 2);
+        double radius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "radius", 3.0);
+        double strikeDamage = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "damage", 8.0);
+        int shockTicks = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "slow-ticks", 20);
+        lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_CHAIN_LIGHTNING) + "</gold> <gray>— 최대 "
+                + maxTargets + "명 연쇄 · " + trimNumber(stepTicks * 0.05) + "초 간격 · 피해 " + trimNumber(chainDamage) + "</gray>");
+        lore.add("<gold>[우클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_THUNDER_STRIKE) + "</gold> <gray>— 바라보는 곳에 벼락 (반경 "
+                + trimNumber(radius) + " · 피해 " + trimNumber(strikeDamage) + " · 둔화 " + trimNumber(shockTicks * 0.05) + "초)</gray>");
+        lore.add("<gray>일반 공격: 짧은 감전 (둔화 0.6초 + 추가 피해)</gray>");
+    }
+
+    private void appendFrostLore(List<String> lore, String egoId, RpgConfig c) {
+        int volley = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "shots", 3);
+        int interval = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "interval-ticks", 2);
+        double fieldSec = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "duration-seconds", 3.5);
+        double fieldRadius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "radius", 3.0);
+        lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FROST_BURST) + "</gold> <gray>— 조준선 일직선 "
+                + volley + "연발 (" + trimNumber(interval * 0.05) + "초 간격)</gray>");
+        lore.add("<gold>[Shift+좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FROST_FIELD) + "</gold> <gray>— 명중 지점에 "
+                + trimNumber(fieldSec) + "초 서리 장판 (반경 " + trimNumber(fieldRadius) + ")</gray>");
+        lore.add("<gray>일반 공격: 화살 불필요 · 얼음 화살 (서리 + 둔화)</gray>");
+    }
+
+    private void appendJincheonLore(List<String> lore, String egoId, RpgConfig c) {
+        double radius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "radius", 4.0);
+        double damage = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "damage", 6.0);
+        double duration = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "duration-seconds", 3.0);
+        double fieldRadius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "radius", 4.5);
+        lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_SHOCKWAVE) + "</gold> <gray>— 주변 "
+                + trimNumber(radius) + "블록 적 전체 넉백 + 피해 " + trimNumber(damage) + "</gray>");
+        lore.add("<gold>[우클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_CHEONBUNG) + "</gold> <gray>— 주변 "
+                + trimNumber(fieldRadius) + "블록 " + trimNumber(duration) + "초 도트뎀 + 중심 끌어당김</gray>");
+        lore.add("<gray>일반 공격: 느린 공속 · 강한 한 방 · 방어 일부 무시 · 휩쓸기</gray>");
+        lore.add("<gray>보조손 봉인: 진천을 든 동안 방패·토템 사용 불가</gray>");
+        lore.add("<gray>전용 인챈트: <light_purple>파쇄(SHATTER)</light_purple> 허용</gray>");
+    }
+
+    /** 스킬 표시 이름 (config {@code messages.ego-skill-<skill-key>}). */
     public String skillDisplayName(String skillKey) {
-        if (RpgConfig.EGO_SKILL_FLAME_WHIRLWIND.equals(skillKey)) {
-            return Msg.plain(Msg.raw(plugin, "ego-skill-flame-whirlwind", Map.of()));
-        }
-        return Msg.plain(Msg.raw(plugin, "ego-skill-flame-path", Map.of()));
+        String key = skillKey == null ? "" : skillKey.trim().toLowerCase(java.util.Locale.ROOT);
+        String messageKey = "ego-skill-" + key.replace('_', '-');
+        return Msg.plain(Msg.raw(plugin, messageKey, Map.of()));
     }
 
     /** 귀속 표시 이름 (오프라인 캐시 이름 → 없으면 짧은 UUID). */
@@ -310,6 +402,36 @@ public final class EgoItemFactory {
         meta.addAttributeModifier(Attribute.ENTITY_INTERACTION_RANGE, modifier);
     }
 
+    /**
+     * 0.11.0 진천 전용 장비 속성: 느린 공속(-3.35 → 초당 0.65회) + 높은 기본 공격력(+11 → 기본 12).
+     * 다른 에고 무기는 기본 바닐라(재료) 속성을 그대로 씁니다.
+     */
+    private void applyWeaponAttributes(ItemMeta meta, String egoId) {
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        if (!def.isJincheon()) {
+            return;
+        }
+        // 재료(네더라이트 검) 기본 모디파이어를 지우고 진천 전용 값으로 다시 고정합니다.
+        try {
+            meta.removeAttributeModifier(Attribute.ATTACK_SPEED);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        try {
+            meta.removeAttributeModifier(Attribute.ATTACK_DAMAGE);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        double damageModifier = cfg().egoWeaponDouble(egoId, "attack.damage-modifier", 11.0);
+        double speedModifier = cfg().egoWeaponDouble(egoId, "attack.attack-speed-modifier", -3.35);
+        meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(
+                MODIFIER_JINCHEON_DAMAGE, damageModifier,
+                AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+        meta.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(
+                MODIFIER_JINCHEON_SPEED, speedModifier,
+                AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+    }
+
     // ------------------------------------------------------------------
     // 에고 아이템 3종 (재료 · 파편 · 각성석)
     // ------------------------------------------------------------------
@@ -318,21 +440,21 @@ public final class EgoItemFactory {
     public ItemStack createItem(String itemType, int amount) {
         String type = normalizeItemType(itemType);
         RpgConfig c = cfg();
-        int costSword = c.egoSwordMaterialCost();
+        int costWeapon = c.egoSwordMaterialCost();
         int costStone = c.egoStoneFragmentCost();
         List<String> lore = switch (type) {
             case ITEM_FRAGMENT -> List.of(
-                    "<gray>5개를 모아 대장장이에게 가져가면 <white>각성석 1개</white>로 바꿉니다.</gray>",
+                    "<gray>" + costStone + "개를 모아 대장장이에게 가져가면 <white>각성석 1개</white>로 바꿉니다.</gray>",
                     "<gray>교환 비율: 파편 <yellow>" + costStone + "개</yellow> → 각성석 1개</gray>",
                     "<gray>무한의 탑 5층 단위 보스가 떨어뜨립니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");
             case ITEM_STONE -> List.of(
-                    "<gray>강화 모루에서 <white>에고 검 강화</white>에 1개씩 사용합니다.</gray>",
+                    "<gray>강화 모루에서 <white>에고 무기 강화</white>에 1개씩 사용합니다.</gray>",
                     "<gray>강화 실패 시에도 1개가 소모되며, 단계는 내려가지 않습니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");
             default -> List.of(
-                    "<gray>대장장이에게 가져가면 <white>" + swordPlainName(RpgConfig.EGO_FLAME_SWORD) + "</white>를 만듭니다.</gray>",
-                    "<gray>제작 비율: 재료 <yellow>" + costSword + "개</yellow> → " + swordPlainName(RpgConfig.EGO_FLAME_SWORD) + " 1자루</gray>",
+                    "<gray>대장장이에게 가져가면 <white>에고 무기 4종</white> 중 하나를 만듭니다.</gray>",
+                    "<gray>제작 비율: 재료 <yellow>" + costWeapon + "개</yellow> → 에고 무기 1자루</gray>",
                     "<gray>무한의 탑 10층 최초 돌파 보상으로 받습니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");
         };
@@ -368,7 +490,8 @@ public final class EgoItemFactory {
     // ------------------------------------------------------------------
 
     public static String normalizeEgoId(String egoId) {
-        return egoId == null || egoId.isBlank() ? RpgConfig.EGO_FLAME_SWORD : egoId.trim().toLowerCase(java.util.Locale.ROOT);
+        EgoWeapon def = EgoWeapon.byIdOrNull(egoId);
+        return def == null ? RpgConfig.EGO_FLAME_SWORD : def.id();
     }
 
     public static String normalizeItemType(String itemType) {
@@ -394,17 +517,31 @@ public final class EgoItemFactory {
         }
     }
 
+    /** 0.10.x 호환 이름 — 에고 무기 4종 공통 판별. */
     public boolean isEgoSword(ItemStack item) {
+        return isEgoWeapon(item);
+    }
+
+    /**
+     * 0.11.0: 에고 무기(적염도·천뢰부·빙월궁·진천)인지 판별.
+     * 기존 적염도 PDC {@code ego_type = "sword"}와 신규 {@code ego_type = "weapon"} 모두 인정합니다.
+     */
+    public boolean isEgoWeapon(ItemStack item) {
         if (item == null || item.getType().isAir() || !hasString(item, PDC_EGO_ID)) {
             return false;
         }
         String type = rawString(item, PDC_EGO_TYPE);
-        return TYPE_SWORD.equals(type);
+        if (TYPE_SWORD.equals(type) || TYPE_WEAPON.equals(type)) {
+            return true;
+        }
+        // 0.11.0: ego_type이 비어 있더라도 ego_id가 알려진 에고 무기면 인정합니다(구버전·수동 편집 대비).
+        String id = rawString(item, PDC_EGO_ID);
+        return id != null && EgoWeapon.byIdOrNull(id) != null;
     }
 
-    /** 에고 검·에고 아이템 3종 중 하나인지. */
+    /** 에고 무기·에고 아이템 3종 중 하나인지. */
     public boolean isEgoItem(ItemStack item) {
-        return isEgoSword(item) || itemType(item) != null;
+        return isEgoWeapon(item) || itemType(item) != null;
     }
 
     public String egoId(ItemStack item) {
@@ -413,6 +550,11 @@ public final class EgoItemFactory {
         }
         String id = rawString(item, PDC_EGO_ID);
         return id == null || id.isBlank() ? null : id;
+    }
+
+    /** 0.11.0: 아이템이 지정 에고 무기인지. */
+    public boolean isEgoWeapon(ItemStack item, String egoId) {
+        return isEgoWeapon(item) && egoId != null && egoId.equalsIgnoreCase(egoId(item));
     }
 
     public String egoType(ItemStack item) {
@@ -470,7 +612,7 @@ public final class EgoItemFactory {
     }
 
     public boolean isBound(ItemStack item) {
-        return isEgoSword(item) && !ownerUuidRaw(item).isBlank();
+        return isEgoWeapon(item) && !ownerUuidRaw(item).isBlank();
     }
 
     /** 에고 아이템 종류 (material|fragment|stone), 아니면 null. */

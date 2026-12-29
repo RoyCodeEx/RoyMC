@@ -43,6 +43,7 @@ import org.bukkit.inventory.ItemStack;
  *   <li><b>Shift 취소</b>: 휠윈드 중 웅크리기(Shift) 입력 시 즉시 취소.</li>
  * </ul>
  */
+@SuppressWarnings({"deprecation", "removal"})
 public final class EgoListener implements Listener {
     private final RoyRPGPlugin plugin;
     private final EgoService ego;
@@ -71,19 +72,19 @@ public final class EgoListener implements Listener {
             return;
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
-        if (!ego.items().isEgoSword(hand)) {
+        if (!ego.items().isEgoWeapon(hand)) {
             return;
         }
         String egoId = ego.items().egoId(hand);
         if (egoId == null || !cfg().egoWeaponEnabled(egoId)) {
             return;
         }
-        // 귀속(미귀속이면 이 공격 시도에서 귀속) + 검 숙련도 Lv.20 차단
+        // 귀속(미귀속이면 이 공격 시도에서 귀속) + 무기별 숙련도 Lv.20 차단
         if (!ego.allowUse(player, hand)) {
             event.setCancelled(true);
             return;
         }
-        // 스킬 피해(화염의 길·휠윈드 틱)에는 일반 공격 화염 속성을 중복 적용하지 않습니다.
+        // 스킬 피해(화염·전격·빙결·천붕 스킬 틱)에는 일반 공격 부가 효과를 중복 적용하지 않습니다.
         if (CombatState.currentSkill() != null) {
             return;
         }
@@ -94,11 +95,33 @@ public final class EgoListener implements Listener {
         if (living instanceof Player && !cfg().egoAttackAffectPlayers(egoId)) {
             return;
         }
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        if (def.isBow()) {
+            return; // 빙월궁은 활 — 근접 타격은 바닐라 그대로
+        }
         int level = ego.items().level(hand);
+        // 0.11.0 진천: 피해 일부 방어무시(방어도 감소분의 일부만 적용) — 보너스 피해를 더하기 전 기본 피해 기준
+        if (def.isJincheon()) {
+            double ignoreRatio = Math.max(0.0, Math.min(1.0,
+                    cfg().egoWeaponDouble(egoId, "attack.armor-ignore-ratio", 0.30)));
+            applyPartialArmorIgnore(event, ignoreRatio);
+        }
         double bonus = cfg().egoAttackBonusDamage(egoId) + cfg().egoAttackBonusAt(egoId, level);
         if (bonus > 0.0) {
             event.setDamage(event.getDamage() + bonus);
         }
+        switch (def) {
+            case FLAME_SWORD -> applyFlameAttackEffect(living, egoId);
+            case THUNDER_AXE -> applyThunderAttackEffect(living, egoId);
+            case JINCHEON -> applyJincheonAttackEffect(player, living, egoId, event.getDamage());
+            default -> {
+                // 빙월궁은 위에서 반환
+            }
+        }
+    }
+
+    /** 적염도 평타 — 대상 발화 + 화염 파티클/사운드. */
+    private void applyFlameAttackEffect(LivingEntity living, String egoId) {
         int fireTicks = cfg().egoAttackFireTicks(egoId);
         if (fireTicks > 0 && living.getFireTicks() < fireTicks) {
             living.setFireTicks(fireTicks);
@@ -112,6 +135,110 @@ public final class EgoListener implements Listener {
             }
         } catch (RuntimeException ignored) {
             // 파티클/사운드 실패는 피해에 영향 없음
+        }
+    }
+
+    /** 0.11.0 천뢰부 평타 — 짧은 감전 (0.5~1초 SLOWNESS 둔화, config attack.shock-ticks/shock-amplifier). */
+    private void applyThunderAttackEffect(LivingEntity living, String egoId) {
+        int shockTicks = Math.max(0, cfg().egoWeaponInt(egoId, "attack.shock-ticks", 12));
+        int shockAmp = Math.max(0, cfg().egoWeaponInt(egoId, "attack.shock-amplifier", 0));
+        if (shockTicks > 0) {
+            try {
+                living.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                        org.bukkit.potion.PotionEffectType.SLOWNESS, shockTicks, shockAmp, true, true, true));
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+        }
+        try {
+            Location at = living.getLocation().add(0, living.getHeight() * 0.5, 0);
+            if (at.getWorld() != null) {
+                at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 14, 0.3, 0.35, 0.3, 0.08);
+                at.getWorld().spawnParticle(Particle.END_ROD, at, 3, 0.2, 0.25, 0.2, 0.01);
+                at.getWorld().playSound(at, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.8f);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    /**
+     * 0.11.0 진천 평타 — 묵직한 타격 사운드 + 주변 휩쓸기 피해.
+     * (공격력 보너스·방어 일부 무시는 onAttack에서 이미 적용됨)
+     */
+    private void applyJincheonAttackEffect(Player player, LivingEntity victim, String egoId, double hitDamage) {
+        try {
+            Location at = victim.getLocation().add(0, victim.getHeight() * 0.5, 0);
+            if (at.getWorld() != null) {
+                at.getWorld().playSound(at, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.6f);
+                at.getWorld().playSound(at, Sound.BLOCK_ANVIL_LAND, 0.55f, 0.8f);
+                at.getWorld().spawnParticle(Particle.SWEEP_ATTACK, at, 1, 0.05, 0.05, 0.05, 0.0);
+                at.getWorld().spawnParticle(Particle.CRIT, at, 8, 0.25, 0.3, 0.25, 0.1);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        // 휩쓸기 기본 탑재 — 맞은 대상 주변으로 피해 확산
+        double radius = Math.max(0.5, cfg().egoWeaponDouble(egoId, "attack.sweep-radius", 2.5));
+        double ratio = Math.max(0.0, Math.min(2.0, cfg().egoWeaponDouble(egoId, "attack.sweep-damage-ratio", 0.35)));
+        double minDamage = Math.max(0.0, cfg().egoWeaponDouble(egoId, "attack.sweep-min-damage", 2.0));
+        if (ratio <= 0.0) {
+            return;
+        }
+        double sweepDamage = Math.max(minDamage, hitDamage * ratio);
+        if (sweepDamage <= 0.0) {
+            return;
+        }
+        boolean allowPvp = cfg().egoAttackAffectPlayers(egoId);
+        Location center = victim.getLocation();
+        if (center.getWorld() == null) {
+            return;
+        }
+        for (Entity entity : center.getWorld().getNearbyEntities(center, radius, radius, radius)) {
+            if (!(entity instanceof LivingEntity target) || target.equals(victim) || target.equals(player)) {
+                continue;
+            }
+            if (target instanceof ArmorStand || target.isDead() || !target.isValid()) {
+                continue;
+            }
+            if (!plugin.skills().isValidTarget(player, target)) {
+                continue;
+            }
+            if (target instanceof Player && !allowPvp) {
+                continue;
+            }
+            if (target.getLocation().distanceSquared(center) > radius * radius) {
+                continue;
+            }
+            plugin.skills().dealSkillDamage(player, target, sweepDamage,
+                    com.roy.royrpg.combat.CombatState.SkillSource.JINCHEON_SWEEP, false);
+        }
+    }
+
+    /**
+     * 0.11.0 진천 — 피해 일부 방어무시: 방어도(ARMOR) 감소분 중 {@code ignoreRatio} 비율만큼 무시합니다.
+     * (0.3이면 방어도 감소의 30%를 무시 → 방어도 감소의 70%만 적용)
+     */
+    private static void applyPartialArmorIgnore(EntityDamageByEntityEvent event, double ignoreRatio) {
+        if (ignoreRatio <= 0.0) {
+            return;
+        }
+        try {
+            if (!event.isApplicable(EntityDamageByEntityEvent.DamageModifier.ARMOR)) {
+                return;
+            }
+            // DamageModifier 값은 "최종 피해에 더해지는 증감분"입니다. 방어도 감소분(음수)의 일부만 남깁니다.
+            double armorDelta = event.getDamage(EntityDamageByEntityEvent.DamageModifier.ARMOR);
+            if (armorDelta >= 0.0) {
+                return; // 방어도로 줄어든 피해가 없으면 무시할 것도 없음
+            }
+            if (ignoreRatio >= 1.0) {
+                event.setDamage(EntityDamageByEntityEvent.DamageModifier.ARMOR, 0.0);
+            } else {
+                event.setDamage(EntityDamageByEntityEvent.DamageModifier.ARMOR, armorDelta * (1.0 - ignoreRatio));
+            }
+        } catch (RuntimeException ignored) {
+            // 모디파이어를 직접 못 바꾸는 경우에도 피해는 그대로 들어갑니다.
         }
     }
 

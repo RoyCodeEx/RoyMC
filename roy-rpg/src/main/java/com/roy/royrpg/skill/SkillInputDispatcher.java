@@ -201,9 +201,19 @@ public final class SkillInputDispatcher implements Listener {
                 && isInteractableBlock(event.getClickedBlock())) {
             return;
         }
-        // 0.10.0: 화염 에고 검을 들고 F 체인 대기 중이면 좌클릭 = 화염의 길 · 우클릭 = 화염 휠윈드
+        // 0.10.0 → 0.11.0: 에고 무기를 들고 F 체인 대기 중이면 무기별 좌/우 스킬 발동
         ItemStack hand = player.getInventory().getItemInMainHand();
-        if (plugin.egoService() != null && plugin.egoService().items().isEgoSword(hand)) {
+        if (plugin.egoService() != null && plugin.egoService().items().isEgoWeapon(hand)) {
+            com.roy.royrpg.ego.EgoWeapon def = com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(hand));
+            if (def.isBow()) {
+                // 빙월궁: 우클릭은 활 당기기(바닐라) — 대기만 해제하고 통과 · 좌클릭=얼음 연발 · Shift+좌클릭=얼음 장판
+                chain.disarm(player);
+                if (right) {
+                    return;
+                }
+                castEgoSkill(player, player.isSneaking() ? def.skillSecond() : def.skillFirst());
+                return;
+            }
             chain.disarm(player);
             if (right) {
                 // 우클릭의 아이템 사용(방패·음식 등)은 막습니다.
@@ -211,8 +221,7 @@ public final class SkillInputDispatcher implements Listener {
                 event.setUseInteractedBlock(Event.Result.DENY);
                 event.setUseItemInHand(Event.Result.DENY);
             }
-            castEgoSkill(player, right ? com.roy.royrpg.config.RpgConfig.EGO_SKILL_FLAME_WHIRLWIND
-                    : com.roy.royrpg.config.RpgConfig.EGO_SKILL_FLAME_PATH);
+            castEgoSkill(player, right ? def.skillSecond() : def.skillFirst());
             return;
         }
         if (right) {
@@ -268,12 +277,15 @@ public final class SkillInputDispatcher implements Listener {
             // 0.7.0: 대기 중 F → F 는 보류(아직 스킬 미정) — 미발동, 대기만 조용히 해제하고 짧게 안내합니다.
             chain.disarm(player);
             playChainSound(player, plugin.rpgConfig().fChainCancelSound(), plugin.rpgConfig().fChainCancelPitch());
+            ItemStack swapHand = player.getInventory().getItemInMainHand();
             boolean egoSword = plugin.egoService() != null
-                    && plugin.egoService().items().isEgoSword(player.getInventory().getItemInMainHand());
+                    && plugin.egoService().items().isEgoWeapon(swapHand);
             Msg.actionBar(player, plugin, "skill-chain-deferred", Map.of(
-                    "first", egoSword ? plugin.egoService().items().skillDisplayName("flame_path")
+                    "first", egoSword ? plugin.egoService().items().skillDisplayName(
+                                    com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(swapHand)).skillFirst())
                             : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.FIRST)),
-                    "second", egoSword ? plugin.egoService().items().skillDisplayName("flame_whirlwind")
+                    "second", egoSword ? plugin.egoService().items().skillDisplayName(
+                                    com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(swapHand)).skillSecond())
                             : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND))));
         } else {
             // F 한 번 → 스킬 입력 대기 시작 (window-ms)
@@ -283,12 +295,15 @@ public final class SkillInputDispatcher implements Listener {
                 plugin.skillHud().refreshNow(player);
             } else {
                 // HUD를 끈 서버에서도 대기 안내는 액션바로 보여 줍니다.
+                ItemStack hintHand = player.getInventory().getItemInMainHand();
                 boolean egoSword = plugin.egoService() != null
-                        && plugin.egoService().items().isEgoSword(player.getInventory().getItemInMainHand());
+                        && plugin.egoService().items().isEgoWeapon(hintHand);
                 Msg.actionBar(player, plugin, "skill-chain-armed-hint", Map.of(
-                        "first", egoSword ? plugin.egoService().items().skillDisplayName("flame_path")
+                        "first", egoSword ? plugin.egoService().items().skillDisplayName(
+                                        com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(hintHand)).skillFirst())
                                 : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.FIRST)),
-                        "second", egoSword ? plugin.egoService().items().skillDisplayName("flame_whirlwind")
+                        "second", egoSword ? plugin.egoService().items().skillDisplayName(
+                                        com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(hintHand)).skillSecond())
                                 : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND)),
                         "seconds", String.format("%.1f", plugin.rpgConfig().fChainWindowMillis() / 1000.0)));
             }
@@ -325,9 +340,11 @@ public final class SkillInputDispatcher implements Listener {
         }
         // 1회 소비: 대기를 닫고 좌클릭 = 1번 스킬(FIRST)을 발동합니다.
         chain.disarm(player);
-        // 0.10.0: 화염 에고 검 — 좌클릭(몹 타격) = 화염의 길
-        if (plugin.egoService() != null && plugin.egoService().items().isEgoSword(player.getInventory().getItemInMainHand())) {
-            castEgoSkill(player, com.roy.royrpg.config.RpgConfig.EGO_SKILL_FLAME_PATH);
+        // 0.10.0 → 0.11.0: 에고 무기 — 좌클릭(몹 타격) = 무기별 1번 스킬 (빙월궁 Shift+좌 = 얼음 장판)
+        ItemStack egoHand = player.getInventory().getItemInMainHand();
+        if (plugin.egoService() != null && plugin.egoService().items().isEgoWeapon(egoHand)) {
+            com.roy.royrpg.ego.EgoWeapon def = com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(egoHand));
+            castEgoSkill(player, def.isBow() && player.isSneaking() ? def.skillSecond() : def.skillFirst());
             return;
         }
         castChainSlot(player, category, ChainSlot.FIRST);
@@ -376,9 +393,27 @@ public final class SkillInputDispatcher implements Listener {
         InputPreset switchPreset = plugin.rpgConfig().skillSwitchPreset(category);
         // 좌클릭은 블록 파괴·스윙을 방해하지 않도록 이벤트를 취소하지 않습니다.
         boolean cancel = right;
-        // 0.10.0: 화염 에고 검 — direct 모드에서도 현재 선택 슬롯 기준 에고 스킬을 발동합니다.
+        // 0.10.0 → 0.11.0: 에고 무기 — direct 모드에서도 무기별 좌(1번)/우(2번) 스킬을 발동합니다.
+        ItemStack directHand = player.getInventory().getItemInMainHand();
         boolean egoSword = plugin.egoService() != null
-                && plugin.egoService().items().isEgoSword(player.getInventory().getItemInMainHand());
+                && plugin.egoService().items().isEgoWeapon(directHand);
+        if (egoSword) {
+            com.roy.royrpg.ego.EgoWeapon def = com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(directHand));
+            if (!def.isFlameSword()) {
+                if (def.isBow()) {
+                    if (right) {
+                        return; // 빙월궁 우클릭 = 바닐라 활 당기기
+                    }
+                    castEgoSkill(player, sneaking ? def.skillSecond() : def.skillFirst());
+                    return;
+                }
+                if (right) {
+                    event.setCancelled(true);
+                }
+                castEgoSkill(player, right ? def.skillSecond() : def.skillFirst());
+                return;
+            }
+        }
         if (cast.matchesClick(sneaking, right)) {
             if (egoSword) {
                 if (cancel) {

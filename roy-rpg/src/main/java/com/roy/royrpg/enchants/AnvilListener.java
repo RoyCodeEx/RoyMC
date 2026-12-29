@@ -97,7 +97,7 @@ public final class AnvilListener implements Listener {
         EnumSet<SpecialEnchant> existing = books.enchantsOn(first);
 
         String errorKey = null;
-        if (!enchant.matches(first.getType())) {
+        if (!enchant.matches(first)) { // 0.11.0: 파쇄는 진천(ego_id=jincheon)에만 추가 허용
             errorKey = "enchant-anvil-wrong-item";
         } else if (existing.contains(enchant)) {
             errorKey = "enchant-anvil-duplicate";

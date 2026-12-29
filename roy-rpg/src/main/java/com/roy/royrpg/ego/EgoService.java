@@ -197,8 +197,10 @@ public final class EgoService {
             bind(player, sword, egoId);
         }
         int required = cfg().egoRequiredLevel(egoId);
-        int current = plugin.weaponProficiency().level(player.getUniqueId(), WeaponCategory.SWORD);
-        // 0.10.2: OP(player.isOp)는 검 숙련도 레벨 미달(LEVEL_LOW)을 통과합니다.
+        // 0.11.0: 무기별 숙련도 계열 — 검(적염도·진천) / 도끼·철퇴(천뢰부) / 활·석궁(빙월궁)
+        WeaponCategory category = EgoWeapon.byId(egoId).category();
+        int current = plugin.weaponProficiency().level(player.getUniqueId(), category);
+        // 0.10.2: OP(player.isOp)는 숙련도 레벨 미달(LEVEL_LOW)을 통과합니다.
         // 타인 귀속(NOT_OWNER) 규칙과 일반 유저의 Lv.20 제한은 그대로 유지합니다.
         if (!player.isOp() && current < required) {
             deny(player, egoId, RoyEgoEquipDeniedEvent.REASON_LEVEL_LOW, "");
@@ -225,17 +227,42 @@ public final class EgoService {
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("RoyEgoBindEvent 처리 중 오류: " + ex.getMessage());
         }
-        playBindEffect(player);
+        playBindEffect(player, egoId);
         return uid;
     }
 
     private void playBindEffect(Player player) {
+        playBindEffect(player, RpgConfig.EGO_FLAME_SWORD);
+    }
+
+    /** 0.11.0: 무기별 귀속 연출 (화염/번개/냉기/강철). */
+    private void playBindEffect(Player player, String egoId) {
         try {
             Location at = player.getLocation().add(0, 1.0, 0);
             if (at.getWorld() != null) {
-                at.getWorld().spawnParticle(Particle.FLAME, at, 18, 0.4, 0.5, 0.4, 0.02);
-                at.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, at, 8, 0.3, 0.4, 0.3, 0.01);
-                at.getWorld().playSound(at, Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.2f);
+                switch (EgoWeapon.byId(egoId).auraStyle()) {
+                    case "thunder" -> {
+                        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 18, 0.4, 0.5, 0.4, 0.06);
+                        at.getWorld().spawnParticle(Particle.END_ROD, at, 6, 0.3, 0.4, 0.3, 0.02);
+                        at.getWorld().playSound(at, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.5f, 1.4f);
+                    }
+                    case "frost" -> {
+                        at.getWorld().spawnParticle(Particle.SNOWFLAKE, at, 18, 0.4, 0.5, 0.4, 0.04);
+                        at.getWorld().spawnParticle(Particle.WHITE_ASH, at, 8, 0.3, 0.4, 0.3, 0.02);
+                        at.getWorld().playSound(at, Sound.BLOCK_POWDER_SNOW_PLACE, 0.9f, 1.2f);
+                    }
+                    case "steel" -> {
+                        at.getWorld().spawnParticle(Particle.DUST, at, 18, 0.4, 0.5, 0.4, 0.0,
+                                new Particle.DustOptions(Color.fromRGB(212, 175, 55), 1.0f));
+                        at.getWorld().spawnParticle(Particle.CRIT, at, 10, 0.3, 0.4, 0.3, 0.1);
+                        at.getWorld().playSound(at, Sound.BLOCK_ANVIL_USE, 0.8f, 0.7f);
+                    }
+                    default -> {
+                        at.getWorld().spawnParticle(Particle.FLAME, at, 18, 0.4, 0.5, 0.4, 0.02);
+                        at.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, at, 8, 0.3, 0.4, 0.3, 0.01);
+                        at.getWorld().playSound(at, Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.2f);
+                    }
+                }
             }
         } catch (RuntimeException ignored) {
             // 파티클 실패는 기능에 영향 없음
@@ -252,8 +279,9 @@ public final class EgoService {
             return;
         }
         denyGates.put(gateKey, now);
+        EgoWeapon def = EgoWeapon.byId(egoId);
         int required = cfg().egoRequiredLevel(egoId);
-        int current = plugin.weaponProficiency().level(player.getUniqueId(), WeaponCategory.SWORD);
+        int current = plugin.weaponProficiency().level(player.getUniqueId(), def.category());
         String display = items.swordPlainName(egoId);
         if (RoyEgoEquipDeniedEvent.REASON_NOT_OWNER.equals(reason)) {
             Msg.actionBar(player, plugin, "ego-denied-not-owner", Map.of(
@@ -262,6 +290,7 @@ public final class EgoService {
         } else {
             Msg.actionBar(player, plugin, "ego-denied-level-low", Map.of(
                     "item", display,
+                    "category", def.categoryLabel(),
                     "required", String.valueOf(required),
                     "current", String.valueOf(current)));
         }
@@ -397,9 +426,20 @@ public final class EgoService {
     // 제작 · 교환 (대장장이 NPC GUI)
     // ------------------------------------------------------------------
 
-    /** 재료 5개 → 화염 에고 검 1자루 (미귀속). */
+    /** 재료 5개 → 화염 에고 검 1자루 (미귀속) — 0.10.x 호환 진입점. */
     public boolean craftSword(Player player) {
+        return craftWeapon(player, RpgConfig.EGO_FLAME_SWORD);
+    }
+
+    /** 0.11.0: 재료 5개 → 지정 에고 무기 1자루 (미귀속, 4종 공용). */
+    public boolean craftWeapon(Player player, String egoId) {
         if (player == null) {
+            return false;
+        }
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        String id = def.id();
+        if (!cfg().egoWeaponEnabled(id)) {
+            Msg.send(player, plugin, "ego-disabled", Map.of());
             return false;
         }
         RpgConfig c = cfg();
@@ -416,14 +456,18 @@ public final class EgoService {
                     "cost", String.valueOf(cost), "have", String.valueOf(have)));
             return false;
         }
-        String egoId = RpgConfig.EGO_FLAME_SWORD;
-        ItemStack sword = items.createSword(egoId, 0, "");
-        giveToPlayer(player, List.of(sword));
+        ItemStack weapon = items.createWeapon(id, 0, "");
+        giveToPlayer(player, List.of(weapon));
         Msg.send(player, plugin, "ego-craft-success", Map.of(
-                "item", items.swordDisplayName(egoId, 0), "cost", String.valueOf(cost)));
+                "item", items.swordDisplayName(id, 0), "cost", String.valueOf(cost)));
         try {
             player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.2f);
-            player.playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.1f);
+            switch (def.auraStyle()) {
+                case "thunder" -> player.playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.6f, 1.3f);
+                case "frost" -> player.playSound(player.getLocation(), Sound.BLOCK_POWDER_SNOW_PLACE, 0.9f, 1.2f);
+                case "steel" -> player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.7f, 0.6f);
+                default -> player.playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.1f);
+            }
         } catch (RuntimeException ignored) {
             // 무시
         }
@@ -563,6 +607,11 @@ public final class EgoService {
      * GUI에서만 호출하지만, 서버단에서 한 번 더 {@code player.isOp()}를 검증합니다.
      */
     public boolean grantOpTestItem(Player player, String itemType, boolean sword, int amount) {
+        return grantOpTestItem(player, itemType, sword ? RpgConfig.EGO_FLAME_SWORD : null, sword, amount);
+    }
+
+    /** 0.11.0: OP 전용 테스트 무료 지급 — 에고 무기는 무기 ID, 에고 아이템은 itemType으로 지정합니다. */
+    public boolean grantOpTestItem(Player player, String itemType, String egoId, boolean sword, int amount) {
         if (player == null) {
             return false;
         }
@@ -577,8 +626,9 @@ public final class EgoService {
         String unit;
         if (sword) {
             safeAmount = 1;
-            stacks = List.of(items.createSword(RpgConfig.EGO_FLAME_SWORD, 0, ""));
-            display = items.swordPlainName(RpgConfig.EGO_FLAME_SWORD);
+            String id = EgoWeapon.byId(egoId).id();
+            stacks = List.of(items.createWeapon(id, 0, ""));
+            display = items.swordPlainName(id);
             unit = "자루";
         } else {
             stacks = items.createItemStacks(itemType, safeAmount);

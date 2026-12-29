@@ -11,7 +11,10 @@ public final class CombatState {
         AXE_CRUSH("axe_crush"), AXE_QUAKE("axe_quake"),
         BOW_PIERCE("bow_pierce"), SPEAR_BIND("spear_bind"), SPEAR_WHIRL("spear_whirl"),
         FLAME_BLAST("flame_blast"), LANDING_SHOCKWAVE("landing_shockwave"),
-        FLAME_PATH("flame_path"), FLAME_WHIRLWIND("flame_whirlwind");
+        FLAME_PATH("flame_path"), FLAME_WHIRLWIND("flame_whirlwind"),
+        CHAIN_LIGHTNING("chain_lightning"), THUNDER_STRIKE("thunder_strike"),
+        FROST_BURST("frost_burst"), FROST_FIELD("frost_field"),
+        SHOCKWAVE("shockwave"), CHEONBUNG("cheonbung"), JINCHEON_SWEEP("jincheon_sweep");
 
         private final String id;
 

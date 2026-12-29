@@ -7,47 +7,65 @@ import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.protection.WorldGuard;
 import com.roy.royrpg.skill.SkillEffects;
 import com.roy.royrpg.util.Msg;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 /**
- * 0.10.0 화염 에고 무기 전용 스킬 2종.
+ * 에고 무기 4종 전용 스킬 8종.
  *
  * <ul>
- *   <li><b>화염의 길</b> ({@code flame_path}) — F 체인 대기 중 좌클릭. 전방 {@code length}블록(기본 5)
- *       불길 장판 {@code duration-seconds}초(기본 3초), {@code tick-interval-ticks}마다 틱 피해.
- *       <b>불 블록을 실제로 설치하지 않고</b> 파티클 + 히트박스 판정만 사용합니다(월드 손상 ZERO).</li>
- *   <li><b>화염 휠윈드</b> ({@code flame_whirlwind}) — F 체인 대기 중 우클릭. {@code duration-seconds}초(기본 2.5초)
- *       동안 자동 {@code rotations}바퀴(기본 3) 회전하며 반경 {@code radius}블록(기본 3.5) 지속 피해.
- *       <b>Shift(웅크리기) 입력 시 즉시 취소</b>.</li>
+ *   <li><b>적염도</b> — {@code flame_path}(좌) · {@code flame_whirlwind}(우) [0.10.0 그대로]</li>
+ *   <li><b>천뢰부</b> — {@code chain_lightning}(좌) : 플레이어 → 적 → 2 → 3 → 4번째 적을 2틱 간격 지그재그 전기 선으로 연결하며 피해+감전
+ *       · {@code thunder_strike}(우) : 바라보는 위치에 하늘 벼락(visual lightning + 범위 피해 + 둔화)</li>
+ *   <li><b>빙월궁</b> — {@code frost_burst}(좌) : 조준선 일직선 2틱 간격 3연발 · {@code frost_field}(Shift+좌) : 명중 위치에 서리 장판</li>
+ *   <li><b>진천</b> — {@code shockwave}(좌) : 주변 적 전체 넉백+피해 · {@code cheonbung}(우) : 약 3초 도트뎀 + 중심 끌어당김</li>
  * </ul>
  *
- * <p>발동할 때마다 {@link RoyEgoSkillEvent}({@code skillKey} = {@code "flame_path"} / {@code "flame_whirlwind"})를
- * 정확히 1회 발행합니다(휠윈드는 시작 시 1회). 쿨타임은 강화 단계에 따라 {@code 1 - 단계×0.05}(5강 -25%)로 줄어듭니다.</p>
+ * <p>발동할 때마다 {@link RoyEgoSkillEvent}({@code skillKey})를 정확히 1회 발행합니다.
+ * 쿨타임은 강화 단계에 따라 {@code 1 - 단계×0.05}(5강 -25%)로 줄어듭니다.</p>
  */
 public final class EgoSkillService {
     public enum CastOutcome {
         CAST, COOLDOWN, DENIED, BLOCKED, DISABLED
     }
 
+    private static final Color CHAIN_CYAN = Color.fromRGB(0x7CE8FF);
+    private static final Color CHAIN_WHITE = Color.fromRGB(0xFFFFFF);
+
     private final RoyRPGPlugin plugin;
     private final EgoService ego;
     private final Map<UUID, BukkitTask> whirlwinds = new ConcurrentHashMap<>();
     private final Map<UUID, BukkitTask> flamePaths = new ConcurrentHashMap<>();
+    private final Map<UUID, BukkitTask> cheonbungs = new ConcurrentHashMap<>();
+    /** 빙월궁 장판·천붕격·연쇄 번개 등 지속 스킬 태스크 (플레이어별 정리용). */
+    private final Map<UUID, List<BukkitTask>> activeTasks = new ConcurrentHashMap<>();
 
     public EgoSkillService(RoyRPGPlugin plugin, EgoService ego) {
         this.plugin = plugin;
@@ -63,8 +81,7 @@ public final class EgoSkillService {
     // ------------------------------------------------------------------
 
     /**
-     * 에고 스킬 발동. 메인핸드의 에고 검을 기준으로 귀속·숙련도·쿨타임을 검사하고 발동합니다.
-     * (SkillInputDispatcher의 f_chain/direct 분기에서 호출)
+     * 에고 스킬 발동. 메인핸드의 에고 무기를 기준으로 무기 소유 스킬인지·귀속·숙련도·쿨타임을 검사하고 발동합니다.
      */
     public CastOutcome cast(Player player, String skillKey) {
         if (player == null || skillKey == null) {
@@ -75,11 +92,16 @@ public final class EgoSkillService {
             return CastOutcome.DISABLED;
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
-        if (!ego.items().isEgoSword(hand)) {
+        if (!ego.items().isEgoWeapon(hand)) {
             return CastOutcome.DISABLED;
         }
         String egoId = ego.items().egoId(hand);
         if (egoId == null || !cfg().egoWeaponEnabled(egoId)) {
+            return CastOutcome.DISABLED;
+        }
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        // 0.11.0: 그 무기의 스킬만 발동합니다 (적염도=flame_path/flame_whirlwind 등).
+        if (!def.ownsSkill(key)) {
             return CastOutcome.DISABLED;
         }
         if (WorldGuard.isDisabled(plugin, player)) {
@@ -100,6 +122,12 @@ public final class EgoSkillService {
         boolean started = switch (key) {
             case RpgConfig.EGO_SKILL_FLAME_PATH -> startFlamePath(player, egoId, level, hand);
             case RpgConfig.EGO_SKILL_FLAME_WHIRLWIND -> startWhirlwind(player, egoId, level, hand);
+            case RpgConfig.EGO_SKILL_CHAIN_LIGHTNING -> startChainLightning(player, egoId, level);
+            case RpgConfig.EGO_SKILL_THUNDER_STRIKE -> startThunderStrike(player, egoId, level);
+            case RpgConfig.EGO_SKILL_FROST_BURST -> startFrostBurst(player, egoId, level);
+            case RpgConfig.EGO_SKILL_FROST_FIELD -> startFrostFieldShot(player, egoId, level);
+            case RpgConfig.EGO_SKILL_SHOCKWAVE -> startShockwave(player, egoId, level);
+            case RpgConfig.EGO_SKILL_CHEONBUNG -> startCheonbung(player, egoId, level);
             default -> false;
         };
         if (!started) {
@@ -121,10 +149,20 @@ public final class EgoSkillService {
         return cfg().egoSkillCooldownSeconds(egoId, normalizeSkillKey(skillKey)) * cfg().egoCooldownMultiplier(egoId, level);
     }
 
-    private static String normalizeSkillKey(String skillKey) {
+    /** 0.11.0: 스킬 키 정규화 (스네이크·케밥·한글 이름 모두 허용). */
+    public static String normalizeSkillKey(String skillKey) {
+        if (skillKey == null) {
+            return null;
+        }
         return switch (skillKey.trim().toLowerCase(java.util.Locale.ROOT)) {
             case RpgConfig.EGO_SKILL_FLAME_PATH, "flame-path", "화염의 길" -> RpgConfig.EGO_SKILL_FLAME_PATH;
             case RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "flame-whirlwind", "화염 휠윈드" -> RpgConfig.EGO_SKILL_FLAME_WHIRLWIND;
+            case RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "chain-lightning", "체인 라이트닝" -> RpgConfig.EGO_SKILL_CHAIN_LIGHTNING;
+            case RpgConfig.EGO_SKILL_THUNDER_STRIKE, "thunder-strike", "낙뢰 강타" -> RpgConfig.EGO_SKILL_THUNDER_STRIKE;
+            case RpgConfig.EGO_SKILL_FROST_BURST, "frost-burst", "얼음 연발" -> RpgConfig.EGO_SKILL_FROST_BURST;
+            case RpgConfig.EGO_SKILL_FROST_FIELD, "frost-field", "얼음 장판" -> RpgConfig.EGO_SKILL_FROST_FIELD;
+            case RpgConfig.EGO_SKILL_SHOCKWAVE, "충격파" -> RpgConfig.EGO_SKILL_SHOCKWAVE;
+            case RpgConfig.EGO_SKILL_CHEONBUNG, "천붕격" -> RpgConfig.EGO_SKILL_CHEONBUNG;
             default -> null;
         };
     }
@@ -133,8 +171,114 @@ public final class EgoSkillService {
         return player != null && whirlwinds.containsKey(player.getUniqueId());
     }
 
+    public boolean isFlamePathActive(Player player) {
+        return player != null && flamePaths.containsKey(player.getUniqueId());
+    }
+
+    public boolean isCheonbungActive(Player player) {
+        return player != null && cheonbungs.containsKey(player.getUniqueId());
+    }
+
+    /** 0.11.0: 플레이어에게 묶인 지속 태스크 등록 (연쇄 번개·장판·천붕격 등). */
+    private void trackTask(UUID playerId, BukkitTask task) {
+        if (playerId == null || task == null) {
+            return;
+        }
+        activeTasks.computeIfAbsent(playerId, id -> java.util.Collections.synchronizedList(new ArrayList<>())).add(task);
+    }
+
+    private void untrackTask(UUID playerId, BukkitTask task) {
+        if (playerId == null) {
+            return;
+        }
+        List<BukkitTask> list = activeTasks.get(playerId);
+        if (list != null) {
+            list.remove(task);
+            if (list.isEmpty()) {
+                activeTasks.remove(playerId);
+            }
+        }
+    }
+
+    /** 테스트·진단용: 플레이어에게 묶인 진행 중 지속 태스크 수. */
+    public int activeTaskCount(Player player) {
+        if (player == null) {
+            return 0;
+        }
+        List<BukkitTask> list = activeTasks.get(player.getUniqueId());
+        return list == null ? 0 : list.size();
+    }
+
     // ------------------------------------------------------------------
-    // 화염의 길 (flame_path)
+    // 공통 판정 헬퍼
+    // ------------------------------------------------------------------
+
+    private boolean allowPvp() {
+        return cfg().getBoolean("skills.pvp-allow-aoe", false);
+    }
+
+    private boolean validAoeTarget(Player player, LivingEntity target, boolean allowPvp) {
+        if (target == null || target.equals(player) || target.isDead() || !target.isValid()) {
+            return false;
+        }
+        if (!plugin.skills().isValidTarget(player, target)) {
+            return false;
+        }
+        return !(target instanceof Player) || allowPvp;
+    }
+
+    private static Location entityCenter(LivingEntity entity) {
+        return entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
+    }
+
+    /** center 주변 radius 안에서 가장 가까운 유효 적 (exclude 목록 제외). */
+    private LivingEntity findNearestTarget(Player player, Location center, double radius,
+                                           boolean allowPvp, List<LivingEntity> exclude) {
+        World world = center.getWorld();
+        if (world == null || radius <= 0) {
+            return null;
+        }
+        List<LivingEntity> candidates = new ArrayList<>();
+        for (Entity entity : world.getNearbyEntities(center, radius, radius, radius)) {
+            if (!(entity instanceof LivingEntity living)) {
+                continue;
+            }
+            if (exclude != null && exclude.contains(living)) {
+                continue;
+            }
+            if (!validAoeTarget(player, living, allowPvp)) {
+                continue;
+            }
+            if (entityCenter(living).distanceSquared(center) > radius * radius) {
+                continue;
+            }
+            candidates.add(living);
+        }
+        candidates.sort(Comparator.comparingDouble(e -> entityCenter(e).distanceSquared(center)));
+        return candidates.isEmpty() ? null : candidates.get(0);
+    }
+
+    private void applySlow(LivingEntity target, int ticks, int amplifier) {
+        if (ticks <= 0) {
+            return;
+        }
+        try {
+            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, Math.max(0, amplifier), true, true, true));
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    // ------------------------------------------------------------------
+    // [적염도] 화염의 길 (flame_path) — 0.10.0 그대로
     // ------------------------------------------------------------------
 
     private boolean startFlamePath(Player player, String egoId, int level, ItemStack hand) {
@@ -269,7 +413,7 @@ public final class EgoSkillService {
     }
 
     // ------------------------------------------------------------------
-    // 화염 휠윈드 (flame_whirlwind)
+    // [적염도] 화염 휠윈드 (flame_whirlwind) — 0.10.0 그대로
     // ------------------------------------------------------------------
 
     private boolean startWhirlwind(Player player, String egoId, int level, ItemStack hand) {
@@ -404,6 +548,591 @@ public final class EgoSkillService {
     }
 
     // ------------------------------------------------------------------
+    // [천뢰부] 체인 라이트닝 (chain_lightning) — 좌클릭
+    // ------------------------------------------------------------------
+
+    /**
+     * 플레이어 → 첫 적 → 2 → 3 → 4번째 적을 {@code step-ticks}(기본 2틱) 간격으로
+     * 지그재그 전기 선(DUST #7CE8FF · #FFFFFF + END_ROD)으로 실시간 연결하며 피해 + 감전을 줍니다.
+     * 바닐라 하늘 낙뢰(strikeLightning)는 사용하지 않습니다.
+     */
+    private boolean startChainLightning(Player player, String egoId, int level) {
+        double initialRange = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "initial-range", 8.0), 2.0, 24.0);
+        double jumpRange = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "jump-range", 5.0), 1.5, 16.0);
+        int maxTargets = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "max-targets", 4), 1, 8);
+        int stepTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "step-ticks", 2), 1, 20);
+        double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "damage", 5.0));
+        double falloff = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "damage-falloff", 0.85), 0.1, 1.0);
+        int slowTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "slow-ticks", 15));
+        int slowAmp = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "slow-amplifier", 0));
+        boolean allowPvp = allowPvp();
+
+        Location start = player.getEyeLocation().clone();
+        List<LivingEntity> chain = new ArrayList<>();
+        LivingEntity first = findNearestTarget(player, start, initialRange, allowPvp, chain);
+        if (first == null) {
+            Msg.actionBar(player, plugin, "skill-no-target", Map.of());
+            return false;
+        }
+        chain.add(first);
+        LivingEntity fromEntity = first;
+        while (chain.size() < maxTargets) {
+            LivingEntity next = findNearestTarget(player, entityCenter(fromEntity), jumpRange, allowPvp, chain);
+            if (next == null) {
+                break;
+            }
+            chain.add(next);
+            fromEntity = next;
+        }
+
+        // 세그먼트: [시작점 → chain[0]], [chain[0] → chain[1]], ...
+        List<Location> points = new ArrayList<>();
+        points.add(start.clone().add(player.getLocation().getDirection().normalize().multiply(0.6)));
+        for (LivingEntity target : chain) {
+            points.add(entityCenter(target).clone());
+        }
+        World world = player.getWorld();
+        world.playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.35f, 1.7f);
+        world.playSound(player.getLocation(), Sound.ITEM_TRIDENT_THUNDER, 0.5f, 1.5f);
+
+        UUID playerId = player.getUniqueId();
+        final BukkitTask[] taskRef = new BukkitTask[1];
+        BukkitRunnable runnable = new BukkitRunnable() {
+            int step = 0;
+
+            @Override
+            public void run() {
+                if (step >= chain.size()) {
+                    finish();
+                    return;
+                }
+                if (!player.isOnline()) {
+                    finish();
+                    return;
+                }
+                LivingEntity target = chain.get(step);
+                Location from = points.get(step);
+                Location to = target.isValid() && !target.isDead()
+                        ? entityCenter(target) : points.get(step + 1);
+                drawLightningBolt(world, from, to);
+                world.playSound(to, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.55f, 1.6f);
+                if (target.isValid() && !target.isDead()) {
+                    double scaled = damage * Math.pow(falloff, step);
+                    plugin.skills().dealSkillDamage(player, target, scaled, SkillSource.CHAIN_LIGHTNING, false);
+                    applySlow(target, slowTicks, slowAmp);
+                    SkillEffects.safe(world, Particle.ELECTRIC_SPARK, entityCenter(target), 12, 0.3, 0.4, 0.3, 0.08);
+                }
+                step++;
+                if (step >= chain.size()) {
+                    finish();
+                }
+            }
+
+            private void finish() {
+                cancel();
+                untrackTask(playerId, taskRef[0]);
+            }
+        };
+        BukkitTask task = runnable.runTaskTimer(plugin, 0L, stepTicks);
+        taskRef[0] = task;
+        trackTask(playerId, task);
+        return true;
+    }
+
+    /** 지그재그 전기 선 — 하늘색(#7CE8FF)·흰색(#FFFFFF) DUST + END_ROD. */
+    private void drawLightningBolt(World world, Location from, Location to) {
+        if (world == null || from == null || to == null) {
+            return;
+        }
+        Vector delta = to.toVector().subtract(from.toVector());
+        double length = delta.length();
+        if (length < 1E-4) {
+            return;
+        }
+        Vector dir = delta.clone().normalize();
+        Vector side = perpendicular(dir);
+        Vector up = dir.clone().crossProduct(side).normalize();
+        int points = Math.max(4, (int) Math.ceil(length * 5.0));
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        double sign = 1.0;
+        for (int i = 0; i <= points; i++) {
+            double t = i / (double) points;
+            double wave = (i == 0 || i == points) ? 0.0 : 0.22;
+            sign = -sign;
+            double ox = (random.nextDouble() - 0.5) * wave * 2.0 + sign * wave * 0.6;
+            double oy = (random.nextDouble() - 0.5) * wave * 2.0;
+            Location at = from.clone().add(delta.clone().multiply(t))
+                    .add(side.clone().multiply(ox)).add(up.clone().multiply(oy));
+            SkillEffects.safeData(world, Particle.DUST, at, 1, 0.0, 0.0, 0.0, 0.0,
+                    new Particle.DustOptions(CHAIN_CYAN, 0.85f));
+            SkillEffects.safeData(world, Particle.DUST, at.clone().add(0, 0.05, 0), 1, 0.0, 0.0, 0.0, 0.0,
+                    new Particle.DustOptions(CHAIN_WHITE, 0.65f));
+            if (i % 2 == 0) {
+                SkillEffects.safe(world, Particle.END_ROD, at, 1, 0.01, 0.01, 0.01, 0.0);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // [천뢰부] 낙뢰 강타 (thunder_strike) — 우클릭
+    // ------------------------------------------------------------------
+
+    /** 바라보는 위치(사거리 내 적/블록)에 하늘에서 벼락: visual lightning + 범위 피해 + 짧은 둔화. */
+    private boolean startThunderStrike(Player player, String egoId, int level) {
+        double range = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "range", 12.0), 3.0, 40.0);
+        double radius = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "radius", 3.0), 1.0, 8.0);
+        double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "damage", 8.0));
+        int slowTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "slow-ticks", 20));
+        int slowAmp = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "slow-amplifier", 0));
+        boolean allowPvp = allowPvp();
+
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection().normalize();
+        RayTraceResult ray = player.getWorld().rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.4,
+                entity -> entity instanceof LivingEntity living
+                        && validAoeTarget(player, living, allowPvp));
+        Location impact = null;
+        if (ray != null) {
+            if (ray.getHitEntity() instanceof LivingEntity hit) {
+                impact = hit.getLocation().clone();
+            } else if (ray.getHitBlock() != null) {
+                impact = ray.getHitPosition().toLocation(player.getWorld());
+            }
+        }
+        if (impact == null) {
+            Msg.actionBar(player, plugin, "skill-no-target", Map.of());
+            return false;
+        }
+        World world = impact.getWorld();
+        if (world == null) {
+            return false;
+        }
+        // 하늘에서 떨어지는 시각 연출(바닐라 visual lightning — 피해·불 없음)
+        Location strike = impact.clone();
+        world.strikeLightningEffect(strike);
+        world.playSound(strike, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.7f, 1.1f);
+        // 전격 파티클
+        SkillEffects.safe(world, Particle.ELECTRIC_SPARK, strike.clone().add(0, 1.0, 0), 40, 0.6, 1.2, 0.6, 0.15);
+        SkillEffects.safe(world, Particle.END_ROD, strike.clone().add(0, 1.4, 0), 16, 0.35, 0.8, 0.35, 0.02);
+        SkillEffects.dustRing(world, strike, radius * 0.8, 24, 0.2, CHAIN_CYAN, 1.1f);
+        SkillEffects.dustBurst(world, strike.clone().add(0, 0.4, 0), CHAIN_WHITE, 1.0f, 16, radius * 0.45);
+
+        int hitCount = 0;
+        for (Entity entity : world.getNearbyEntities(strike, radius, radius + 2.0, radius)) {
+            if (!(entity instanceof LivingEntity target)) {
+                continue;
+            }
+            if (!validAoeTarget(player, target, allowPvp)) {
+                continue;
+            }
+            if (entityCenter(target).distanceSquared(strike) > radius * radius) {
+                continue;
+            }
+            plugin.skills().dealSkillDamage(player, target, damage, SkillSource.THUNDER_STRIKE, false);
+            applySlow(target, slowTicks, slowAmp);
+            SkillEffects.safe(world, Particle.ELECTRIC_SPARK, entityCenter(target), 14, 0.3, 0.4, 0.3, 0.1);
+            hitCount++;
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // [빙월궁] 얼음 연발 (frost_burst) — 좌클릭
+    // ------------------------------------------------------------------
+
+    /** 조준선(크로스헤어) 방향 일직선(낙차 최소화 · gravity off)으로 2틱 간격 3연발. */
+    private boolean startFrostBurst(Player player, String egoId, int level) {
+        int shots = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "shots", 3), 1, 8);
+        int intervalTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "interval-ticks", 2), 1, 20);
+        double speed = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "arrow-speed", 2.6), 0.5, 6.0);
+        double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "damage", 6.0));
+        boolean gravity = cfg().egoSkillBoolean(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "gravity", false);
+
+        UUID playerId = player.getUniqueId();
+        final BukkitTask[] taskRef = new BukkitTask[1];
+        BukkitRunnable runnable = new BukkitRunnable() {
+            int fired = 0;
+
+            @Override
+            public void run() {
+                if (fired >= shots) {
+                    finish();
+                    return;
+                }
+                if (!player.isOnline() || player.isDead()) {
+                    finish();
+                    return;
+                }
+                spawnEgoArrow(player, egoId, speed, damage, gravity,
+                        EgoItemFactory.PDC_EGO_FROST_ARROW, "burst");
+                fired++;
+                if (fired >= shots) {
+                    finish();
+                }
+            }
+
+            private void finish() {
+                cancel();
+                untrackTask(playerId, taskRef[0]);
+            }
+        };
+        BukkitTask task = runnable.runTaskTimer(plugin, 0L, intervalTicks);
+        taskRef[0] = task;
+        trackTask(playerId, task);
+        return true;
+    }
+
+    /** 빙월궁 계열 화살 1발 — 조준선 방향 직선, 픽업 불가, PDC 표식. */
+    private AbstractArrow spawnEgoArrow(Player player, String egoId, double speed, double damage,
+                                        boolean gravity, org.bukkit.NamespacedKey markerKey, String markerValue) {
+        World world = player.getWorld();
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection().normalize();
+        Location spawn = eye.clone().add(dir.clone().multiply(0.8));
+        Arrow arrow = world.spawn(spawn, Arrow.class, a -> {
+            a.setShooter(player);
+            a.setDamage(Math.max(0.0, damage));
+            a.setGravity(gravity);
+            a.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+            a.setVelocity(dir.clone().multiply(speed));
+            a.getPersistentDataContainer().set(markerKey, PersistentDataType.STRING, markerValue);
+            a.getPersistentDataContainer().set(EgoItemFactory.PDC_EGO_ID, PersistentDataType.STRING, egoId);
+        });
+        SkillEffects.safe(world, Particle.SNOWFLAKE, spawn, 6, 0.15, 0.15, 0.15, 0.03);
+        SkillEffects.safe(world, Particle.WHITE_ASH, spawn, 4, 0.12, 0.12, 0.12, 0.01);
+        world.playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 0.9f, 1.35f);
+        world.playSound(player.getLocation(), Sound.BLOCK_POWDER_SNOW_STEP, 0.7f, 1.4f);
+        return arrow;
+    }
+
+    // ------------------------------------------------------------------
+    // [빙월궁] 얼음 장판 (frost_field) — Shift+좌클릭
+    // ------------------------------------------------------------------
+
+    /** 조준선 일직선으로 장판 화살을 쏘고, 명중(적/블록) 위치에 서리 장판을 만듭니다. */
+    private boolean startFrostFieldShot(Player player, String egoId, int level) {
+        double speed = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "arrow-speed", 2.2), 0.5, 6.0);
+        double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "impact-damage", 4.0));
+        boolean gravity = cfg().egoSkillBoolean(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "gravity", false);
+        int maxFlightTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "max-flight-ticks", 80), 10, 400);
+        AbstractArrow arrow = spawnEgoArrow(player, egoId, speed, damage, gravity,
+                EgoItemFactory.PDC_EGO_FROST_FIELD_ARROW, egoId);
+        if (arrow == null) {
+            return false;
+        }
+        // 명중하지 않고 날아가 버린 화살은 수명 제한 후 제거(누수 방지)
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (arrow.isValid() && !arrow.isDead()) {
+                arrow.remove();
+            }
+        }, maxFlightTicks);
+        return true;
+    }
+
+    /**
+     * 장판 화살이 적/블록에 명중했을 때 호출 — 명중 위치에 {@code duration-seconds}(기본 3.5초) 동안
+     * 대폭 둔화 + 도트뎀 + 서리 파티클 링을 유지합니다. (테스트에서 직접 호출 가능)
+     *
+     * @return 생성한 장판 태스크, 실패 시 null
+     */
+    public BukkitTask startFrostField(Player player, String egoId, Location center) {
+        if (player == null || center == null || center.getWorld() == null) {
+            return null;
+        }
+        EgoWeapon def = EgoWeapon.byId(egoId);
+        String id = def.id();
+        double radius = clamp(cfg().egoSkillDouble(id, RpgConfig.EGO_SKILL_FROST_FIELD, "radius", 3.0), 1.0, 8.0);
+        double durationSeconds = clamp(cfg().egoSkillDouble(id, RpgConfig.EGO_SKILL_FROST_FIELD, "duration-seconds", 3.5), 0.5, 15.0);
+        int intervalTicks = clampInt(cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "tick-interval-ticks", 10), 1, 60);
+        double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(id, RpgConfig.EGO_SKILL_FROST_FIELD, "damage-per-tick", 1.0));
+        int slowTicks = Math.max(0, cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "slow-ticks", 30));
+        int slowAmp = Math.max(0, cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "slow-amplifier", 2));
+        boolean allowPvp = allowPvp();
+
+        Location fieldCenter = center.clone();
+        World world = fieldCenter.getWorld();
+        int totalTicks = Math.max(intervalTicks, (int) Math.round(durationSeconds * 20.0));
+        UUID playerId = player.getUniqueId();
+        final BukkitTask[] taskRef = new BukkitTask[1];
+        BukkitRunnable runnable = new BukkitRunnable() {
+            int elapsed = 0;
+
+            @Override
+            public void run() {
+                if (elapsed >= totalTicks) {
+                    finish();
+                    return;
+                }
+                if (!player.isOnline()) {
+                    finish();
+                    return;
+                }
+                renderFrostFieldRing(world, fieldCenter, radius, elapsed, totalTicks);
+                pulseFrostField(player, world, fieldCenter, radius, damagePerTick, slowTicks, slowAmp, allowPvp);
+                if (elapsed == 0) {
+                    world.playSound(fieldCenter, Sound.BLOCK_GLASS_BREAK, 0.9f, 1.5f);
+                    world.playSound(fieldCenter, Sound.BLOCK_POWDER_SNOW_PLACE, 1.0f, 1.2f);
+                    world.playSound(fieldCenter, Sound.ENTITY_PLAYER_HURT_FREEZE, 0.7f, 1.4f);
+                }
+                elapsed += intervalTicks;
+            }
+
+            private void finish() {
+                cancel();
+                untrackTask(playerId, taskRef[0]);
+            }
+        };
+        BukkitTask task = runnable.runTaskTimer(plugin, 0L, intervalTicks);
+        taskRef[0] = task;
+        trackTask(playerId, task);
+        return task;
+    }
+
+    private void renderFrostFieldRing(World world, Location center, double radius, int elapsed, int totalTicks) {
+        if (world == null) {
+            return;
+        }
+        Location base = center.clone().add(0, 0.15, 0);
+        double fade = 1.0 - (elapsed / (double) Math.max(1, totalTicks));
+        int points = 18;
+        for (int i = 0; i < points; i++) {
+            double a = (i / (double) points) * Math.PI * 2.0 + elapsed * 0.05;
+            double r = radius * (0.65 + 0.3 * ((i % 3) / 2.0));
+            Location at = base.clone().add(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+            SkillEffects.safe(world, Particle.SNOWFLAKE, at, 1, 0.05, 0.03, 0.05, 0.01);
+            if (i % 2 == 0) {
+                SkillEffects.safe(world, Particle.WHITE_ASH, at.clone().add(0, 0.05, 0), 1, 0.05, 0.03, 0.05, 0.005);
+            }
+        }
+        SkillEffects.dustRing(world, base, radius, 20, 0.12, Color.fromRGB(150, 220, 255), 1.0f * (float) Math.max(0.4, fade));
+        SkillEffects.safe(world, Particle.ITEM_SNOWBALL, base, (int) Math.max(2, 6 * fade), radius * 0.4, 0.15, radius * 0.4, 0.02);
+    }
+
+    private void pulseFrostField(Player player, World world, Location center, double radius,
+                                 double damagePerTick, int slowTicks, int slowAmp, boolean allowPvp) {
+        if (world == null) {
+            return;
+        }
+        for (Entity entity : world.getNearbyEntities(center, radius, 3.0, radius)) {
+            if (!(entity instanceof LivingEntity target)) {
+                continue;
+            }
+            if (!validAoeTarget(player, target, allowPvp)) {
+                continue;
+            }
+            Location tc = target.getLocation();
+            double dx = tc.getX() - center.getX();
+            double dz = tc.getZ() - center.getZ();
+            if (dx * dx + dz * dz > radius * radius) {
+                continue;
+            }
+            if (Math.abs(tc.getY() - center.getY()) > 2.5) {
+                continue;
+            }
+            if (damagePerTick > 0.0) {
+                plugin.skills().dealSkillDamage(player, target, damagePerTick, SkillSource.FROST_FIELD, false);
+            }
+            applySlow(target, slowTicks, slowAmp);
+            SkillEffects.safe(world, Particle.SNOWFLAKE, entityCenter(target), 6, 0.25, 0.3, 0.25, 0.02);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // [진천] 충격파 (shockwave) — 좌클릭
+    // ------------------------------------------------------------------
+
+    /** 주변 적 전체 넉백 + 피해 + 묵직한 사운드/파동. */
+    private boolean startShockwave(Player player, String egoId, int level) {
+        double radius = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "radius", 4.0), 1.0, 10.0);
+        double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "damage", 6.0));
+        double knockback = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "knockback", 0.9), 0.0, 3.0);
+        double vertical = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "vertical", 0.35), 0.0, 1.5);
+        boolean armorIgnore = cfg().egoSkillBoolean(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "armor-ignore", true);
+        boolean allowPvp = allowPvp();
+
+        Location center = player.getLocation().clone();
+        World world = center.getWorld();
+        if (world == null) {
+            return false;
+        }
+        int hits = 0;
+        for (Entity entity : world.getNearbyEntities(center, radius, radius, radius)) {
+            if (!(entity instanceof LivingEntity target)) {
+                continue;
+            }
+            if (!validAoeTarget(player, target, allowPvp)) {
+                continue;
+            }
+            Location tc = target.getLocation();
+            double dx = tc.getX() - center.getX();
+            double dy = tc.getY() - center.getY();
+            double dz = tc.getZ() - center.getZ();
+            if (dx * dx + dy * dy + dz * dz > radius * radius) {
+                continue;
+            }
+            plugin.skills().dealSkillDamage(player, target, damage, SkillSource.SHOCKWAVE, armorIgnore);
+            Vector push = new Vector(dx, 0, dz);
+            if (push.lengthSquared() < 1E-4) {
+                push = player.getLocation().getDirection().clone().setY(0);
+            }
+            if (push.lengthSquared() < 1E-4) {
+                push = new Vector(0, 0, 1);
+            }
+            push.normalize().multiply(knockback).setY(vertical);
+            target.setVelocity(push);
+            SkillEffects.safe(world, Particle.SWEEP_ATTACK, entityCenter(target), 1, 0.1, 0.1, 0.1, 0.0);
+            hits++;
+        }
+        // 묵직한 사운드 + 퍼지는 파동
+        world.playSound(center, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.6f);
+        world.playSound(center, Sound.BLOCK_ANVIL_LAND, 0.9f, 0.55f);
+        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.45f, 0.75f);
+        Location wave = center.clone().add(0, 0.4, 0);
+        SkillEffects.ring(world, wave, radius * 0.85, 28, 0.15, Particle.SWEEP_ATTACK, 1);
+        SkillEffects.dustRing(world, wave, radius * 0.85, 28, 0.15, Color.fromRGB(212, 175, 55), 1.2f);
+        SkillEffects.dustBurst(world, center.clone().add(0, 0.5, 0), Color.fromRGB(229, 228, 226), 1.0f, 18, radius * 0.45);
+        SkillEffects.safe(world, Particle.CRIT, center.clone().add(0, 0.8, 0), 16, radius * 0.3, 0.3, radius * 0.3, 0.1);
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // [진천] 천붕격 (cheonbung) — 우클릭
+    // ------------------------------------------------------------------
+
+    /** 검을 바닥에 꽂는 지진 연출 — 약 3초간 도트뎀 + 중심 끌어당김 + 지면 균열/먼지 파티클. */
+    private boolean startCheonbung(Player player, String egoId, int level) {
+        if (cheonbungs.containsKey(player.getUniqueId())) {
+            return false;
+        }
+        double radius = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "radius", 4.5), 1.0, 10.0);
+        double durationSeconds = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "duration-seconds", 3.0), 0.5, 15.0);
+        int intervalTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "tick-interval-ticks", 10), 1, 60);
+        double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "damage-per-tick", 1.5));
+        double pullStrength = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "pull-strength", 0.35), 0.0, 2.0);
+        double pullVertical = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHEONBUNG, "pull-vertical", 0.08), 0.0, 0.6);
+        boolean allowPvp = allowPvp();
+
+        Location center = player.getLocation().clone();
+        World world = center.getWorld();
+        if (world == null) {
+            return false;
+        }
+        // 검을 바닥에 꽂는 묵직한 연출
+        world.playSound(center, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.45f);
+        world.playSound(center, Sound.BLOCK_ANVIL_LAND, 1.0f, 0.45f);
+        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 0.6f);
+        world.playSound(center, Sound.BLOCK_DEEPSLATE_BREAK, 0.9f, 0.6f);
+        renderGroundCracks(world, center, radius, 0);
+
+        int totalTicks = Math.max(intervalTicks, (int) Math.round(durationSeconds * 20.0));
+        UUID playerId = player.getUniqueId();
+        final BukkitTask[] taskRef = new BukkitTask[1];
+        BukkitRunnable runnable = new BukkitRunnable() {
+            int elapsed = 0;
+
+            @Override
+            public void run() {
+                if (elapsed >= totalTicks) {
+                    finish();
+                    return;
+                }
+                if (!player.isOnline()) {
+                    finish();
+                    return;
+                }
+                renderGroundCracks(world, center, radius, elapsed);
+                pulseCheonbung(player, world, center, radius, damagePerTick, pullStrength, pullVertical, allowPvp);
+                if (elapsed > 0 && elapsed % (intervalTicks * 2) == 0) {
+                    world.playSound(center, Sound.ENTITY_IRON_GOLEM_STEP, 0.8f, 0.5f);
+                    world.playSound(center, Sound.BLOCK_ANVIL_LAND, 0.5f, 0.5f);
+                }
+                elapsed += intervalTicks;
+            }
+
+            private void finish() {
+                cancel();
+                cheonbungs.remove(playerId);
+                untrackTask(playerId, taskRef[0]);
+            }
+        };
+        BukkitTask task = runnable.runTaskTimer(plugin, 0L, intervalTicks);
+        taskRef[0] = task;
+        cheonbungs.put(playerId, task);
+        trackTask(playerId, task);
+        return true;
+    }
+
+    /** 지면 균열 — 중심에서 방사형으로 갈라지는 갈색/회색 DUST + 먼지(CLOUD) + 파편. */
+    private void renderGroundCracks(World world, Location center, double radius, int elapsed) {
+        if (world == null) {
+            return;
+        }
+        Location base = center.clone().add(0, 0.08, 0);
+        int cracks = 7;
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        for (int c = 0; c < cracks; c++) {
+            double angle = (c / (double) cracks) * Math.PI * 2.0 + (elapsed * 0.02);
+            double reach = radius * (0.65 + 0.3 * ((c + elapsed / 10) % 2));
+            int steps = 6;
+            for (int s = 1; s <= steps; s++) {
+                double t = s / (double) steps;
+                double r = reach * t;
+                double jitter = (random.nextDouble() - 0.5) * 0.22;
+                Location at = base.clone().add(Math.cos(angle) * r + jitter, 0, Math.sin(angle) * r + jitter);
+                SkillEffects.safeData(world, Particle.DUST, at, 1, 0.03, 0.0, 0.03, 0.0,
+                        new Particle.DustOptions(Color.fromRGB(0x6B4F3A), 1.0f));
+                if (s % 2 == 0) {
+                    SkillEffects.safeData(world, Particle.DUST, at.clone().add(0, 0.03, 0), 1, 0.03, 0.0, 0.03, 0.0,
+                            new Particle.DustOptions(Color.fromRGB(0x9CA3AF), 0.8f));
+                }
+            }
+        }
+        SkillEffects.safe(world, Particle.CLOUD, base.clone().add(0, 0.15, 0), 8, radius * 0.3, 0.12, radius * 0.3, 0.01);
+        if (elapsed % 10 == 0) {
+            SkillEffects.debris(world, center, radius * 0.6, 8, 2);
+        }
+        org.bukkit.block.data.BlockData groundData = center.getBlock().getBlockData();
+        if (groundData == null || center.getBlock().getType().isAir()) {
+            groundData = center.clone().subtract(0, 1, 0).getBlock().getBlockData();
+        }
+        if (groundData != null && !groundData.getMaterial().isAir()) {
+            SkillEffects.safeData(world, Particle.FALLING_DUST, base.clone().add(0, 0.6, 0), 2,
+                    radius * 0.25, 0.3, radius * 0.25, 0.0, groundData);
+        }
+    }
+
+    private void pulseCheonbung(Player player, World world, Location center, double radius,
+                                double damagePerTick, double pullStrength, double pullVertical, boolean allowPvp) {
+        for (Entity entity : world.getNearbyEntities(center, radius, 3.0, radius)) {
+            if (!(entity instanceof LivingEntity target)) {
+                continue;
+            }
+            if (!validAoeTarget(player, target, allowPvp)) {
+                continue;
+            }
+            Location tc = target.getLocation();
+            double dx = center.getX() - tc.getX();
+            double dz = center.getZ() - tc.getZ();
+            double distSq = dx * dx + dz * dz;
+            if (distSq > radius * radius) {
+                continue;
+            }
+            if (Math.abs(tc.getY() - center.getY()) > 3.0) {
+                continue;
+            }
+            if (damagePerTick > 0.0) {
+                plugin.skills().dealSkillDamage(player, target, damagePerTick, SkillSource.CHEONBUNG, false);
+            }
+            double dist = Math.sqrt(distSq);
+            if (pullStrength > 0.0 && dist > 0.7) {
+                Vector pull = new Vector(dx / dist * pullStrength, pullVertical, dz / dist * pullStrength);
+                target.setVelocity(pull);
+            }
+            SkillEffects.safe(world, Particle.CRIT, entityCenter(target), 3, 0.2, 0.25, 0.2, 0.04);
+        }
+    }
+
+    // ------------------------------------------------------------------
     // 취소 · 정리
     // ------------------------------------------------------------------
 
@@ -422,10 +1151,6 @@ public final class EgoSkillService {
         }
         cancelWhirlwind(player, true);
         return true;
-    }
-
-    public boolean isFlamePathActive(Player player) {
-        return player != null && flamePaths.containsKey(player.getUniqueId());
     }
 
     private void cancelWhirlwind(Player player, boolean announce) {
@@ -457,6 +1182,16 @@ public final class EgoSkillService {
         if (path != null) {
             path.cancel();
         }
+        BukkitTask cheon = cheonbungs.remove(playerId);
+        if (cheon != null) {
+            cheon.cancel();
+        }
+        List<BukkitTask> tasks = activeTasks.remove(playerId);
+        if (tasks != null) {
+            for (BukkitTask task : new ArrayList<>(tasks)) {
+                task.cancel();
+            }
+        }
     }
 
     public void cancelAll() {
@@ -468,6 +1203,16 @@ public final class EgoSkillService {
             task.cancel();
         }
         flamePaths.clear();
+        for (BukkitTask task : cheonbungs.values()) {
+            task.cancel();
+        }
+        cheonbungs.clear();
+        for (List<BukkitTask> tasks : activeTasks.values()) {
+            for (BukkitTask task : new ArrayList<>(tasks)) {
+                task.cancel();
+            }
+        }
+        activeTasks.clear();
     }
 
     public static Vector perpendicular(Vector dir) {

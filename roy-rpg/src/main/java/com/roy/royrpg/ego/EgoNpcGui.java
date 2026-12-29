@@ -25,35 +25,43 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
- * 0.10.1 Haven 대장장이 NPC GUI (36칸 · 4줄).
+ * 0.10.1 → 0.11.0 Haven 대장장이 NPC GUI (54칸 · 6줄 · 에고 무기 4종 공용).
  *
- * <ul>
- *   <li>[⚔ 화염 에고 검 제작] — 재료 5개 → 에고 검 1자루 (미귀속)</li>
- *   <li>[✦ 각성석 교환] — 각성석 파편 5개 → 각성석 1개</li>
- *   <li>[🎫 무한의 탑 입장권] — 모든 유저. 일반 유저는 출석 코인 차감(기본 30 · RoyCore 상점과 동일 가격),
- *       OP는 코인 차감 없이 무료로 1장 지급 (lore에 [OP 무료 테스트]).</li>
- *   <li>[OP 전용 테스트 4칸] — OP(player.isOp)에게만 보이는 하단 줄 28·30·32·34번 칸:
- *       에고 재료 · 각성석 파편 · 각성석(클릭 1개 · Shift+클릭 5개) · 화염 에고 검 1자루(미귀속).
- *       non-OP는 칸 자체가 보이지 않고, 강제 패킷 클릭도 서버에서 거부합니다.</li>
- * </ul>
+ * <pre>
+ *  [4] 안내
+ *  [10][12][14][16] 에고 무기 제작 4칸 — [에고] 적염도 · 천뢰부 · 빙월궁 · 진천 (재료 5개 → 1자루 · 미귀속)
+ *  [20] 각성석 교환 (파편 5개 → 각성석 1개)   [24] 무한의 탑 입장권 (일반 30코인 · OP 무료)
+ *  [28][30][32] OP 테스트 재료·파편·각성석
+ *  [37][39][41][43] OP 테스트 에고 무기 4종 (적염도 · 천뢰부 · 빙월궁 · 진천)
+ *  [53] 닫기
+ * </pre>
+ *
+ * <p>OP 전용 칸은 OP(player.isOp)에게만 보이며 non-OP가 강제 패킷으로 클릭해도 서버에서 거부합니다.</p>
  */
 public final class EgoNpcGui implements Listener {
-    public static final int SIZE = 36;
+    public static final int SIZE = 54;
     public static final int SLOT_INFO = 4;
-    public static final int SLOT_CRAFT = 11;
-    public static final int SLOT_EXCHANGE = 15;
-    public static final int SLOT_TICKET = 22;
-    public static final int SLOT_CLOSE = 35;
-    /** 0.10.1: OP 전용 테스트 무료 구매 4칸 (하단 줄 28·30·32·34 — 가운데 31 기준 대칭). */
+    /** 0.11.0: 제작 4칸 — EgoWeapon.values() 순서(적염도 · 천뢰부 · 빙월궁 · 진천). */
+    public static final int[] SLOT_CRAFT_WEAPONS = {10, 12, 14, 16};
+    /** 0.10.x 호환: 첫 번째 제작 칸(적염도). */
+    public static final int SLOT_CRAFT = SLOT_CRAFT_WEAPONS[0];
+    public static final int SLOT_EXCHANGE = 20;
+    public static final int SLOT_TICKET = 24;
+    public static final int SLOT_CLOSE = 53;
+    /** 0.10.1: OP 전용 테스트 재료 3칸. */
     public static final int SLOT_OP_MATERIAL = 28;
     public static final int SLOT_OP_FRAGMENT = 30;
     public static final int SLOT_OP_STONE = 32;
-    public static final int SLOT_OP_SWORD = 34;
+    /** 0.11.0: OP 전용 테스트 에고 무기 4칸 — EgoWeapon.values() 순서. */
+    public static final int[] SLOT_OP_WEAPONS = {37, 39, 41, 43};
+    /** 0.10.x 호환: 첫 번째 OP 무기 칸(적염도). */
+    public static final int SLOT_OP_SWORD = SLOT_OP_WEAPONS[0];
     /** OP 테스트 아이템 Shift+클릭 지급 수량. */
     public static final int OP_SHIFT_AMOUNT = 5;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
-    private static final String TITLE = "<gold><bold>⚒ 대장장이</bold></gold> <gray>· 화염 에고 무기</gray>";
+    public static final String TITLE_PLAIN = "⚒ 대장장이 · 에고 무기";
+    private static final String TITLE = "<gold><bold>⚒ 대장장이</bold></gold> <gray>· 에고 무기</gray>";
     private static final String SEPARATOR = "<dark_gray>──────────────</dark_gray>";
 
     /** 대장장이 GUI 홀더. */
@@ -91,10 +99,32 @@ public final class EgoNpcGui implements Listener {
 
     public Inventory createInventory(Player player) {
         CraftHolder holder = new CraftHolder();
-        Inventory inventory = Bukkit.createInventory(holder, SIZE, Msg.parse(TITLE, java.util.Map.of()));
+        Inventory inventory = Bukkit.createInventory(holder, SIZE, Msg.parse(TITLE, Map.of()));
         holder.setInventory(inventory);
         fillInventory(player, inventory);
         return inventory;
+    }
+
+    /** 제작 칸 번호에 해당하는 에고 무기 (없으면 null). */
+    public static String craftEgoIdForSlot(int slot) {
+        EgoWeapon[] weapons = EgoWeapon.values();
+        for (int i = 0; i < SLOT_CRAFT_WEAPONS.length && i < weapons.length; i++) {
+            if (SLOT_CRAFT_WEAPONS[i] == slot) {
+                return weapons[i].id();
+            }
+        }
+        return null;
+    }
+
+    /** OP 무기 칸 번호에 해당하는 에고 무기 (없으면 null). */
+    public static String opEgoIdForSlot(int slot) {
+        EgoWeapon[] weapons = EgoWeapon.values();
+        for (int i = 0; i < SLOT_OP_WEAPONS.length && i < weapons.length; i++) {
+            if (SLOT_OP_WEAPONS[i] == slot) {
+                return weapons[i].id();
+            }
+        }
+        return null;
     }
 
     /** 내용을 다시 채웁니다 (제작·교환·구매 후 보유 수량 갱신). */
@@ -102,54 +132,68 @@ public final class EgoNpcGui implements Listener {
         if (inventory == null) {
             return;
         }
-        ItemStack filler = ItemUtil.create(FILLER, 1, " ", List.of(), false, -1, false, java.util.Map.of());
+        ItemStack filler = ItemUtil.create(FILLER, 1, " ", List.of(), false, -1, false, Map.of());
         for (int i = 0; i < SIZE; i++) {
             inventory.setItem(i, filler);
         }
         EgoItemFactory items = ego.items();
-        // 0.10.3: 고정 문구 '화염 에고 검' 대신 설정된 에고 검 이름을 사용합니다 ([에고] 적염도).
-        String swordName = items.swordPlainName(RpgConfig.EGO_FLAME_SWORD);
         int craftCost = cfg().egoSwordMaterialCost();
         int exchangeCost = cfg().egoStoneFragmentCost();
         int materials = items.countItem(player, EgoItemFactory.ITEM_MATERIAL);
         int fragments = items.countItem(player, EgoItemFactory.ITEM_FRAGMENT);
         int stones = items.countItem(player, EgoItemFactory.ITEM_STONE);
         int tickets = TowerItemFactory.countTickets(player);
+        boolean canCraft = materials >= craftCost;
+        boolean opFree = player != null && player.isOp();
 
         inventory.setItem(SLOT_INFO, ItemUtil.create(Material.BLAZE_POWDER, 1,
                 "<gold><bold>⚒ 대장장이</bold></gold>",
-                List.of("<gray>화염 에고 무기의 재료로 <white>에고 검</white>을 만들고</gray>",
-                        "<gray>파편을 모아 <white>각성석</white>으로 바꿔 줍니다.</gray>",
-                        "<dark_gray>──────────────</dark_gray>",
+                List.of("<gray>에고 무기 4종을 만들고, 파편을 모아 <white>각성석</white>으로 바꿔 줍니다.</gray>",
+                        "<dark_gray>적염도 · 천뢰부 · 빙월궁 · 진천</dark_gray>",
+                        SEPARATOR,
                         "<gray>보유 재료: <yellow>" + materials + "개</yellow></gray>",
                         "<gray>보유 파편: <light_purple>" + fragments + "개</light_purple></gray>",
                         "<gray>보유 각성석: <gold>" + stones + "개</gold></gray>",
                         "<gray>보유 탑 입장권: <white>" + tickets + "장</white></gray>"),
-                true, -1, false, java.util.Map.of()));
+                true, -1, false, Map.of()));
 
-        boolean canCraft = materials >= craftCost;
-        inventory.setItem(SLOT_CRAFT, ItemUtil.create(Material.NETHERITE_SWORD, 1,
-                "<gold><bold>⚔ " + swordName + " 제작</bold></gold>",
-                List.of("<gray>재료 <yellow>" + craftCost + "개</yellow> → <white>" + swordName + " 1자루</white></gray>",
-                        "<gray>제작한 검은 <white>미귀속</white> 상태입니다.</gray>",
-                        "<gray>처음 사용하는 플레이어에게 귀속됩니다.</gray>",
-                        "<gray>보유 재료: <yellow>" + materials + " / " + craftCost + "</yellow></gray>",
-                        canCraft ? "<yellow>▶ 클릭해서 제작</yellow>"
-                                : "<red>재료가 부족합니다.</red>"),
-                canCraft, -1, false, java.util.Map.of()));
+        // 0.11.0: 에고 무기 4종 제작 칸
+        EgoWeapon[] weapons = EgoWeapon.values();
+        for (int i = 0; i < SLOT_CRAFT_WEAPONS.length && i < weapons.length; i++) {
+            EgoWeapon def = weapons[i];
+            String id = def.id();
+            String weaponName = items.swordPlainName(id);
+            Material icon = cfg().egoSwordMaterial(id);
+            boolean enabled = cfg().egoWeaponEnabled(id);
+            List<String> lore = new ArrayList<>();
+            lore.add("<gray>재료 <yellow>" + craftCost + "개</yellow> → <white>" + weaponName + " 1자루</white></gray>");
+            lore.add("<gray>제작한 무기는 <white>미귀속</white> 상태입니다.</gray>");
+            lore.add("<gray>처음 사용하는 플레이어에게 귀속됩니다.</gray>");
+            lore.add("<gray>착용 조건: " + def.categoryLabel() + " 숙련도 Lv." + cfg().egoRequiredLevel(id) + " 이상</gray>");
+            lore.add("<gray>보유 재료: <yellow>" + materials + " / " + craftCost + "</yellow></gray>");
+            if (!enabled) {
+                lore.add("<red>이 무기는 비활성화되어 있습니다.</red>");
+            } else if (canCraft) {
+                lore.add("<yellow>▶ 클릭해서 제작</yellow>");
+            } else {
+                lore.add("<red>재료가 부족합니다.</red>");
+            }
+            inventory.setItem(SLOT_CRAFT_WEAPONS[i], ItemUtil.create(icon, 1,
+                    "<gold><bold>⚔ " + weaponName + " 제작</bold></gold>",
+                    lore, canCraft && enabled, -1, false, Map.of()));
+        }
 
         boolean canExchange = fragments >= exchangeCost;
         inventory.setItem(SLOT_EXCHANGE, ItemUtil.create(Material.NETHER_STAR, 1,
                 "<aqua><bold>✦ 각성석 교환</bold></aqua>",
                 List.of("<gray>각성석 파편 <light_purple>" + exchangeCost + "개</light_purple> → <gold>각성석 1개</gold></gray>",
-                        "<gray>각성석은 강화 모루에서 에고 검 강화에 사용합니다.</gray>",
+                        "<gray>각성석은 강화 모루에서 에고 무기 강화에 사용합니다.</gray>",
                         "<gray>보유 파편: <light_purple>" + fragments + " / " + exchangeCost + "</light_purple></gray>",
                         canExchange ? "<yellow>▶ 클릭해서 교환</yellow>"
                                 : "<red>파편이 부족합니다.</red>"),
-                canExchange, -1, false, java.util.Map.of()));
+                canExchange, -1, false, Map.of()));
 
         // 0.10.1: 무한의 탑 입장권 — 모든 유저에게 노출. 일반 유저는 코인 차감, OP는 무료 테스트.
-        boolean opFree = player != null && player.isOp();
         long ticketCost = ego.towerTicketCost();
         long balance = opFree ? 0L : ego.attendanceBalance(player);
         List<String> ticketLore = new ArrayList<>();
@@ -165,9 +209,9 @@ public final class EgoNpcGui implements Listener {
             ticketLore.add(balance >= ticketCost ? "<yellow>▶ 클릭해서 구매</yellow>" : "<red>코인이 부족합니다.</red>");
         }
         inventory.setItem(SLOT_TICKET, ItemUtil.create(TowerItemFactory.TICKET_MATERIAL, 1,
-                TowerItemFactory.TICKET_NAME, ticketLore, true, -1, false, java.util.Map.of()));
+                TowerItemFactory.TICKET_NAME, ticketLore, true, -1, false, Map.of()));
 
-        // 0.10.1: OP 전용 테스트 무료 구매 4칸 — OP에게만 표시됩니다. (non-OP에게는 회색 유리판 그대로)
+        // OP 전용 테스트 무료 구매 칸 — OP에게만 표시됩니다. (non-OP에게는 회색 유리판 그대로)
         if (opFree) {
             inventory.setItem(SLOT_OP_MATERIAL, withOpLore(
                     () -> items.createItem(EgoItemFactory.ITEM_MATERIAL, 1),
@@ -178,13 +222,17 @@ public final class EgoNpcGui implements Listener {
             inventory.setItem(SLOT_OP_STONE, withOpLore(
                     () -> items.createItem(EgoItemFactory.ITEM_STONE, 1),
                     "<yellow>▶ 클릭: 1개 · Shift+클릭: " + OP_SHIFT_AMOUNT + "개</yellow>"));
-            inventory.setItem(SLOT_OP_SWORD, withOpLore(
-                    () -> items.createSword(RpgConfig.EGO_FLAME_SWORD, 0, ""),
-                    "<yellow>▶ 클릭: " + swordName + " 1자루 (미귀속)</yellow>"));
+            for (int i = 0; i < SLOT_OP_WEAPONS.length && i < weapons.length; i++) {
+                EgoWeapon def = weapons[i];
+                String id = def.id();
+                inventory.setItem(SLOT_OP_WEAPONS[i], withOpLore(
+                        () -> items.createWeapon(id, 0, ""),
+                        "<yellow>▶ 클릭: " + items.swordPlainName(id) + " 1자루 (미귀속)</yellow>"));
+            }
         }
 
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
-                List.of("<dark_gray>대장장이 창을 닫습니다.</dark_gray>"), false, -1, false, java.util.Map.of()));
+                List.of("<dark_gray>대장장이 창을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
     }
 
     /** 아이템 원본 lore 끝에 OP 무료 테스트 안내를 덧붙입니다. (아이콘은 실제 지급 아이템과 같은 모양) */
@@ -207,8 +255,8 @@ public final class EgoNpcGui implements Listener {
 
     /** 이 칸이 OP 전용 테스트 무료 구매 칸인지. */
     public static boolean isOpSlot(int slot) {
-        return slot == SLOT_OP_MATERIAL || slot == SLOT_OP_FRAGMENT
-                || slot == SLOT_OP_STONE || slot == SLOT_OP_SWORD;
+        return slot == SLOT_OP_MATERIAL || slot == SLOT_OP_FRAGMENT || slot == SLOT_OP_STONE
+                || opEgoIdForSlot(slot) != null;
     }
 
     // ------------------------------------------------------------------
@@ -257,13 +305,14 @@ public final class EgoNpcGui implements Listener {
             int amount = shift ? OP_SHIFT_AMOUNT : 1;
             boolean ok;
             if (slot == SLOT_OP_MATERIAL) {
-                ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_MATERIAL, false, amount);
+                ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_MATERIAL, null, false, amount);
             } else if (slot == SLOT_OP_FRAGMENT) {
-                ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_FRAGMENT, false, amount);
+                ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_FRAGMENT, null, false, amount);
             } else if (slot == SLOT_OP_STONE) {
-                ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_STONE, false, amount);
+                ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_STONE, null, false, amount);
             } else {
-                ok = ego.grantOpTestItem(player, null, true, 1);
+                String egoId = opEgoIdForSlot(slot);
+                ok = ego.grantOpTestItem(player, null, egoId, true, 1);
             }
             fillInventory(player, inventory);
             return ok;
@@ -273,8 +322,9 @@ public final class EgoNpcGui implements Listener {
             fillInventory(player, inventory);
             return ok;
         }
-        if (slot == SLOT_CRAFT) {
-            boolean ok = ego.craftSword(player);
+        String craftEgoId = craftEgoIdForSlot(slot);
+        if (craftEgoId != null) {
+            boolean ok = ego.craftWeapon(player, craftEgoId);
             fillInventory(player, inventory);
             return ok;
         }

@@ -1,7 +1,9 @@
 package com.roy.royrpg.enchants;
 
+import com.roy.royrpg.ego.EgoWeapon;
 import java.util.Locale;
 import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * RoyRPG 특수 인챈트 20종.
@@ -104,6 +106,21 @@ public enum SpecialEnchant {
             case HUNGER_SAVER -> "hunger-saver";
             default -> id;
         };
+    }
+
+    /**
+     * 0.11.0: 아이템 기준 적용 가능 판정.
+     * {@code SHATTER}(파쇄)는 기존처럼 도끼에만 적용되며, <b>예외적으로 {@code ego_id = "jincheon"}인 진천에만</b>
+     * 허용됩니다. 바닐라 검·적염도·천뢰부·빙월궁은 종전과 동일하게 차단됩니다.
+     */
+    public boolean matches(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        if (this == SHATTER && EgoWeapon.isJincheonItem(item)) {
+            return true;
+        }
+        return matches(item.getType());
     }
 
     public boolean matches(Material material) {

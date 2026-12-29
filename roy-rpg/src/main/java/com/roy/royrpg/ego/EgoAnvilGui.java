@@ -23,7 +23,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * 0.10.0 강화 모루 전용 GUI (27칸).
+ * 0.10.0 → 0.11.0 강화 모루 전용 GUI (27칸 · 4종 공용 제목 "🔨 강화 모루 · 에고 무기 강화").
  *
  * <pre>
  *  [4] 안내·미리보기   [11] 에고 검   [13] 각성석   [15] [강화하기]   [22] 닫기
@@ -76,13 +76,14 @@ public final class EgoAnvilGui implements Listener {
         player.openInventory(createInventory(player));
     }
 
-    /** 0.10.3: 제목의 검 이름은 설정된 에고 검 이름([에고] 적염도)을 따라갑니다. */
-    private String title() {
-        return "<dark_red><bold>🔨 강화 모루</bold></dark_red> <gray>· " + swordName() + "</gray>";
-    }
+    /**
+     * 0.11.0: 강화 모루 제목 — 4종 공용 "🔨 강화 모루 · 에고 무기 강화".
+     * (0.10.3의 "🔨 강화 모루 · [에고] 적염도"에서 변경)
+     */
+    public static final String TITLE_PLAIN = "🔨 강화 모루 · 에고 무기 강화";
 
-    private String swordName() {
-        return ego.items().swordPlainName(RpgConfig.EGO_FLAME_SWORD);
+    private String title() {
+        return "<dark_red><bold>🔨 강화 모루</bold></dark_red> <gray>· 에고 무기 강화</gray>";
     }
 
     public Inventory createInventory(Player player) {
@@ -118,14 +119,16 @@ public final class EgoAnvilGui implements Listener {
 
     private ItemStack buildInfoItem(ItemStack sword, ItemStack stone) {
         List<String> lore = new ArrayList<>();
-        if (sword == null || !ego.items().isEgoSword(sword)) {
-            lore.add("<gray>왼쪽 칸에 <white>에고 검</white>을, 오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
+        if (sword == null || !ego.items().isEgoWeapon(sword)) {
+            lore.add("<gray>왼쪽 칸에 <white>에고 무기</white>를, 오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
             lore.add("<gray>성공하면 강화 단계가 1 오르고, 실패해도 단계는 내려가지 않습니다.</gray>");
             lore.add("<gray>실패 시에도 각성석 1개가 소모됩니다.</gray>");
-            return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 " + swordName() + " 강화</bold></gold>",
+            lore.add("<dark_gray>대상: [에고] 적염도 · 천뢰부 · 빙월궁 · 진천</dark_gray>");
+            return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 에고 무기 강화</bold></gold>",
                     lore, false, -1, false, Map.of());
         }
         String egoId = ego.items().egoId(sword);
+        String weaponName = ego.items().swordPlainName(egoId);
         int level = ego.items().level(sword);
         int max = cfg().egoMaxLevel(egoId);
         int attack = cfg().egoAttackBonusAt(egoId, level);
@@ -153,15 +156,15 @@ public final class EgoAnvilGui implements Listener {
         lore.add(stone != null && ego.items().isEgoItemType(stone, EgoItemFactory.ITEM_STONE)
                 ? "<gray>각성석 칸: <gold>" + stone.getAmount() + "개</gold></gray>"
                 : "<red>각성석 칸: 비어 있음</red>");
-        return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 " + swordName() + " 강화</bold></gold>",
+        return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 " + weaponName + " 강화</bold></gold>",
                 lore, level > 0, -1, false, Map.of());
     }
 
     private ItemStack buildButtonItem(ItemStack sword, ItemStack stone) {
         List<String> lore = new ArrayList<>();
         boolean ready = false;
-        if (sword == null || !ego.items().isEgoSword(sword)) {
-            lore.add("<red>에고 검을 왼쪽 칸에 놓으세요.</red>");
+        if (sword == null || !ego.items().isEgoWeapon(sword)) {
+            lore.add("<red>에고 무기를 왼쪽 칸에 놓으세요.</red>");
         } else {
             String egoId = ego.items().egoId(sword);
             int level = ego.items().level(sword);
@@ -210,7 +213,7 @@ public final class EgoAnvilGui implements Listener {
         }
         ItemStack sword = inventory.getItem(SLOT_SWORD);
         ItemStack stone = inventory.getItem(SLOT_STONE);
-        if (sword == null || !ego.items().isEgoSword(sword)) {
+        if (sword == null || !ego.items().isEgoWeapon(sword)) {
             Msg.send(player, plugin, "ego-enhance-need-sword", Map.of());
             refreshPreview(player, inventory);
             return false;
@@ -232,7 +235,7 @@ public final class EgoAnvilGui implements Listener {
             return;
         }
         ItemStack swordSlot = inventory.getItem(SLOT_SWORD);
-        if (swordSlot != null && !swordSlot.getType().isAir() && !ego.items().isEgoSword(swordSlot)) {
+        if (swordSlot != null && !swordSlot.getType().isAir() && !ego.items().isEgoWeapon(swordSlot)) {
             inventory.setItem(SLOT_SWORD, null);
             ego.giveToPlayer(player, List.of(swordSlot));
             Msg.send(player, plugin, "ego-enhance-need-sword", Map.of());
@@ -299,7 +302,7 @@ public final class EgoAnvilGui implements Listener {
                 return;
             }
             boolean moved = false;
-            if (ego.items().isEgoSword(clicked) && isEmpty(top.getItem(SLOT_SWORD))) {
+            if (ego.items().isEgoWeapon(clicked) && isEmpty(top.getItem(SLOT_SWORD))) {
                 top.setItem(SLOT_SWORD, clicked.clone());
                 player.getInventory().setItem(event.getSlot(), null);
                 moved = true;

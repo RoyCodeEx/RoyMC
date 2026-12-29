@@ -118,12 +118,23 @@ public final class EnchantCombatListener implements Listener {
                 event.setDamage(event.getDamage() * multiplier);
             }
         }
-        if (enchants.contains(SpecialEnchant.SHATTER) && WeaponCategory.isAxe(type) && allowsOnTarget(victim, "shatter")) {
+        if (enchants.contains(SpecialEnchant.SHATTER) && shatterWeapon(weapon) && allowsOnTarget(victim, "shatter")) {
             double bonus = plugin.rpgConfig().enchantDouble("shatter", "bonus-damage", 2.0);
             if (bonus > 0) {
                 event.setDamage(event.getDamage() + bonus);
             }
         }
+    }
+
+    /**
+     * 0.11.0 파쇄(SHATTER) 적용 무기 판정 — 도끼(기존) 또는 진천(ego_id=jincheon) 전용.
+     * 적염도·천뢰부·빙월궁·바닐라 검은 여전히 파쇄 효과가 적용되지 않습니다.
+     */
+    public static boolean shatterWeapon(ItemStack weapon) {
+        if (weapon == null || weapon.getType().isAir()) {
+            return false;
+        }
+        return WeaponCategory.isAxe(weapon.getType()) || com.roy.royrpg.ego.EgoWeapon.isJincheonItem(weapon);
     }
 
     /** PvE 전용 기본(allow-pvp: false) 정책 판정. 플레이어 대상에만 옵션을 확인합니다. */
@@ -263,7 +274,7 @@ public final class EnchantCombatListener implements Listener {
             }
         }
         // 파쇄 (도끼): 파편 이펙트, PvP 허용 시 방패 쿨다운 연장
-        if (enchants.contains(SpecialEnchant.SHATTER) && WeaponCategory.isAxe(type)) {
+        if (enchants.contains(SpecialEnchant.SHATTER) && shatterWeapon(weapon)) {
             if (victim instanceof Player playerVictim) {
                 if (plugin.rpgConfig().enchantAllowPvp("shatter")) {
                     extendShieldCooldown(playerVictim);

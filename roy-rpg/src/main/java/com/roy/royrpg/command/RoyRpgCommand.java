@@ -6,6 +6,7 @@ import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.ego.EgoItemFactory;
 import com.roy.royrpg.ego.EgoNpcService;
 import com.roy.royrpg.ego.EgoService;
+import com.roy.royrpg.ego.EgoWeapon;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
 import com.roy.royrpg.job.JobType;
@@ -221,6 +222,7 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.11.0: 에고 무기 4종 — 적염도(화염) · 천뢰부(thunder_axe · 도끼 · 체인 라이트닝/낙뢰 강타) · 빙월궁(frost_bow · 화살 불필요 자체 무한 · 얼음 연발/얼음 장판) · 진천(jincheon · 보조손 봉인/느린 공속/방어 일부 무시/휩쓸기/파쇄 전용) · 강화 모루 제목 '🔨 강화 모루 · 에고 무기 강화' · 대장장이 GUI 54칸(4종 제작·OP 테스트)</gray>"
                         + "<newline><gray>0.10.3: 에고 검 이름 [에고] 적염도 + lore 첫 줄 '등급: 에고' · NPC Shift+우클릭 조건(ego.npc.require-sneak 기본 true)</gray>"
                         + "<newline><gray>0.10.0: 화염 에고 무기 v1.0 — [에고] 적염도(flame_sword · 검 숙련도 Lv.20 · 일반 공격 화염 · 사거리 +2.0블록) · F 체인 좌=화염의 길 / 우=화염 휠윈드(Shift 취소) · 강화 0→5강(90/75/55/35/20% · 누적 +16 · 쿨감 -25%) · 재료·파편·각성석 3종 · 귀속(owner_uuid) · 사망 미유실(GravesX 호환) · Haven 대장장이 NPC + 강화 모루 · 탑 5층 보스 파편 / 10층 재료+각성석 / 20층 에고 검 · 커스텀 이벤트 4종(RoyEgo{Bind,Enhance,Skill,EquipDenied}Event)</gray>"
                         + "<newline><gray>0.9.2: 무한의 탑 사망 리스폰 복귀 — WIPE로 끝난 참가자가 [리스폰] 시 로비로 확실히 복귀(사망 화면 대기 추적 · 탑 방 내부 복귀 좌표 폴백)</gray>"
@@ -232,8 +234,8 @@ public final class RoyRpgCommand implements TabExecutor {
                         + "<newline><gray>0.6.0: 파티(/party · 최대 4명 · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄) · Frontier 전용 동적 난이도(무기 숙련도 + 장비 점수 · HP 2.5x · ATK 1.8x 상한)</gray>"
                         + "<newline><gray>0.5.0: 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 마을 게시판 독서대 수동 수령 · 마을 반경 보호 연동 · 분리 월드 기능 비활성</gray>"
                         + "<newline><gray>0.4.0: /roy 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 농부(5번째 보조직업)</gray>"
-                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <플레이어> <sword|material|fragment|stone> [수량] [강화단계]|status> · /roy 관리자 메뉴(2단계 초기화)</gray>"
-                        + "<newline><gray>스킬 8종 · 에고 스킬 2종(화염의 길·화염 휠윈드) · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
+                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|material|fragment|stone> [수량] [강화단계]|status> · /roy 관리자 메뉴(2단계 초기화)</gray>"
+                        + "<newline><gray>스킬 8종 · 에고 스킬 8종(적염도 2 · 천뢰부 2 · 빙월궁 2 · 진천 2) · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
                         + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins, royrpg_wave_coins, royrpg_tower_daily, royrpg_tower_progress, royrpg_tower_coins, royrpg_tower_first_clear, royrpg_ego_objects, royrpg_ego_pending (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
                 Map.of());
@@ -574,15 +576,22 @@ public final class RoyRpgCommand implements TabExecutor {
         String kind = args[3].toLowerCase(java.util.Locale.ROOT);
         String display;
         java.util.List<ItemStack> stacks = new ArrayList<>();
-        switch (kind) {
-            case "sword", "에고검", "flame_sword" -> {
-                int max = plugin.rpgConfig().egoMaxLevel(RpgConfig.EGO_FLAME_SWORD);
-                int level = Math.max(0, Math.min(max, levelArg));
-                for (int i = 0; i < amount; i++) {
-                    stacks.add(ego.items().createSword(RpgConfig.EGO_FLAME_SWORD, level, ""));
-                }
-                display = ego.items().swordPlainName(RpgConfig.EGO_FLAME_SWORD) + (level > 0 ? " +" + level : "");
+        String weaponEgoId = EgoWeapon.resolveAlias(kind);
+        if (weaponEgoId != null) {
+            int max = plugin.rpgConfig().egoMaxLevel(weaponEgoId);
+            int level = Math.max(0, Math.min(max, levelArg));
+            for (int i = 0; i < amount; i++) {
+                stacks.add(ego.items().createWeapon(weaponEgoId, level, ""));
             }
+            display = ego.items().swordPlainName(weaponEgoId) + (level > 0 ? " +" + level : "");
+            ego.giveToPlayer(target, stacks);
+            String targetName0 = target.getName() == null ? args[2] : target.getName();
+            Msg.send(sender, plugin, "ego-given", Map.of(
+                    "player", targetName0, "item", display, "amount", String.valueOf(amount)));
+            Msg.send(target, plugin, "ego-received", Map.of("item", display, "amount", String.valueOf(amount)));
+            return;
+        }
+        switch (kind) {
             case "material", "재료", "ego_material" -> {
                 stacks.addAll(ego.items().createItemStacks(EgoItemFactory.ITEM_MATERIAL, amount));
                 display = ego.items().itemPlainName(EgoItemFactory.ITEM_MATERIAL);
@@ -609,13 +618,17 @@ public final class RoyRpgCommand implements TabExecutor {
 
     private void sendEgoStatus(CommandSender sender, EgoService ego, EgoNpcService npc) {
         RpgConfig cfg = plugin.rpgConfig();
-        String egoId = RpgConfig.EGO_FLAME_SWORD;
         Msg.send(sender, plugin, "ego-status-header", Map.of());
-        Msg.send(sender, plugin, "ego-status-config", Map.of(
-                "enabled", cfg.egoWeaponEnabled(egoId) ? "ON" : "OFF",
-                "level", String.valueOf(cfg.egoRequiredLevel(egoId)),
-                "max", String.valueOf(cfg.egoMaxLevel(egoId)),
-                "reach", EgoItemFactory.trimNumber(cfg.egoReachBonus(egoId))));
+        for (EgoWeapon def : EgoWeapon.values()) {
+            String egoId = def.id();
+            Msg.send(sender, plugin, "ego-status-config", Map.of(
+                    "item", ego.items().swordPlainName(egoId),
+                    "category", def.categoryLabel(),
+                    "enabled", cfg.egoWeaponEnabled(egoId) ? "ON" : "OFF",
+                    "level", String.valueOf(cfg.egoRequiredLevel(egoId)),
+                    "max", String.valueOf(cfg.egoMaxLevel(egoId)),
+                    "reach", EgoItemFactory.trimNumber(cfg.egoReachBonus(egoId))));
+        }
         String npcText = locationText(npc.npcLocation());
         if (npcText == null) {
             npcText = Msg.plain(Msg.raw(plugin, "ego-status-not-set", Map.of()));
@@ -918,7 +931,9 @@ public final class RoyRpgCommand implements TabExecutor {
             } else if (args.length == 3 && args[1].equalsIgnoreCase("give")) {
                 return matchingPlayers(args[2]);
             } else if (args.length == 4 && args[1].equalsIgnoreCase("give")) {
-                for (String opt : new String[]{"sword", "material", "fragment", "stone"}) {
+                for (String opt : new String[]{"sword", "axe", "bow", "greatsword",
+                        "thunder_axe", "frost_bow", "jincheon",
+                        "material", "fragment", "stone"}) {
                     if (opt.startsWith(args[3].toLowerCase(java.util.Locale.ROOT))) {
                         result.add(opt);
                     }
@@ -927,10 +942,12 @@ public final class RoyRpgCommand implements TabExecutor {
                 result.add("1");
                 result.add("5");
                 result.add("10");
-            } else if (args.length == 6 && args[1].equalsIgnoreCase("give")
-                    && args[3].equalsIgnoreCase("sword")) {
-                for (int lv = 0; lv <= plugin.rpgConfig().egoMaxLevel(RpgConfig.EGO_FLAME_SWORD); lv++) {
-                    result.add(String.valueOf(lv));
+            } else if (args.length == 6 && args[1].equalsIgnoreCase("give")) {
+                String weaponId = EgoWeapon.resolveAlias(args[3]);
+                if (weaponId != null) {
+                    for (int lv = 0; lv <= plugin.rpgConfig().egoMaxLevel(weaponId); lv++) {
+                        result.add(String.valueOf(lv));
+                    }
                 }
             }
             return result;

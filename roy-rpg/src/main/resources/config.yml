@@ -1,5 +1,16 @@
 # ============================================================
-#  RoyRPG 0.10.3 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.11.0 설정 (Paper 26.3 / Java 25)
+#  - 0.11.0 변경(기본값): 에고 무기 4종 확장 — [에고] 적염도(기존 100% 보존) + 천뢰부 · 빙월궁 · 진천
+#      · 천뢰부(ego_id: thunder_axe · NETHERITE_AXE · 도끼·철퇴 숙련도 Lv.20 · 사거리 +1.5)
+#          - 평타: 짧은 감전(0.6초 SLOWNESS + 추가 피해) · 좌클릭=체인 라이트닝 · 우클릭=낙뢰 강타
+#      · 빙월궁(ego_id: frost_bow · BOW · 활·석궁 숙련도 Lv.20 · 사거리 보너스 없음 · 투사체 속도 x1.25)
+#          - 화살 불필요 자체 무한 · 일반 우클릭=얼음 화살(둔화) · 좌클릭=얼음 연발(3연발) · Shift+좌클릭=얼음 장판
+#      · 진천(ego_id: jincheon · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +3.0)
+#          - 보조손 봉인(방패·토템 차단) · 느린 공속(0.65회/초) · 높은 공격력 · 방어 30% 무시 · 휩쓸기 · 파쇄(SHATTER) 전용 허용
+#          - 좌클릭=충격파(넉백) · 우클릭=천붕격(3초 도트뎀 + 중심 끌어당김)
+#      · 강화 모루 제목 "🔨 강화 모루 · 에고 무기 강화"(4종 공용) · 대장장이 NPC GUI 54칸(4종 제작 · OP 테스트 4종)
+#      · /royrpg ego give <닉> <sword|axe|bow|greatsword|thunder_axe|frost_bow|jincheon|material|fragment|stone> [수량] [강화]
+#      · config-version 13 → 14 (0.10.3 config는 config-v0.10.3.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.10.3 변경(기본값): 에고 검 이름 [에고] 적염도 + lore 첫 줄 '등급: 에고' · NPC Shift+우클릭 조건 ego.npc.require-sneak(기본 true)
 #      · 에고 검 내구도 무한(setUnbreakable · 기존 검은 사용/강화/내구도 피해 시 보정 · PlayerItemDamageEvent 취소)
 #      · 강화 단계별 오라(ego.weapons.flame_sword.aura.enabled 기본 true · interval-ticks 10) + glint(0~2강 OFF · 3강 이상 ON)
@@ -81,7 +92,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 13
+config-version: 14
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1179,11 +1190,226 @@ ego:
         cooldown-reduction-per-level: 0.05
         # 강화 시도 1회당 소모하는 각성석 수
         stone-cost: 1
+    # ------------------------------------------------------------------
+    # 0.11.0 천뢰부 (thunder_axe · NETHERITE_AXE · 도끼 숙련도 Lv.20 · 사거리 +1.5)
+    # ------------------------------------------------------------------
+    thunder_axe:
+      enabled: true
+      material: "NETHERITE_AXE"
+      # 착용/사용 요구: 도끼·철퇴(AXE_MACE) 숙련도
+      required-sword-level: 20
+      name: "<gradient:#38bdf8:#1d4ed8><bold>[에고] 천뢰부</bold></gradient>"
+      item-models:
+        tier0: "roymc:ego_thunder_axe_01"
+        tier1: "roymc:ego_thunder_axe_01_t1"
+        tier2: "roymc:ego_thunder_axe_01_t2"
+      reach-bonus: 1.5
+      aura:
+        enabled: true
+        interval-ticks: 10
+      attack:
+        # 일반 공격 추가 피해 (강화 공격력 보너스와 합산)
+        bonus-damage: 1.5
+        # 짧은 감전 — 0.5~1초 SLOWNESS 둔화 (20틱 = 1초)
+        shock-ticks: 12
+        shock-amplifier: 0
+        # 플레이어 대상(PvP)에도 감전을 적용할지
+        affect-players: false
+      skills:
+        # 좌클릭 — 체인 라이트닝: 플레이어(또는 첫 적) → 2 → 3 → 4번째 적을 2틱 간격 지그재그 전기 선으로 연결
+        #   (바닐라 하늘 낙뢰 아님 · DUST #7CE8FF/#FFFFFF + END_ROD)
+        chain-lightning:
+          cooldown-seconds: 10.0
+          initial-range: 8.0
+          jump-range: 5.0
+          max-targets: 4
+          step-ticks: 2
+          damage: 5.0
+          damage-falloff: 0.85
+          slow-ticks: 15
+          slow-amplifier: 0
+        # 우클릭 — 낙뢰 강타: 바라보는 위치(사거리 내 적/블록)에 하늘 벼락(visual lightning + 범위 피해 + 짧은 둔화)
+        thunder-strike:
+          cooldown-seconds: 15.0
+          range: 12.0
+          radius: 3.0
+          damage: 8.0
+          slow-ticks: 20
+          slow-amplifier: 0
+      enhance:
+        max-level: 5
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
+        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16
+        table:
+          "0":
+            chance: 0.90
+            attack-bonus: 1
+          "1":
+            chance: 0.75
+            attack-bonus: 2
+          "2":
+            chance: 0.55
+            attack-bonus: 3
+          "3":
+            chance: 0.35
+            attack-bonus: 4
+          "4":
+            chance: 0.20
+            attack-bonus: 6
+        # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
+        cooldown-reduction-per-level: 0.05
+        # 강화 시도 1회당 소모하는 각성석 수
+        stone-cost: 1
+    # ------------------------------------------------------------------
+    # 0.11.0 빙월궁 (frost_bow · BOW · 활 숙련도 Lv.20 · 사거리 보너스 없음 · 투사체 속도 x1.25)
+    # ------------------------------------------------------------------
+    frost_bow:
+      enabled: true
+      material: "BOW"
+      # 착용/사용 요구: 활·석궁(BOW_CROSSBOW) 숙련도
+      required-sword-level: 20
+      name: "<gradient:#bae6fd:#3b82f6><bold>[에고] 빙월궁</bold></gradient>"
+      item-models:
+        tier0: "roymc:ego_frost_bow_01"
+        tier1: "roymc:ego_frost_bow_01_t1"
+        tier2: "roymc:ego_frost_bow_01_t2"
+      reach-bonus: 0.0
+      # 화살 불필요 자체 무한 (인벤에 화살 0개여도 우클릭 시위 당기기 · 임시 화살 주입/회수로 누수 0건)
+      self-infinite-arrows: true
+      aura:
+        enabled: true
+        interval-ticks: 10
+      attack:
+        # 일반 활 공격 부가 피해 (0 = 바닐라 당긴 시간 비례 피해 그대로)
+        bonus-damage: 0.0
+        # 투사체 속도 배율 (바닐라 당긴 시간 비례 속도에 곱해짐)
+        projectile-speed-multiplier: 1.25
+        # 얼음 화살 착탄 둔화 (40틱 = 2초)
+        slow-ticks: 40
+        slow-amplifier: 0
+      skills:
+        # 좌클릭 — 얼음 연발: 조준선 일직선(낙차 최소화 · gravity off) 2틱 간격 3연발
+        frost-burst:
+          cooldown-seconds: 8.0
+          shots: 3
+          interval-ticks: 2
+          arrow-speed: 2.6
+          damage: 6.0
+          gravity: false
+        # Shift+좌클릭 — 얼음 장판: 조준선 일직선 장판 화살 → 명중(적/블록) 위치에 서리 장판 3.5초
+        frost-field:
+          cooldown-seconds: 15.0
+          arrow-speed: 2.2
+          impact-damage: 4.0
+          gravity: false
+          max-flight-ticks: 80
+          radius: 3.0
+          duration-seconds: 3.5
+          tick-interval-ticks: 10
+          damage-per-tick: 1.0
+          # 대폭 둔화 (30틱 = 1.5초 · amplifier 2)
+          slow-ticks: 30
+          slow-amplifier: 2
+      enhance:
+        max-level: 5
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
+        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16
+        table:
+          "0":
+            chance: 0.90
+            attack-bonus: 1
+          "1":
+            chance: 0.75
+            attack-bonus: 2
+          "2":
+            chance: 0.55
+            attack-bonus: 3
+          "3":
+            chance: 0.35
+            attack-bonus: 4
+          "4":
+            chance: 0.20
+            attack-bonus: 6
+        # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
+        cooldown-reduction-per-level: 0.05
+        # 강화 시도 1회당 소모하는 각성석 수
+        stone-cost: 1
+    # ------------------------------------------------------------------
+    # 0.11.0 진천 (jincheon · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +3.0)
+    # ------------------------------------------------------------------
+    jincheon:
+      enabled: true
+      material: "NETHERITE_SWORD"
+      required-sword-level: 20
+      name: "<gradient:#fde68a:#a8a29e><bold>[에고] 진천</bold></gradient>"
+      item-models:
+        tier0: "roymc:ego_jincheon_01"
+        tier1: "roymc:ego_jincheon_01_t1"
+        tier2: "roymc:ego_jincheon_01_t2"
+      reach-bonus: 3.0
+      aura:
+        enabled: true
+        interval-ticks: 10
+      attack:
+        # 일반 공격 추가 피해 (강화 공격력 보너스와 합산)
+        bonus-damage: 4.0
+        # 장비 공격력/공속 모디파이어 (플레이어 기본 1 + 11 = 기본 12 피해 · 4.0 - 3.35 = 초당 0.65회 느린 공속)
+        damage-modifier: 11.0
+        attack-speed-modifier: -3.35
+        # 피해 일부 방어무시 — 방어도(ARMOR) 감소분의 30%를 무시
+        armor-ignore-ratio: 0.30
+        # 휩쓸기 기본 탑재 — 맞은 대상 주변으로 피해 확산
+        sweep-radius: 2.5
+        sweep-damage-ratio: 0.35
+        sweep-min-damage: 2.0
+        affect-players: false
+      skills:
+        # 좌클릭 — 충격파: 주변 적 전체 넉백 + 피해 + 묵직한 사운드/파동
+        shockwave:
+          cooldown-seconds: 10.0
+          radius: 4.0
+          damage: 6.0
+          knockback: 0.9
+          vertical: 0.35
+          armor-ignore: true
+        # 우클릭 — 천붕격: 검을 바닥에 꽂는 지진 — 약 3초 도트뎀 + 중심 끌어당김 + 지면 균열/먼지
+        cheonbung:
+          cooldown-seconds: 18.0
+          radius: 4.5
+          duration-seconds: 3.0
+          tick-interval-ticks: 10
+          damage-per-tick: 1.5
+          pull-strength: 0.35
+          pull-vertical: 0.08
+      enhance:
+        max-level: 5
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
+        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16
+        table:
+          "0":
+            chance: 0.90
+            attack-bonus: 1
+          "1":
+            chance: 0.75
+            attack-bonus: 2
+          "2":
+            chance: 0.55
+            attack-bonus: 3
+          "3":
+            chance: 0.35
+            attack-bonus: 4
+          "4":
+            chance: 0.20
+            attack-bonus: 6
+        # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
+        cooldown-reduction-per-level: 0.05
+        # 강화 시도 1회당 소모하는 각성석 수
+        stone-cost: 1
   # 아이템 3종 (roymc:ego_item_type = material | fragment | stone)
   items:
     material:
       material: "BLAZE_ROD"
-      name: "<gold><bold>🔥 화염 에고 검 재료</bold></gold>"
+      name: "<gold><bold>🔥 에고 무기 재료</bold></gold>"
       model: "roymc:ego_material_01"
     fragment:
       material: "AMETHYST_SHARD"
@@ -1422,20 +1648,26 @@ messages:
   tower-reset-done: "<green>{player}의 무한의 탑 기록(도전 횟수·체크포인트·최고 층수·코인 캡·최초 돌파)을 초기화했습니다.</green>"
   tower-fragment-drop: "<gold>✦ 각성석 파편 {amount}개가 떨어졌습니다!</gold> <gray>{player} 님이 획득했습니다.</gray>"
   # ---- 0.10.0 화염 에고 무기 ----
-  ego-usage-admin: "<yellow>/royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <player> <sword|material|fragment|stone> [수량] [강화단계]|status></yellow>"
+  ego-usage-admin: "<yellow>/royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|material|fragment|stone> [수량] [강화단계]|status></yellow>"
   ego-disabled: "<gray>에고 무기 기능이 비활성화되어 있습니다.</gray>"
   ego-bound: "<gold>✦ {item}</gold> 이(가) <white>{player}</white> 님에게 귀속되었습니다. <gray>(미귀속 상태에서 처음 사용)</gray>"
   ego-denied-not-owner: "<red>이것은 <white>{owner}</white> 님의 에고 무기입니다.</red> <gray>다른 플레이어는 사용할 수 없습니다.</gray>"
-  ego-denied-level-low: "<red>{item}</red> 은(는) 검 숙련도 <white>Lv.{required}</white> 이상부터 사용할 수 있습니다. <gray>(현재 Lv.{current})</gray>"
+  ego-denied-level-low: "<red>{item}</red> 은(는) {category} 숙련도 <white>Lv.{required}</white> 이상부터 사용할 수 있습니다. <gray>(현재 Lv.{current})</gray>"
   ego-skill-flame-path: "화염의 길"
   ego-skill-flame-whirlwind: "화염 휠윈드"
+  ego-skill-chain-lightning: "체인 라이트닝"
+  ego-skill-thunder-strike: "낙뢰 강타"
+  ego-skill-frost-burst: "얼음 연발"
+  ego-skill-frost-field: "얼음 장판"
+  ego-skill-shockwave: "충격파"
+  ego-skill-cheonbung: "천붕격"
   ego-whirlwind-cancelled: "<gray>화염 휠윈드를 중단했습니다.</gray>"
   ego-whirlwind-active: "<red>이미 화염 휠윈드를 사용 중입니다.</red>"
   ego-world-disabled: "<gray>이 월드에서는 에고 스킬을 사용할 수 없습니다.</gray>"
   ego-enhance-success: "<gold><bold>✦ 강화 성공!</bold></gold> <white>{item}</white> <gray>{before}강 → </gray><yellow>{after}강</yellow>"
   ego-enhance-fail: "<red>✖ 강화 실패…</red> <gray>{item} {before}강 유지 (각성석 1개 소모)</gray>"
   ego-enhance-max: "<gold>{item}</gold> 은(는) 이미 최대 강화({max}강)입니다."
-  ego-enhance-need-sword: "<red>에고 검을 왼쪽 칸에 놓으세요.</red>"
+  ego-enhance-need-sword: "<red>에고 무기를 왼쪽 칸에 놓으세요.</red>"
   ego-enhance-need-stone: "<red>각성석이 필요합니다.</red> <gray>(오른쪽 칸에 각성석 1개)</gray>"
   ego-craft-success: "<gold><bold>⚔ {item}</bold></gold> 을(를) 제작했습니다! <gray>(재료 {cost}개 소모 · 미귀속)</gray>"
   ego-craft-insufficient: "<red>재료가 부족합니다.</red> <gray>(필요 {cost}개 · 보유 {have}개)</gray>"
@@ -1446,7 +1678,7 @@ messages:
   ego-given: "<green>{player}에게 {item} {amount}개를 지급했습니다.</green>"
   ego-received: "<light_purple>{item} {amount}개를 받았습니다.</light_purple>"
   ego-player-not-found: "<red>플레이어를 찾을 수 없습니다: {player}</red>"
-  ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|material|fragment|stone> [수량] [강화단계]</yellow>"
+  ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|axe|bow|greatsword|material|fragment|stone> [수량] [강화단계]</yellow>"
   ego-npc-set: "<green>대장장이 NPC를 이 위치에 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
   ego-npc-removed: "<gray>등록된 대장장이 NPC를 제거했습니다.</gray>"
   ego-npc-sneak-hint: "<yellow>Shift + 우클릭</yellow> <gray>으로 대장장이를 엽니다</gray>"
@@ -1455,12 +1687,12 @@ messages:
   ego-anvil-not-anvil: "<red>바라보는 블록이 모루(ANVIL/CHIPPED_ANVIL/DAMAGED_ANVIL)가 아닙니다.</red>"
   ego-anvil-removed: "<gray>등록된 강화 모루를 제거했습니다.</gray>"
   ego-anvil-not-set: "<gray>등록된 강화 모루가 없습니다.</gray>"
-  ego-status-header: "<gradient:#f97316:#dc2626><bold>🔥 화염 에고 무기 상태</bold></gradient>"
-  ego-status-config: "<gray>기능: <white>{enabled}</white> · 필요 검 숙련도 <white>Lv.{level}</white> · 최대 <white>{max}강</white> · 사거리 <white>+{reach}블록</white></gray>"
+  ego-status-header: "<gradient:#f97316:#dc2626><bold>🔥 에고 무기 4종 상태</bold></gradient>"
+  ego-status-config: "<gray>{item}: <white>{enabled}</white> · 필요 {category} 숙련도 <white>Lv.{level}</white> · 최대 <white>{max}강</white> · 사거리 <white>+{reach}블록</white></gray>"
   ego-status-npc: "<gray>대장장이 NPC: <white>{npc}</white></gray>"
   ego-status-anvil: "<gray>강화 모루: <white>{anvil}</white></gray>"
   ego-status-not-set: "미등록"
-  ego-status-held: "<gray>온라인 플레이어 보유 에고 검: <white>{count}자루</white> · 보관 중(사망 대기) <white>{pending}개</white></gray>"
+  ego-status-held: "<gray>온라인 플레이어 보유 에고 무기: <white>{count}개</white> · 보관 중(사망 대기) <white>{pending}개</white></gray>"
   # ---- 0.10.1 대장장이 NPC: 무한의 탑 입장권 구매 · OP 무료 테스트 ----
   ego-ticket-bought: "<green>{item} 1장을 구매했습니다.</green> <gray>(-{cost} 코인)</gray>"
   ego-ticket-bought-op: "<green>{item} 1장을 지급했습니다.</green> <gold>[OP 무료 테스트]</gold> <gray>코인 차감 없음</gray>"
@@ -1469,4 +1701,6 @@ messages:
   ego-ticket-failed-op: "<red>입장권 지급에 실패했습니다.</red> <gray>(OP 무료 테스트 · 코인 차감 없음)</gray>"
   ego-ticket-unavailable: "<gray>출석 상점(RoyCore)을 사용할 수 없어 입장권을 구매하지 못했습니다.</gray>"
   ego-op-given: "<green>{item} {amount}{unit}를 지급했습니다.</green> <gold>[OP 무료 테스트]</gold>"
+  ego-jincheon-offhand-sealed: "<red>진천</red> <gray>을(를) 든 동안 보조손(방패·토템)은 봉인됩니다.</gray>"
+  ego-frost-no-space: "<red>빙월궁</red> <gray>화살을 넣을 인벤토리 빈 칸이 필요합니다.</gray>"
   ego-op-only: "<red>OP 전용 테스트 구매입니다.</red> <gray>OP 권한이 있는 플레이어만 사용할 수 있습니다.</gray>"

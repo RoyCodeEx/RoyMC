@@ -115,9 +115,14 @@ import org.bukkit.scheduler.BukkitTask;
  * 0.10.2 — OP(player.isOp) 숙련도 레벨 무시(기본 무기 스킬 8종·에고 검 Lv.20 LEVEL_LOW 통과, NOT_OWNER 유지) · NPC 우클릭 500ms 디바운스 + [NPC-DEBUG] 로그 · /roy 관리자 무기 계열 개별 조정 GUI
  * (재료/파편/각성석 1개·Shift 5개 · 화염 에고 검 1자루) · GUI 27 → 36칸 · config-version 12.
  * 0.10.3 — 에고 검 이름 [에고] 적염도(+lore 첫 줄 등급: 에고) · 이름 변경 반영을 위해 config-version 13(0.10.2 → config-v0.10.2.bak.yml) · NPC Shift+우클릭 조건 ego.npc.require-sneak(기본 true) · skipped=no_sneak + 액션바 힌트(1.5초 쿨다운).
+ * 0.11.0 — 에고 무기 4종 확장: [에고] 적염도(기존 100% 보존) + 천뢰부(thunder_axe · 도끼 · 감전/체인 라이트닝/낙뢰 강타) ·
+ * 빙월궁(frost_bow · 활 · 화살 불필요 자체 무한/얼음 연발/얼음 장판) · 진천(jincheon · 검 · 보조손 봉인/느린 공속/방어 일부 무시/휩쓸기/파쇄 전용 허용) ·
+ * 강화 모루 제목 '🔨 강화 모루 · 에고 무기 강화' · 대장장이 NPC GUI 54칸(4종 제작 · OP 테스트 4종) · /royrpg ego give 4종 별칭/탭 · 강화 모루 4종 강화 ·
+ * config-version 14(0.10.3 → config-v0.10.3.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.11.0 config-version 14 (0.10.3의 config-version 13은 config-v0.10.3.bak.yml로 백업 후 교체 — ego.weapons.{thunder_axe,frost_bow,jincheon} 추가 · ego.weapons.flame_sword.attack.shock-* 정리 · 새 스킬 메시지).
      * 0.10.3 config-version 13 (0.10.2의 config-version 12는 config-v0.10.2.bak.yml로 백업 후 교체 — ego 검 기본 이름 변경 [에고] 적염도 · ego.npc.require-sneak · messages.ego-npc-sneak-hint).
      * 0.10.1 config-version 12 (0.10.0의 config-version 11은 config-v0.10.0.bak.yml로 백업 후 교체 — messages.ego-ticket-* · ego-op-* 추가).
      * 0.10.0 config-version 11 (0.9.x의 config-version 10은 config-v0.9.0.bak.yml로 백업 후 교체 — ego.* 추가·tower.rewards.ego-fragment·first-clear.extra-items).
@@ -128,7 +133,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 13;
+    public static final int CURRENT_CONFIG_VERSION = 14;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -178,6 +183,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private EgoNpcGui egoNpcGui;
     private EgoAnvilGui egoAnvilGui;
     private com.roy.royrpg.ego.EgoAuraService egoAuraService;
+    private com.roy.royrpg.ego.EgoFrostBowService egoFrostBowService;
+    private com.roy.royrpg.ego.EgoJincheonService egoJincheonService;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -267,6 +274,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         egoNpcService.load();
         // 0.10.3: 강화 단계별 에고 검 오라(가벼운 파티클 스케줄러)
         egoAuraService = new com.roy.royrpg.ego.EgoAuraService(this, egoService);
+        // 0.11.0: 빙월궁 화살 불필요 자체 무한 + 얼음 화살 착탄 · 진천 보조손 봉인
+        egoFrostBowService = new com.roy.royrpg.ego.EgoFrostBowService(this, egoService, egoSkills);
+        egoJincheonService = new com.roy.royrpg.ego.EgoJincheonService(this, egoService);
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -293,6 +303,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new TowerListener(this, towerService, towerRestGui), this);
         // 0.10.0: 에고 무기 리스너 4종 (전투·사망·보관 보호 / 스킬 취소 / NPC·모루 / GUI)
         getServer().getPluginManager().registerEvents(new EgoListener(this, egoService, egoSkills), this);
+        getServer().getPluginManager().registerEvents(egoFrostBowService, this);
+        getServer().getPluginManager().registerEvents(egoJincheonService, this);
         getServer().getPluginManager().registerEvents(egoNpcService, this);
         getServer().getPluginManager().registerEvents(egoNpcGui, this);
         getServer().getPluginManager().registerEvents(egoAnvilGui, this);
@@ -317,6 +329,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         egoService.start();
         egoNpcService.start();
         egoAuraService.start();
+        egoFrostBowService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -439,6 +452,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (egoAuraService != null) {
                 egoAuraService.stop();
+            }
+            if (egoFrostBowService != null) {
+                egoFrostBowService.stop();
             }
             if (egoNpcService != null) {
                 egoNpcService.stop();
@@ -598,13 +614,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 10 ? "config-v0.9.0.bak.yml"
                 : version == 11 ? "config-v0.10.0.bak.yml"
                 : version == 12 ? "config-v0.10.2.bak.yml"
+                : version == 13 ? "config-v0.10.3.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.10.3 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.11.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
@@ -845,6 +862,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
     }
 
     /** 0.10.3: 강화 단계별 에고 검 오라 서비스. */
+    public com.roy.royrpg.ego.EgoFrostBowService egoFrostBowService() {
+        return egoFrostBowService;
+    }
+
+    public com.roy.royrpg.ego.EgoJincheonService egoJincheonService() {
+        return egoJincheonService;
+    }
+
     public com.roy.royrpg.ego.EgoAuraService egoAuraService() {
         return egoAuraService;
     }

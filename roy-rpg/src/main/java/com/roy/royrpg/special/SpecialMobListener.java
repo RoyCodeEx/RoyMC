@@ -187,7 +187,8 @@ public final class SpecialMobListener implements Listener {
             if (hand == null || hand.getType().isAir()) {
                 return false;
             }
-            return WeaponCategory.isAxe(hand.getType())
+            // 0.11.0: 파쇄 카운터는 도끼 + 진천(ego_id=jincheon) 전용 (바닐라 검·다른 에고 무기는 제외)
+            return (WeaponCategory.isAxe(hand.getType()) || com.roy.royrpg.ego.EgoWeapon.isJincheonItem(hand))
                     && plugin.enchantBooks().hasEnchant(hand, SpecialEnchant.SHATTER);
         } catch (RuntimeException ex) {
             return false;

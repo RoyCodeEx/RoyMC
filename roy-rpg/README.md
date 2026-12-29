@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.10.3 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.11.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.5.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -7,6 +7,21 @@
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
+
+## 0-00. 0.11.0 패치 요약 (0.10.3 → 0.11.0 — 에고 무기 4종 확장 · 강화 모루 제목 · 대장장이 GUI 54칸)
+
+**RoyCore 1.6.0 · RoyVisual 0.1.0은 변경 없이 그대로** 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 다중 에고 구조 | `EgoWeapon` 정의(4종: `flame_sword`·`thunder_axe`·`frost_bow`·`jincheon`) + `EgoItemFactory`/`EgoService`/`EgoSkillService`/`EgoAuraService`/`EgoNpcGui`/`EgoAnvilGui`/`RpgConfig`를 무기 ID 기준으로 일반화. 기존 적염도 PDC(`ego_type=sword`·`ego_id`·`ego_level`·`ego_uid`·`owner_uuid`)·강화·귀속·사망 복구·스킬 100% 호환. |
+| ⚡ 천뢰부 `thunder_axe` | `NETHERITE_AXE` · 도끼·철퇴(`AXE_MACE`) Lv.20 · 사거리 +1.5. 평타: 짧은 감전(0.6초 SLOWNESS + 추가 1.5). **좌클릭 `chain_lightning`**: 플레이어→최대 4명을 2틱 간격 지그재그 전기 선(`#7CE8FF`·`#FFFFFF` DUST + `END_ROD`, 피해 5.0×0.85ⁿ, 감전)으로 연결(바닐라 낙뢰 없음). **우클릭 `thunder_strike`**: 바라보는 적/블록에 visual lightning + 반경 3 피해 8 + 둔화 1초. `item_model` `roymc:ego_thunder_axe_01`/`_t1`/`_t2`. |
+| ❄ 빙월궁 `frost_bow` | `BOW` · 활·석궁(`BOW_CROSSBOW`) Lv.20 · 사거리 보너스 없음 · 투사체 속도 ×1.25. **화살 불필요 자체 무한**: 우클릭 시작 시 PDC 태그된 임시 화살 1개를 주입→바닐라가 당기고 발사(소모)→남은 태그 화살은 다음 틱·10틱 스윕·취소·손 전환·닫기·사망·접속 종료에서 회수(누수 0). 일반 우클릭은 당긴 시간 비례(얼음 화살 둔화 2초). **좌클릭 `frost_burst`**: 조준선 직선(gravity off) 2틱 간격 3연발(피해 6, 픽업 불가). **Shift+좌클릭 `frost_field`**: 직선 장판 화살 → 명중 위치 3.5초 서리 장판(초당 1.0 도트 + SLOWNESS II + 서리 링). `item_model` `roymc:ego_frost_bow_01`/`_t1`/`_t2`. |
+| ⚔ 진천 `jincheon` | `NETHERITE_SWORD` · 검 Lv.20 · 사거리 +3.0. **보조손 봉인**: 주손에 진천을 들면 보조손 사용(`PlayerInteractEvent` OFF_HAND)·방패 막기(`BLOCKING` 감소 0)·토템(`EntityResurrectEvent`) 차단 + 1.5초 액션바 힌트. 느린 공속(`ATTACK_SPEED -3.35` → 초당 0.65회) + 높은 공격력(`ATTACK_DAMAGE +11` + 추가 4.0) · 방어 30% 무시 · 휩쓸기(반경 2.5 · 35%) · 묵직한 타격음. **파쇄(SHATTER) 진천 한정 허용** — `SpecialEnchant.matches(ItemStack)`·모루 판정·`EnchantCombatListener.shatterWeapon`·`SpecialMobListener.hasShatterAxe` 모두 `ego_id=jincheon`만 추가 허용(바닐라 검·적염도·천뢰부·빙월궁 차단 유지). **좌클릭 `shockwave`**: 반경 4 넉백(0.9+0.35)+피해 6. **우클릭 `cheonbung`**: 3초 도트 1.5/틱 + 중심 끌어당김 + 지면 균열/먼지. `item_model` `roymc:ego_jincheon_01`/`_t1`/`_t2`. |
+| 공용 UI·명령어 | 강화 모루 제목 **`🔨 강화 모루 · 에고 무기 강화`**(4종 공용) · 대장장이 NPC GUI **54칸**(제작 10/12/14/16 · OP 재료 28/30/32 · OP 무기 37/39/41/43 · 기존 입장권 24·각성석 교환 20 유지) · `/royrpg ego give <닉> <sword\|axe\|bow\|greatsword\|thunder_axe\|frost_bow\|jincheon\|material\|fragment\|stone> [수량] [강화]` + 탭 완성. |
+| 4종 공통 | 내구도 무한(`setUnbreakable` + `PlayerItemDamageEvent` 취소) · `owner_uuid` 1회 귀속 · GravesX 호환 사망 분리/복구 + `ego_uid` 중복 제거 · 최대 5강(90/75/55/35/20%, 실패 현상유지, 쿨감 -5%/강) · lore 첫 줄 `등급: 에고` · OP 숙련도 레벨 무시 · `RoyEgo*Event` 4종 · `item_model` 3단계 + 단계별 오라/glint(0~2 OFF · 3~4 ON+파티클 · 5 ON+전이 오라). |
+| `config-version` | **13 → 14** — 0.10.3 `config.yml`은 **`config-v0.10.3.bak.yml`**로 자동 백업 후 교체(DB 유지). 새 `ego.weapons.{thunder_axe,frost_bow,jincheon}.*`·새 스킬 메시지 `ego-skill-*`·`ego-jincheon-offhand-sealed`·`ego-frost-no-space`·`ego-denied-level-low`에 `{category}`. |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **162/162 PASS** + 0.10.3 config/기존 DB 승계 **9/9 PASS** — 4종 생성·PDC·lore·무한 내구도·glint·오라(3/24/40)·사거리·속성(진천 공속/공격력)·숙련도 계열·귀속·OP·강화 4종·모루 제목·대장장이 54칸·give/탭·천뢰부 체인/낙뢰/감전·빙월궁 화살 0개 주입/발사/연발/장판/누수 0·진천 보조손 봉인/부분 방어무시/휩쓸기/충격파/천붕격·파쇄 진천 예외 vs 바닐라 검 차단. 예외 0건 · 컴파일 경고 0건. |
 
 ## 0-00. 0.10.3 패치 요약 (0.10.2 → 0.10.3 — [에고] 적염도 · 등급: 에고 · NPC Shift+우클릭)
 
