@@ -1187,6 +1187,17 @@ public final class RpgConfig {
         return value > 0.0 && Double.isFinite(value) ? Math.min(16.0, value) : 0.0;
     }
 
+    /** 0.10.3: 강화 단계별 오라(파티클) 사용 여부 — {@code ego.weapons.<id>.aura.enabled}, 기본 true (키가 없어도 true). */
+    public boolean egoAuraEnabled(String egoId) {
+        return egoEnabled() && getBoolean(egoWeaponBase(egoId) + ".aura.enabled", true);
+    }
+
+    /** 0.10.3: 오라 출력 간격(틱) — {@code ego.weapons.<id>.aura.interval-ticks}, 기본 10 · 4~40 범위로 제한. */
+    public long egoAuraIntervalTicks(String egoId) {
+        int raw = getInt(egoWeaponBase(egoId) + ".aura.interval-ticks", 10);
+        return Math.max(4, Math.min(40, raw));
+    }
+
     public int egoAttackFireTicks(String egoId) {
         return Math.max(0, getInt(egoWeaponBase(egoId) + ".attack.fire-ticks", 80));
     }

@@ -1,6 +1,8 @@
 # ============================================================
 #  RoyRPG 0.10.3 설정 (Paper 26.3 / Java 25)
 #  - 0.10.3 변경(기본값): 에고 검 이름 [에고] 적염도 + lore 첫 줄 '등급: 에고' · NPC Shift+우클릭 조건 ego.npc.require-sneak(기본 true)
+#      · 에고 검 내구도 무한(setUnbreakable · 기존 검은 사용/강화/내구도 피해 시 보정 · PlayerItemDamageEvent 취소)
+#      · 강화 단계별 오라(ego.weapons.flame_sword.aura.enabled 기본 true · interval-ticks 10) + glint(0~2강 OFF · 3강 이상 ON)
 #      · 기존 config.yml의 이름도 반영되도록 config-version 12 → 13 (0.10.2 config는 config-v0.10.2.bak.yml로 백업 후 교체)
 #      · 새 메시지 ego-npc-sneak-hint · skipped=no_sneak 로그
 #  - 0.10.2 변경(기본값): 대장장이 NPC 500ms 재오픈 디바운스 + [NPC-DEBUG] 1줄 진단 로그 (debug.npc-interact-log 기본 ON · config-version 12 유지)
@@ -1120,6 +1122,13 @@ ego:
         tier2: "roymc:ego_sword_01_t2"
       # 타격 사거리 보너스(블록) — 0.0이면 미적용
       reach-bonus: 2.0
+      # 0.10.3: 강화 단계별 오라(파티클) — 0~2강 아주 가끔 SMALL_FLAME · 3~4강 FLAME+주황 DUST · 5강 금빛→붉은 DUST+FLAME+가끔 LAVA
+      #   - 위 glint(인챈트 반짝임)는 0~2강 OFF · 3강 이상 ON (자동)
+      #   - enabled: false면 오라 파티클을 끕니다. (키가 없어도 기본값 true)
+      #   - interval-ticks: 출력 간격(틱 · 기본 10 = 0.5초 · 4~40으로 제한)
+      aura:
+        enabled: true
+        interval-ticks: 10
       attack:
         # 일반 공격 적중 시 대상 발화 틱 (20틱 = 1초)
         fire-ticks: 80

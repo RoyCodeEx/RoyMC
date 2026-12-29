@@ -25,6 +25,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerInputEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -267,6 +268,16 @@ public final class EgoListener implements Listener {
     public void onInventoryMove(InventoryMoveItemEvent event) {
         if (blockAutomatedMove(event.getItem())) {
             event.setCancelled(true);
+        }
+    }
+
+    /** 0.10.3: 에고 검 내구도 피해 2중 차단 — unbreakable이 꺼져 있던 기존 검도 여기서 보정합니다. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onItemDamage(PlayerItemDamageEvent event) {
+        ItemStack item = event.getItem();
+        if (item != null && ego.items().isEgoSword(item)) {
+            event.setCancelled(true);
+            ego.items().ensureSwordState(item);
         }
     }
 

@@ -20,7 +20,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 | 상점 NPC Shift+우클릭 | `PlayerInteractEntityEvent`에서 `shop.npc.require-sneak`(기본 `true` · 키가 없어도 true)이고 웅크리지 않았으면 GUI를 열지 않고 `[NPC-DEBUG] shop ... skipped=no_sneak` 로그 + 액션바 힌트 `Shift + 우클릭으로 상점을 엽니다`(플레이어별 1.5초 쿨다운). Shift 상태면 기존 500ms 디바운스 후 정상 오픈(`skipped=ok`). |
 | `config-version` | **11 유지** — 새 `shop.npc.require-sneak` · `vault.*` · `messages.vault-*`/`shop-npc-sneak-hint`/`info-vault`/`roycore-help-11` 키는 없어도 코드 내장 기본값으로 동작합니다. 새 기본 `config.yml`이 필요하면 기존 파일을 백업하고 삭제 후 재시작하세요. |
 | 공개 API | `RoyCorePlugin.getVaultService()` → `VaultService`(`isVault(Block)` · `vaults()` · `count()` · `register/unregister` · `openVault` · `loadContents/saveContents` · `reconcile` · `clearDisplays`) · `RoyCoreKeys.vaultDisplay()` |
-| 자동 검증 | Paper 26.3 build 278 신규 서버 **101/101 PASS** + 1.5.2·0.10.2 config/DB 승계 **15/15 PASS** (예외 0건 · 컴파일 경고 0건) |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **117/117 PASS** + 1.5.2·0.10.2 config/DB 승계 **15/15 PASS** (RoyRPG 0.10.3 unbreakable·오라 포함 · 예외 0건 · 컴파일 경고 0건) |
 
 > **업그레이드 참고 (1.5.2 → 1.6.0)**
 > - RoyCore `config.yml`은 그대로입니다(백업 없음). 새 금고/힌트 메시지는 코드 기본값으로 동작하며, 직접 바꾸려면 `plugins/RoyCore/config.yml`에 해당 키를 추가하세요.

@@ -17,6 +17,7 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -103,10 +104,60 @@ public final class EgoItemFactory {
         pdc.set(PDC_EGO_LEVEL, PersistentDataType.INTEGER, safeLevel);
         pdc.set(PDC_EGO_UID, PersistentDataType.STRING, uid.toString());
         pdc.set(PDC_OWNER_UUID, PersistentDataType.STRING, owner);
+        // 0.10.3: 에고 검은 내구도 무한(setUnbreakable) + 강화 단계별 glint(0~2강 OFF · 3강 이상 ON)
+        applyUnbreakable(meta);
+        applyAuraGlint(meta, safeLevel);
         applyItemModel(meta, cfg().egoItemModel(id, cfg().egoModelTier(safeLevel)));
         applyReachModifier(meta, id);
         item.setItemMeta(meta);
         return item;
+    }
+
+    /** 내구도 무한: unbreakable=true, Damageable 피해 0으로 초기화. */
+    private static void applyUnbreakable(ItemMeta meta) {
+        meta.setUnbreakable(true);
+        if (meta instanceof Damageable damageable && damageable.getDamage() != 0) {
+            damageable.setDamage(0);
+        }
+    }
+
+    /** 강화 단계별 오라 glint: 0~2강 OFF(반짝임 없음) · 3강 이상 ON. */
+    private static void applyAuraGlint(ItemMeta meta, int level) {
+        meta.setEnchantmentGlintOverride(level >= 3 ? Boolean.TRUE : Boolean.FALSE);
+    }
+
+    /**
+     * 0.10.3: 이미 만들어진 에고 검(구버전 포함)의 내구도 무한·피해 0·단계별 glint를 제자리에서 보정합니다.
+     * 강화·귀속·평타(allowUse) 시 호출되며, 바뀐 내용이 있으면 true를 반환합니다.
+     */
+    public boolean ensureSwordState(ItemStack sword) {
+        if (!isEgoSword(sword)) {
+            return false;
+        }
+        ItemMeta meta = sword.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        int level = level(sword);
+        Boolean wantGlint = level >= 3 ? Boolean.TRUE : Boolean.FALSE;
+        boolean changed = false;
+        if (!meta.isUnbreakable()) {
+            meta.setUnbreakable(true);
+            changed = true;
+        }
+        if (meta instanceof Damageable damageable && damageable.getDamage() != 0) {
+            damageable.setDamage(0);
+            changed = true;
+        }
+        Boolean currentGlint = meta.hasEnchantmentGlintOverride() ? meta.getEnchantmentGlintOverride() : null;
+        if (!wantGlint.equals(currentGlint)) {
+            meta.setEnchantmentGlintOverride(wantGlint);
+            changed = true;
+        }
+        if (changed) {
+            sword.setItemMeta(meta);
+        }
+        return changed;
     }
 
     /** 기존 에고 검 ItemStack의 표시·item_model·PDC를 현재 PDC 값 기준으로 다시 만듭니다(제자리 갱신). */

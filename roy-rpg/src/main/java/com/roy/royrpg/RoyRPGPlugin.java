@@ -177,6 +177,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private EgoNpcService egoNpcService;
     private EgoNpcGui egoNpcGui;
     private EgoAnvilGui egoAnvilGui;
+    private com.roy.royrpg.ego.EgoAuraService egoAuraService;
     private BukkitTask cacheCleanupTask;
     private BukkitTask questFlushTask;
 
@@ -264,6 +265,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         egoAnvilGui = new EgoAnvilGui(this, egoService);
         egoNpcService = new EgoNpcService(this, egoService, egoNpcGui, egoAnvilGui);
         egoNpcService.load();
+        // 0.10.3: 강화 단계별 에고 검 오라(가벼운 파티클 스케줄러)
+        egoAuraService = new com.roy.royrpg.ego.EgoAuraService(this, egoService);
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -313,6 +316,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         towerService.start();
         egoService.start();
         egoNpcService.start();
+        egoAuraService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -432,6 +436,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (egoService != null) {
                 egoService.shutdown();
+            }
+            if (egoAuraService != null) {
+                egoAuraService.stop();
             }
             if (egoNpcService != null) {
                 egoNpcService.stop();
@@ -556,6 +563,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         }
         if (towerService != null) {
             towerService.reload();
+        }
+        if (egoAuraService != null) {
+            egoAuraService.restart();
         }
     }
 
@@ -832,6 +842,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.10.0 강화 모루 GUI. */
     public EgoAnvilGui egoAnvilGui() {
         return egoAnvilGui;
+    }
+
+    /** 0.10.3: 강화 단계별 에고 검 오라 서비스. */
+    public com.roy.royrpg.ego.EgoAuraService egoAuraService() {
+        return egoAuraService;
     }
 
     /**

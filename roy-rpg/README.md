@@ -17,9 +17,11 @@
 | 에고 검 이름 변경 | `ego.weapons.flame_sword.name` 기본값·코드 기본값 → `<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>`. 내부 ID `flame_sword`와 모든 PDC 키(`roymc:*`)는 그대로(기존 검·DB·이벤트 100% 호환). **사거리 `reach-bonus: 2.0` 유지.** |
 | 툴팁 등급 줄 | `EgoItemFactory.buildLore` 첫 줄에 `<gold>등급: <bold>에고</bold></gold>` 추가 — 나머지 강화·귀속·사거리·스킬 lore 그대로. |
 | 고정 문구 정리 | 대장장이 GUI(`EgoNpcGui` 제작 칸·OP 테스트 칸 lore) · 강화 모루 GUI(`EgoAnvilGui` 제목·안내 책) · 재료 아이템 lore · `/royrpg info` 안내가 설정된 검 이름을 따릅니다. |
+| 내구도 무한 | `EgoItemFactory.createSword` → `setUnbreakable(true)` + `Damageable` 피해 0. 기존에 만들어진 검도 `EgoService.allowUse`(평타·스킬) · `enhance` · `PlayerItemDamageEvent`에서 unbreakable=true·피해 0·단계별 glint를 제자리 보정합니다. `PlayerItemDamageEvent`는 에고 검이면 취소(2중 안전장치). |
+| 강화 단계별 오라 | `EgoAuraService` 주기 스케줄러(기본 10틱 · 메인핸드 에고 검 보유자만) — **0~2강** glint OFF + 아주 가끔 `SMALL_FLAME` 1개 · **3~4강** glint ON + `FLAME` + 주황 `DUST`(#FF8C28) · **5강** glint ON + 금빛→붉은 `DUST_COLOR_TRANSITION`(#FFE6B4→#DC2626) + `FLAME` + 3펄스마다 `LAVA` 불티. 높이 0.9~1.3(시야 방해 최소). `ego.weapons.flame_sword.aura.enabled`(기본 true) · `aura.interval-ticks`(기본 10 · 4~40) — 키가 없어도 기본값 동작. |
 | NPC Shift+우클릭 | `ego.npc.require-sneak: true`(기본 · 키가 없어도 true). 웅크리지 않으면 미오픈 + `[NPC-DEBUG] ego ... skipped=no_sneak` + 액션바 힌트 `Shift + 우클릭으로 대장장이를 엽니다`(1.5초 쿨다운). Shift면 기존 500ms 디바운스 후 정상 오픈(`skipped=ok`). |
 | `config-version` | **12 → 13** — 기존 0.10.2 `config.yml`은 **`config-v0.10.2.bak.yml`**로 백업 후 0.10.3 기본값(새 이름·`ego.npc.require-sneak`·`messages.ego-npc-sneak-hint`)으로 교체(DB 유지). 이름 기본값이 기존 서버에도 반영되도록 올렸습니다. |
-| 자동 검증 | Paper 26.3 build 278 신규 서버 **101/101 PASS** + 0.10.2 config/DB 승계 **15/15 PASS** (RoyCore 1.6.0 검증과 합산 · 예외 0건 · 컴파일 경고 0건) |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **117/117 PASS** + 0.10.2 config/DB 승계 **15/15 PASS** (RoyCore 1.6.0 검증과 합산 · 예외 0건 · 컴파일 경고 0건 · unbreakable/glint 0·2=false·3·4·5=true/오라 스케줄러 예외 0건 포함) |
 
 ## 0-00. 0.10.2 패치 요약 (0.10.1 → 0.10.2 — OP 숙련도 레벨 무시 · NPC 디바운스/진단 로그 · /roy 무기 계열 개별 조정)
 

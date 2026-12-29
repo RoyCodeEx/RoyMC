@@ -183,6 +183,8 @@ public final class EgoService {
         if (egoId == null) {
             return true;
         }
+        // 0.10.3: 기존 검(구버전 포함)도 사용 시점에 내구도 무한·피해 0·단계별 glint 보정
+        items.ensureSwordState(sword);
         if (!cfg().egoWeaponEnabled(egoId)) {
             return true; // 기능 비활성 시 평범한 바닐라 검처럼 통과
         }
@@ -299,6 +301,8 @@ public final class EgoService {
             Msg.send(player, plugin, "ego-disabled", Map.of());
             return new EnhanceResult(false, false, 0, 0, "DISABLED", egoId, null);
         }
+        // 0.10.3: 강화 시도 시점에도 기존 검의 내구도 무한·피해 0·단계별 glint 보정
+        items.ensureSwordState(sword);
         // 귀속·소유자 판정 (미귀속이면 이 플레이어에게 귀속)
         UUID owner = items.ownerUuid(sword);
         if (owner != null && !owner.equals(player.getUniqueId())) {
