@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "roymc:item/ego/ego_awakening_stone_01"
+  }
+}
