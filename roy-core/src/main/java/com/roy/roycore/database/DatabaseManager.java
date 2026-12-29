@@ -153,6 +153,19 @@ public final class DatabaseManager {
                 registered_by TEXT,
                 registered_at INTEGER NOT NULL DEFAULT 0
             )
+            """,
+            // 1.5.1: 출석 상점 고정 NPC (id=1 한 행 · registered_at 0이면 미등록/비활성)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_shop_npc (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                world TEXT NOT NULL,
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                z REAL NOT NULL,
+                yaw REAL NOT NULL,
+                registered_by TEXT,
+                registered_at INTEGER NOT NULL DEFAULT 0
+            )
             """
     };
 

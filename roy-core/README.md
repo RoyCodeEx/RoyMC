@@ -1,9 +1,29 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 코어 플러그인 (v1.5.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 코어 플러그인 (v1.5.1)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
 
 > **소속 모듈**: 이 문서는 `RoyMC` 모노레포의 1차 코어 모듈 **`roy-core/`** 문서입니다. 저장소 전체 구조·공통 빌드·새 모듈 활성화 방법은 루트 [`README.md`](../README.md)를 참고하세요.
+
+---
+
+## 0. 1.5.1 변경 요약 (1.5.0 → 1.5.1 — 출석 상점 고정 NPC + 상점 OP 무료 구매)
+
+**RoyRPG 0.10.1**(대장장이 NPC: 무한의 탑 입장권 · OP 무료 테스트 4칸)과 함께 배포합니다. RoyCore는 ① 출석 상점 고정 NPC(`/roycore shop`)와 ② 출석 상점 OP 무료 구매를 추가합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 출석 상점 고정 NPC | `/roycore shop setnpc`(OP · `roycore.admin`)가 서 있는 위치에 Citizens 없이 **무적·무음·AI OFF·중력 OFF 고정 Villager**(PDC `roycore:shop_npc`)를 등록·소환합니다. `/roycore shop removenpc` 해제 · `/roycore shop info` 상태. 좌표는 SQLite **`roycore_shop_npc`**(id=1, `world/x/y/z/yaw/registered_by/registered_at`)에 저장되고, 기동 1초 뒤 + 5초마다 점검(`ensureNpc`)으로 재시작·청크 재로드에서도 유지됩니다. |
+| 우클릭 → 출석 상점 GUI | 상점 NPC 우클릭(**주손만**)은 `PlayerInteractEntityEvent`를 취소하고 `/attendance shop`과 **똑같은 `AttendanceShop` GUI**를 엽니다(권한 `roycore.attendance.shop` 검사 동일 · 오프핸드 무시 · `EntityDamageEvent` 취소). `config.yml` `shop.npc.enabled/type/name`(기본 `VILLAGER` · `🛒 출석 상점 상인`). |
+| 상점 OP 무료 구매 | `AttendanceShop.buy` — `player.isOp()`이면 **잔액 검사·코인 차감 없이** 모든 품목(7종)을 무료로 구매합니다. OP GUI lore 끝에 **`OP 테스트: 무료 (코인 차감 없음)`** 한 줄 추가(일반 유저 로어 변화 없음). 일반 유저는 기존 코인 차감·잔액 부족 차단·가드(마을 포탈 1개 한도) 그대로. OP도 마을 포탈 1개 한도 가드는 그대로 적용됩니다. 지급 실패 시 일반 유저는 기존처럼 환불(OP는 차감이 없어 환불 없음, `attendance-shop-failed-op`). |
+| 명령어 · 메시지 | `/roycore shop <setnpc\|removenpc\|info>`(탭 완성 · `/roycore` 도움말 `roycore-help-10` · `/roycore info`에 `상점 NPC:` 줄) · 새 메시지 `shop-*` · `info-shop-npc` · `attendance-shop-bought-op` / `attendance-shop-failed-op`. |
+| `config-version` | **11** — 1.5.0(`config-version: 10`) 설정은 **`config-v1.5.0.bak.yml`**로 자동 백업 후 교체(DB 유지). 새 `shop.npc.*` 섹션 + 위 메시지 추가. |
+| 공개 API | `RoyCorePlugin.getShopNpcService()` → `ShopNpcService`(`hasNpc()` · `npcLocation()` · `registeredBy()` · `isShopNpc(Entity)` · `setNpc/removeNpc/load/ensureNpc`) · `RoyCoreKeys.shopNpc()` |
+| 자동 검증 | Paper 26.3 build 278 · 신규 서버 **60/60** · 1.5.0/0.10.0 config·DB 승계 **8/8** ALL PASS, 예외 0건, 컴파일 경고 0건 |
+
+> **업그레이드 참고 (1.5.0 → 1.5.1)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 10`)은 `config-v1.5.0.bak.yml`로 백업되고 1.5.1 기본 config(`config-version: 11`)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - DB에는 `roycore_shop_npc` 테이블만 `CREATE TABLE IF NOT EXISTS`로 추가되며 기존 데이터는 그대로입니다. NPC는 아직 미등록 상태 — 원하는 위치(예: 퀘스트 독서대 옆)에 서서 OP로 `/roycore shop setnpc`.
 
 ---
 

@@ -286,11 +286,16 @@ public final class AttendanceShop implements Listener {
 
     private ItemStack buildDisplayItem(ShopItem item, Player player) {
         Map<String, String> placeholders = placeholders(player, item);
+        List<String> lore = new ArrayList<>(item.guiLore());
+        // 1.5.1: OP는 코인 차감 없이 무료로 구매할 수 있다는 안내를 로어 끝에 붙입니다. (일반 유저에게는 보이지 않음)
+        if (player.isOp()) {
+            lore.add("<gold>OP 테스트: 무료 (코인 차감 없음)</gold>");
+        }
         ItemStack display = ItemUtil.create(
                 item.material(),
                 Math.max(1, item.rewardAmount()),
                 item.displayName(),
-                item.guiLore(),
+                lore,
                 item.glow(),
                 item.customModelData(),
                 false,
@@ -379,8 +384,11 @@ public final class AttendanceShop implements Listener {
     }
 
     private void buy(Player player, ShopItem item, Runnable onBack) {
+        // 1.5.1: OP 테스트 편의 — OP(player.isOp())는 모든 품목을 코인 차감 없이 무료로 구매합니다.
+        // 일반 유저는 기존 코인 차감·잔액 부족 차단·구매 한도(가드)가 그대로 적용됩니다.
+        boolean opFree = player.isOp();
         long balance = attendanceService.getBalance(player.getUniqueId());
-        if (balance < item.cost()) {
+        if (!opFree && balance < item.cost()) {
             plugin.configManager().send(player, "attendance-shop-no-coins", Map.of(
                     "cost", String.valueOf(item.cost()),
                     "balance", String.valueOf(balance)
@@ -400,7 +408,7 @@ public final class AttendanceShop implements Listener {
         if (guard != null && !guard.test(player, item)) {
             return;
         }
-        if (!attendanceService.trySpendCoins(player.getUniqueId(), item.cost())) {
+        if (!opFree && !attendanceService.trySpendCoins(player.getUniqueId(), item.cost())) {
             long updatedBalance = attendanceService.getBalance(player.getUniqueId());
             plugin.configManager().send(player, "attendance-shop-no-coins", Map.of(
                     "cost", String.valueOf(item.cost()),
@@ -416,14 +424,17 @@ public final class AttendanceShop implements Listener {
             delivered = false;
         }
         if (!delivered) {
-            attendanceService.addCoins(player.getUniqueId(), player.getName(), item.cost(), "shop-refund");
-            plugin.configManager().send(player, "attendance-shop-failed", Map.of());
+            // OP 무료 구매는 차감한 코인이 없으니 환불하지 않습니다.
+            if (!opFree && item.cost() > 0L) {
+                attendanceService.addCoins(player.getUniqueId(), player.getName(), item.cost(), "shop-refund");
+            }
+            plugin.configManager().send(player, opFree ? "attendance-shop-failed-op" : "attendance-shop-failed", Map.of());
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
             return;
         }
         Map<String, String> placeholders = placeholders(player, item);
         String itemName = Text.plain(Text.parse(item.displayName(), placeholders));
-        plugin.configManager().send(player, "attendance-shop-bought", Map.of(
+        plugin.configManager().send(player, opFree ? "attendance-shop-bought-op" : "attendance-shop-bought", Map.of(
                 "item", itemName,
                 "cost", String.valueOf(item.cost())
         ));

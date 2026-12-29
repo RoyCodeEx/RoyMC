@@ -65,4 +65,9 @@ public final class RoyCoreKeys {
     public NamespacedKey attendanceCoinValue() {
         return get("attendance_coin_value");
     }
+
+    /** 1.5.1: 고정 출석 상점 NPC 표식 (roycore:shop_npc). */
+    public NamespacedKey shopNpc() {
+        return get("shop_npc");
+    }
 }

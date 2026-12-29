@@ -3,6 +3,7 @@ package com.roy.roycore.command;
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.TownPortalService;
+import com.roy.roycore.shop.ShopNpcService;
 import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownService;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ import org.bukkit.inventory.ItemStack;
  * /roycore town info                            마을 등록 상태
  * /roycore tower register                       보고 있는 독서대를 무한의 탑 게시판으로 등록 (1.5.0 · OP)
  * /roycore tower unregister | info              탑 게시판 등록 해제 / 상태
+ * /roycore shop setnpc | removenpc | info       출석 상점 고정 NPC 등록/해제/상태 (1.5.1 · OP)
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
  * /roycore reload | info
@@ -67,6 +69,7 @@ public final class RoyCoreCommand implements TabExecutor {
             case "reset" -> handleReset(sender, args);
             case "town" -> handleTown(sender, args);
             case "tower" -> handleTower(sender, args);
+            case "shop" -> handleShop(sender, args);
             case "reload" -> handleReload(sender);
             case "info" -> handleInfo(sender);
             default -> sendHelp(sender);
@@ -509,6 +512,56 @@ public final class RoyCoreCommand implements TabExecutor {
     }
 
     // ------------------------------------------------------------------
+    // shop (1.5.1 — 출석 상점 고정 NPC: /roycore shop setnpc|removenpc|info, OP 전용)
+    // ------------------------------------------------------------------
+
+    private void handleShop(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            plugin.configManager().send(sender, "shop-usage", Map.of());
+            return;
+        }
+        ShopNpcService shopNpc = plugin.getShopNpcService();
+        if (shopNpc == null) {
+            plugin.configManager().send(sender, "shop-npc-save-failed", Map.of());
+            return;
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "setnpc" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!player.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(player, "no-permission", Map.of());
+                    return;
+                }
+                Location loc = shopNpc.setNpc(player);
+                if (loc == null) {
+                    plugin.configManager().send(player, "shop-npc-save-failed", Map.of());
+                    return;
+                }
+                plugin.configManager().send(player, "shop-npc-set", locationPlaceholders(loc));
+            }
+            case "removenpc" -> {
+                boolean had = shopNpc.removeNpc();
+                plugin.configManager().send(sender, had ? "shop-npc-removed" : "shop-npc-not-set", Map.of());
+            }
+            case "info" -> {
+                if (!shopNpc.hasNpc()) {
+                    plugin.configManager().send(sender, "shop-npc-info-none", Map.of());
+                    return;
+                }
+                plugin.configManager().send(sender, "shop-npc-info-registered", Map.of(
+                        "npc", formatBlockLocation(shopNpc.npcLocation()),
+                        "by", shopNpc.registeredBy() == null ? "?" : shopNpc.registeredBy()
+                ));
+            }
+            default -> plugin.configManager().send(sender, "shop-usage", Map.of());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // reload / info / help
     // ------------------------------------------------------------------
 
@@ -554,6 +607,7 @@ public final class RoyCoreCommand implements TabExecutor {
         plugin.configManager().send(sender, "info-return-region", Map.of("region", regionText));
         plugin.configManager().send(sender, "info-town", Map.of("town", townInfoText()));
         plugin.configManager().send(sender, "info-tower-board", Map.of("tower", towerBoardInfoText()));
+        plugin.configManager().send(sender, "info-shop-npc", Map.of("shopnpc", shopNpcInfoText()));
         plugin.configManager().send(sender, "info-database", Map.of("database", databaseText));
     }
 
@@ -577,6 +631,15 @@ public final class RoyCoreCommand implements TabExecutor {
                 + " (등록자 " + (board.registeredBy() == null ? "?" : board.registeredBy()) + ")";
     }
 
+    private String shopNpcInfoText() {
+        ShopNpcService shopNpc = plugin.getShopNpcService();
+        if (shopNpc == null || !shopNpc.hasNpc()) {
+            return "미등록";
+        }
+        return formatBlockLocation(shopNpc.npcLocation())
+                + " (등록자 " + (shopNpc.registeredBy() == null ? "?" : shopNpc.registeredBy()) + ")";
+    }
+
     private void sendHelp(CommandSender sender) {
         for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
@@ -584,6 +647,7 @@ public final class RoyCoreCommand implements TabExecutor {
         if (sender.hasPermission("roycore.admin")) {
             plugin.configManager().send(sender, "roycore-help-8", Map.of());
             plugin.configManager().send(sender, "roycore-help-9", Map.of());
+            plugin.configManager().send(sender, "roycore-help-10", Map.of());
         }
     }
 
@@ -620,10 +684,13 @@ public final class RoyCoreCommand implements TabExecutor {
             return List.of();
         }
         if (args.length == 1) {
-            return filter(List.of("portal", "give", "reset", "town", "tower", "setspawn", "reload", "info"), args[0]);
+            return filter(List.of("portal", "give", "reset", "town", "tower", "shop", "setspawn", "reload", "info"), args[0]);
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("town") || args[0].equalsIgnoreCase("tower"))) {
             return filter(List.of("register", "unregister", "info"), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("shop")) {
+            return filter(List.of("setnpc", "removenpc", "info"), args[1]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("town") && args[1].equalsIgnoreCase("register")) {
             return filter(List.of("32", "48", "64"), args[2]);

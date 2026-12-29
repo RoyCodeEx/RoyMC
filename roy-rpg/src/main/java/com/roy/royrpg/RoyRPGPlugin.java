@@ -111,9 +111,12 @@ import org.bukkit.scheduler.BukkitTask;
  * · 강화 0→5강(성공률표 · 누적 공격력 +16 · 쿨감 -25%) · 재료/파편/각성석 3종 · 귀속(owner_uuid)
  * · 사망 미유실(PlayerDeathEvent HIGH · royrpg_ego_pending) · ego_uid 중복 제거 · Haven 대장장이 NPC + 강화 모루
  * · 무한의 탑 5층 보스 파편 / 10층 재료+각성석 / 20층 에고 검 · 커스텀 이벤트 4종(RoyEgo*Event) · config-version 11.
+ * 0.10.1 — 대장장이 NPC 확장: 무한의 탑 입장권 구매(일반 30코인 · OP 무료) + OP 전용 무료 테스트 4칸
+ * (재료/파편/각성석 1개·Shift 5개 · 화염 에고 검 1자루) · GUI 27 → 36칸 · config-version 12.
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.10.1 config-version 12 (0.10.0의 config-version 11은 config-v0.10.0.bak.yml로 백업 후 교체 — messages.ego-ticket-* · ego-op-* 추가).
      * 0.10.0 config-version 11 (0.9.x의 config-version 10은 config-v0.9.0.bak.yml로 백업 후 교체 — ego.* 추가·tower.rewards.ego-fragment·first-clear.extra-items).
      * 0.9.0 config-version 10 (0.8.0의 config-version 9는 config-v0.8.0.bak.yml로 백업 후 교체 — tower.* 추가).
      * 0.8.0 config-version 9 (0.7.1/0.7.0의 config-version 8은 config-v0.7.1.bak.yml로 백업 후 교체).
@@ -122,7 +125,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 11;
+    public static final int CURRENT_CONFIG_VERSION = 12;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -325,7 +328,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.10.0 (스킬 8·에고 무기 1[화염 에고 검]·에고 스킬 2·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.10.1 (스킬 8·에고 무기 1[화염 에고 검]·에고 스킬 2·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루·대장장이 탑 입장권+OP 무료 테스트, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
@@ -580,13 +583,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 8 ? "config-v0.7.1.bak.yml"
                 : version == 9 ? "config-v0.8.0.bak.yml"
                 : version == 10 ? "config-v0.9.0.bak.yml"
+                : version == 11 ? "config-v0.10.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.10.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.10.1 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);

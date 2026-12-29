@@ -18,11 +18,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.5.1에서 11로 올림 (출석 상점 고정 NPC /roycore shop setnpc|removenpc|info · shop.npc.* · 상점 OP 무료 구매 메시지, config-version 10 → 11).
      * 1.5.0에서 10으로 올림 (출석 상점 7칸 슬롯 10~16 — tower_ticket 12/30 · tower_revive_ticket 14/20 추가, scroll 11 · golden_apple 15 재배치, 탑 게시판 config·메시지, config-version 9 → 10).
      * 1.4.2에서 9로 올림 (출석 상점 Wave 소환 아이템 도전장의 뿔피리 — 슬롯 13 · 50코인 · action royrpg:wave_horn, config-version 8 → 9).
      * 1.4.1에서 8로 올림 (상점 아이템 중앙 정렬 슬롯 10/12/14/16 + 귀환 주문서 채널링 1.5초, config-version 7 → 8).
      */
-    public static final int CURRENT_CONFIG_VERSION = 10;
+    public static final int CURRENT_CONFIG_VERSION = 11;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -129,6 +130,16 @@ public final class ConfigManager {
             Map.entry("tower-info-none", "<gray>등록된 탑 게시판이 없습니다.</gray> <yellow>/roycore tower register</yellow> <gray>(OP)</gray>"),
             Map.entry("tower-info-registered", "<gray>무한의 탑 게시판: <white>{board}</white> · 등록자 <white>{by}</white></gray>"),
             Map.entry("info-tower-board", "<gray>탑 게시판: <white>{tower}</white></gray>"),
+            // ---- 1.5.1 출석 상점 고정 NPC (/roycore shop) ----
+            Map.entry("roycore-help-10", "<yellow>/roycore shop <setnpc|removenpc|info></yellow> <dark_gray>-</dark_gray> <gray>출석 상점 NPC 등록/해제 (OP)</gray>"),
+            Map.entry("shop-usage", "<yellow>/roycore shop <setnpc|removenpc|info></yellow>"),
+            Map.entry("shop-npc-set", "<green>출석 상점 NPC를 이 위치에 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"),
+            Map.entry("shop-npc-removed", "<gray>등록된 출석 상점 NPC를 제거했습니다.</gray>"),
+            Map.entry("shop-npc-not-set", "<gray>등록된 출석 상점 NPC가 없습니다.</gray>"),
+            Map.entry("shop-npc-save-failed", "<red>출석 상점 NPC 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
+            Map.entry("shop-npc-info-none", "<gray>등록된 출석 상점 NPC가 없습니다.</gray> <yellow>/roycore shop setnpc</yellow> <gray>(OP)</gray>"),
+            Map.entry("shop-npc-info-registered", "<gray>출석 상점 NPC: <white>{npc}</white> · 등록자 <white>{by}</white></gray>"),
+            Map.entry("info-shop-npc", "<gray>상점 NPC: <white>{shopnpc}</white></gray>"),
             Map.entry("command-return-blocked", "<red>이 월드에서는 명령어로 마을에 이동할 수 없습니다.</red> <gray>귀환 주문서 또는 마을 포탈을 사용해 주세요.</gray>"),
             Map.entry("haven-block-protected", "<red>Haven 월드에서는 블록을 설치하거나 부술 수 없습니다.</red>"),
             Map.entry("reset-usage", "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"),
@@ -152,7 +163,9 @@ public final class ConfigManager {
             Map.entry("attendance-shop-empty", "<gray>상점에 등록된 상품이 없습니다.</gray>"),
             Map.entry("attendance-shop-no-coins", "<red>출석 코인이 부족합니다. </red><gray>(필요 {cost}, 보유 {balance})</gray>"),
             Map.entry("attendance-shop-bought", "<green>{item} 구매 완료! </green><gold>-{cost} 코인</gold>"),
+            Map.entry("attendance-shop-bought-op", "<green>{item} 구매 완료! </green><gold>OP 무료 테스트 (코인 차감 없음)</gold>"),
             Map.entry("attendance-shop-failed", "<red>구매 처리에 실패했습니다. 잔액은 환불되었습니다.</red>"),
+            Map.entry("attendance-shop-failed-op", "<red>구매 처리에 실패했습니다.</red> <gray>(OP 무료 테스트 · 코인 차감 없음)</gray>"),
             Map.entry("attendance-shop-queued", "<yellow>인벤토리가 부족해 상품을 대기 보관함에 보관했습니다.</yellow> <gray><white>/attendance claim</white>으로 수령하세요.</gray>"),
             Map.entry("attendance-shop-unavailable", "<red>이 상품은 아직 사용할 수 없습니다.</red>"),
             Map.entry("attendance-give-success", "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"),
@@ -177,11 +190,11 @@ public final class ConfigManager {
     }
 
     /**
-     * 1.5.0 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.5.0 기본 config로 교체합니다.
+     * 1.5.1 이하의 구버전 config.yml은 자동으로 백업한 뒤 1.5.1 기본 config로 교체합니다.
      * (config-version 1 = 1.0.0 → config-v1.0.0.bak.yml, 2 = 1.1.0 → config-v1.1.0.bak.yml,
      *  3 = 1.2.0 → config-v1.2.0.bak.yml, 4 = 1.2.1 → config-v1.2.1.bak.yml, 5 = 1.2.2 → config-v1.2.2.bak.yml,
      *  6 = 1.3.0 → config-v1.3.0.bak.yml, 7 = 1.4.0 → config-v1.4.0.bak.yml, 8 = 1.4.1 → config-v1.4.1.bak.yml,
-     *  9 = 1.4.2 → config-v1.4.2.bak.yml)
+     *  9 = 1.4.2 → config-v1.4.2.bak.yml, 10 = 1.5.0 → config-v1.5.0.bak.yml)
      * DB 데이터는 건드리지 않습니다.
      */
     private void migrateIfNeeded() {
@@ -203,13 +216,14 @@ public final class ConfigManager {
                 : version == 7 ? "config-v1.4.0.bak.yml"
                 : version == 8 ? "config-v1.4.1.bak.yml"
                 : version == 9 ? "config-v1.4.2.bak.yml"
+                : version == 10 ? "config-v1.5.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.5.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore 1.5.1 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

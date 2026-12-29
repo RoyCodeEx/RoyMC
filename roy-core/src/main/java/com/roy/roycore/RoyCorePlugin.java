@@ -14,6 +14,7 @@ import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.ReturnScrollMapManager;
+import com.roy.roycore.shop.ShopNpcService;
 import com.roy.roycore.tower.TowerBoardListener;
 import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownListener;
@@ -54,6 +55,7 @@ public final class RoyCorePlugin extends JavaPlugin {
     private TownListener townListener;
     private TowerService towerService;
     private TowerBoardListener towerBoardListener;
+    private ShopNpcService shopNpcService;
     private WorldProtectionListener worldProtectionListener;
 
     public static RoyCorePlugin getInstance() {
@@ -115,6 +117,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         towerService = new TowerService(this);
         towerService.load();
         towerBoardListener = new TowerBoardListener(this);
+        // 1.5.1: 출석 상점 고정 NPC (/roycore shop setnpc|removenpc · roycore_shop_npc 테이블)
+        shopNpcService = new ShopNpcService(this);
+        shopNpcService.load();
         worldProtectionListener = new WorldProtectionListener(this);
 
         registerCommand("roycore", new RoyCoreCommand(this));
@@ -128,15 +133,19 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(attendanceAutoOpen, this);
         getServer().getPluginManager().registerEvents(townListener, this);
         getServer().getPluginManager().registerEvents(towerBoardListener, this);
+        getServer().getPluginManager().registerEvents(shopNpcService, this);
         getServer().getPluginManager().registerEvents(worldProtectionListener, this);
 
         portalItemFactory.registerRecipes();
+        // 1.5.1: 기동 1초 뒤 상점 NPC 확인 + 이후 5초마다 점검
+        shopNpcService.start();
         getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피(조합 가능: 주문서="
                 + portalItemFactory.isScrollCraftEnabled() + ", 마을 포탈=" + portalItemFactory.isTownPortalCraftEnabled()
                 + "), 활성 마을 포탈 "
                 + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, 출석 달력 자동오픈="
                 + attendanceAutoOpen.mode() + ", 마을=" + (townService.isRegistered() ? "등록됨" : "미등록")
                 + ", 탑 게시판=" + (towerService.isRegistered() ? "등록됨" : "미등록")
+                + ", 상점 NPC=" + (shopNpcService.hasNpc() ? "등록됨" : "미등록")
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -152,6 +161,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (attendanceShop != null) {
             attendanceShop.closeAll();
+        }
+        if (shopNpcService != null) {
+            shopNpcService.stop();
         }
         if (portalService != null) {
             portalService.shutdown();
@@ -180,6 +192,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (towerService != null) {
             towerService.load();
+        }
+        if (shopNpcService != null) {
+            shopNpcService.load();
         }
         portalItemFactory.registerRecipes();
     }
@@ -287,6 +302,11 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.5.0: 무한의 탑 게시판(등록된 독서대) 서비스. RoyRPG가 TowerBoardInteractEvent를 받아 탑 GUI를 엽니다. */
     public TowerService getTowerService() {
         return towerService;
+    }
+
+    /** 1.5.1: 고정 출석 상점 NPC 서비스 (/roycore shop setnpc|removenpc). */
+    public ShopNpcService getShopNpcService() {
+        return shopNpcService;
     }
 
     // ------------------------------------------------------------------

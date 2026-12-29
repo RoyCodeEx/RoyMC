@@ -1,6 +1,10 @@
 # ============================================================
-#  RoyRPG 0.10.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.10.1 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법을 사용합니다.
+#  - 0.10.1 변경(기본값): 대장장이 NPC 확장 — 무한의 탑 입장권 구매 + OP 전용 무료 테스트 4칸
+#      · 대장장이 GUI 27 → 36칸: 22 = 🎫 무한의 탑 입장권 (일반 유저는 30코인 — RoyCore attendance.shop.items.tower_ticket.cost를 그대로 따름 · OP는 무료)
+#      · 하단 줄 28·30·32·34 = OP 전용(에고 재료 · 각성석 파편 · 각성석 · 화염 에고 검) — player.isOp()에게만 표시, 클릭 1개 · Shift+클릭 5개(검은 1자루)
+#      · 새 메시지 ego-ticket-* · ego-op-* · config-version 11 → 12 (0.10.0 config는 config-v0.10.0.bak.yml로 백업)
 #  - 0.10.0 변경(기본값): 화염 에고 무기 v1.0 (ego.*)
 #      · 화염 에고 검(ego_id: flame_sword · NETHERITE_SWORD) 1종 — 검 숙련도 Lv.20 이상 착용
 #      · 일반 공격 화염 속성(발화 + 추가 피해) · 타격 사거리 +2.0블록(ENTITY_INTERACTION_RANGE, MAINHAND, ADD_NUMBER)
@@ -69,7 +73,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 11
+config-version: 12
 
 # ------------------------------------------------------------
 # 보호 구역 판정 (RoyCore 연동)
@@ -1429,3 +1433,12 @@ messages:
   ego-status-anvil: "<gray>강화 모루: <white>{anvil}</white></gray>"
   ego-status-not-set: "미등록"
   ego-status-held: "<gray>온라인 플레이어 보유 에고 검: <white>{count}자루</white> · 보관 중(사망 대기) <white>{pending}개</white></gray>"
+  # ---- 0.10.1 대장장이 NPC: 무한의 탑 입장권 구매 · OP 무료 테스트 ----
+  ego-ticket-bought: "<green>{item} 1장을 구매했습니다.</green> <gray>(-{cost} 코인)</gray>"
+  ego-ticket-bought-op: "<green>{item} 1장을 지급했습니다.</green> <gold>[OP 무료 테스트]</gold> <gray>코인 차감 없음</gray>"
+  ego-ticket-insufficient: "<red>출석 코인이 부족합니다.</red> <gray>(필요 {cost} · 보유 {balance})</gray>"
+  ego-ticket-failed: "<red>입장권 지급에 실패했습니다. 잔액은 환불되었습니다.</red>"
+  ego-ticket-failed-op: "<red>입장권 지급에 실패했습니다.</red> <gray>(OP 무료 테스트 · 코인 차감 없음)</gray>"
+  ego-ticket-unavailable: "<gray>출석 상점(RoyCore)을 사용할 수 없어 입장권을 구매하지 못했습니다.</gray>"
+  ego-op-given: "<green>{item} {amount}{unit}를 지급했습니다.</green> <gold>[OP 무료 테스트]</gold>"
+  ego-op-only: "<red>OP 전용 테스트 구매입니다.</red> <gray>OP 권한이 있는 플레이어만 사용할 수 있습니다.</gray>"

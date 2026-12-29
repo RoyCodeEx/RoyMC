@@ -1,10 +1,13 @@
 package com.roy.royrpg.ego;
 
+import com.roy.roycore.RoyCorePlugin;
+import com.roy.roycore.attendance.AttendanceService;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.api.event.RoyEgoBindEvent;
 import com.roy.royrpg.api.event.RoyEgoEnhanceEvent;
 import com.roy.royrpg.api.event.RoyEgoEquipDeniedEvent;
 import com.roy.royrpg.config.RpgConfig;
+import com.roy.royrpg.tower.TowerItemFactory;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.ArrayList;
@@ -16,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleSupplier;
+import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -455,6 +459,135 @@ public final class EgoService {
         } catch (RuntimeException ignored) {
             // 무시
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 대장장이 NPC — 무한의 탑 입장권 구매 · OP 무료 테스트 (0.10.1)
+    // ------------------------------------------------------------------
+
+    /**
+     * 대장장이 NPC가 파는 무한의 탑 입장권 가격.
+     * RoyCore 출석 상점의 {@code attendance.shop.items.tower_ticket.cost}를 그대로 따라갑니다 (기본 30코인).
+     */
+    public long towerTicketCost() {
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        if (core != null && core.getConfigManager() != null) {
+            return Math.max(0L, core.getConfigManager().getLong("attendance.shop.items.tower_ticket.cost", 30L));
+        }
+        return 30L;
+    }
+
+    /** 출석 코인 잔액 (대장장이 NPC 입장권 안내용). RoyCore가 없으면 0. */
+    public long attendanceBalance(Player player) {
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        if (player == null || core == null || core.getAttendanceService() == null) {
+            return 0L;
+        }
+        return core.getAttendanceService().getBalance(player.getUniqueId());
+    }
+
+    /**
+     * 대장장이 NPC에서 무한의 탑 입장권 1장을 구매합니다.
+     *
+     * <ul>
+     *   <li>일반 유저: 출석 코인({@link #towerTicketCost()})을 먼저 차감하고 지급합니다.
+     *       지급에 실패하면 차감한 코인을 환불합니다. (RoyCore 출석 상점과 같은 순서·같은 대기 보관함 사용)</li>
+     *   <li>OP(player.isOp): 테스트 편의를 위해 코인 차감 없이 무료로 지급합니다.</li>
+     * </ul>
+     */
+    public boolean buyTowerTicket(Player player) {
+        if (player == null) {
+            return false;
+        }
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        AttendanceService attendance = core == null ? null : core.getAttendanceService();
+        if (attendance == null) {
+            Msg.send(player, plugin, "ego-ticket-unavailable", Map.of());
+            playDenySound(player);
+            return false;
+        }
+        boolean opFree = player.isOp();
+        long cost = towerTicketCost();
+        if (!opFree) {
+            long balance = attendance.getBalance(player.getUniqueId());
+            if (balance < cost) {
+                Msg.send(player, plugin, "ego-ticket-insufficient", Map.of(
+                        "cost", String.valueOf(cost), "balance", String.valueOf(balance)));
+                playDenySound(player);
+                return false;
+            }
+            if (!attendance.trySpendCoins(player.getUniqueId(), cost)) {
+                long updated = attendance.getBalance(player.getUniqueId());
+                Msg.send(player, plugin, "ego-ticket-insufficient", Map.of(
+                        "cost", String.valueOf(cost), "balance", String.valueOf(updated)));
+                playDenySound(player);
+                return false;
+            }
+        }
+        boolean delivered;
+        try {
+            // 인벤토리가 가득 차면 RoyCore 대기 보관함으로 보관되므로 실패하지 않습니다.
+            delivered = attendance.grantItemsSafely(player, TowerItemFactory.createTicketStacks(1), "ego-npc:tower_ticket");
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "대장장이 NPC 입장권 지급 중 오류", ex);
+            delivered = false;
+        }
+        if (!delivered) {
+            // OP 무료 구매는 차감한 코인이 없으므로 환불하지 않습니다.
+            if (!opFree && cost > 0L) {
+                attendance.addCoins(player.getUniqueId(), player.getName(), cost, "ego-npc-refund");
+            }
+            Msg.send(player, plugin, opFree ? "ego-ticket-failed-op" : "ego-ticket-failed", Map.of());
+            playDenySound(player);
+            return false;
+        }
+        String itemName = Msg.plain(Msg.parse(TowerItemFactory.TICKET_NAME, Map.of()));
+        Msg.send(player, plugin, opFree ? "ego-ticket-bought-op" : "ego-ticket-bought", Map.of(
+                "item", itemName, "cost", String.valueOf(cost)));
+        try {
+            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        return true;
+    }
+
+    /**
+     * OP 전용 테스트 무료 지급 — 코인·재료 차감 없이 에고 아이템/에고 검을 지급합니다.
+     * GUI에서만 호출하지만, 서버단에서 한 번 더 {@code player.isOp()}를 검증합니다.
+     */
+    public boolean grantOpTestItem(Player player, String itemType, boolean sword, int amount) {
+        if (player == null) {
+            return false;
+        }
+        if (!player.isOp()) {
+            Msg.send(player, plugin, "ego-op-only", Map.of());
+            playDenySound(player);
+            return false;
+        }
+        int safeAmount = Math.max(1, Math.min(64, amount));
+        List<ItemStack> stacks;
+        String display;
+        String unit;
+        if (sword) {
+            safeAmount = 1;
+            stacks = List.of(items.createSword(RpgConfig.EGO_FLAME_SWORD, 0, ""));
+            display = items.swordPlainName(RpgConfig.EGO_FLAME_SWORD);
+            unit = "자루";
+        } else {
+            stacks = items.createItemStacks(itemType, safeAmount);
+            display = items.itemPlainName(itemType);
+            unit = "개";
+        }
+        giveToPlayer(player, stacks);
+        Msg.send(player, plugin, "ego-op-given", Map.of(
+                "item", display, "amount", String.valueOf(safeAmount), "unit", unit));
+        try {
+            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        return true;
     }
 
     /** 아이템 지급 — 인벤토리 우선, 남으면 발밑에 드롭. */
