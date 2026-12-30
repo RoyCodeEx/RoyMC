@@ -1,0 +1,294 @@
+# RoyCore CHANGELOG
+
+`roy-core` 모듈(RoyCore)의 버전별 변경 요약·업그레이드 참고·자동 검증 결과를 최신순으로 정리한 문서입니다. 현재 기능·명령어·config·public API 문서는 [`README.md`](README.md)를 참고하세요.
+
+전체 모듈 통합 변경 이력은 루트 [`CHANGELOG.md`](../CHANGELOG.md)에 있습니다.
+
+---
+
+## 1.7.2 변경 요약 (1.7.1 → 1.7.2 — 상점/퀘스트 장식 NPC(상호작용 OFF · 이름) + 아무 블록 상점 + 금고 이동)
+
+`config-version: 12` 유지 — 기존 1.7.0~1.7.1 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 메시지 키 `shop-block-*` · `quest-*` · `vault-move-*` 는 코드 `DEFAULT_MESSAGES` 기본값으로 동작 · `quest.npc.*`는 코드 기본값). DB: `roycore_shop_npc.custom_name` 컬럼 자동 추가(`ALTER TABLE` · 기존 행·좌표 유지), 신규 `roycore_quest_npc` · `roycore_shop_block` 테이블. **roy-rpg/roy-visual/resourcepack 변경 없음.**
+
+| 항목 | 내용 |
+|---|---|
+| 출석 상점 NPC 상호작용 OFF | `ShopNpcService` NPC는 호버·우클릭(`PlayerInteractEntityEvent` · `PlayerInteractAtEntityEvent`)해도 **아무 창도 열지 않고 이벤트만 취소**합니다(주민 거래창도 차단). Shift 조건·힌트·디바운스 제거, 무적·무음·AI OFF·중력 OFF·충돌 OFF 장식 전용. |
+| NPC 이름 설정 | `/roycore shop setnpcname <이름>` (공백 포함 · MiniMessage/색상 · 최대 256자) → DB `custom_name` 영구 저장 + 살아 있는 NPC 즉시 반영. 재시작·재소환 후에도 유지. 실패 안내: 미등록·빈 이름·저장 실패. |
+| 마을 퀘스트 장식 NPC | `/roycore quest setnpc | setnpcname <이름> | removenpc | info (npcinfo)` — `NpcKind.QUEST`(`roycore_quest_npc`)를 같은 `ShopNpcService` 구조로 관리. 무적·무음·AI OFF·중력 OFF·충돌 OFF·상호작용 OFF·재시작 자동 복구·중복 소환 방지. 기존 퀘스트 독서대 우클릭 기능은 그대로 유지. |
+| 출석 상점 오픈 블록 | `/roycore shop setblock`(바라보는 블록 6칸 이내 · **블록 종류 제한 없음** · 독서대/통/상자/표지판/종/나무판자 등) · `/roycore shop removeblock` · `/roycore shop blockinfo`(등록 목록 + 바라보는 블록 등록 여부). 등록 블록을 **그냥 우클릭(Shift 불필요)**하면 바닐라 동작(독서대 책·상자/통 UI·종·블록 설치 등)을 취소하고 출석 상점 GUI를 엽니다(`roycore.attendance.shop`). 등록 블록은 파괴·폭발 보호. DB `roycore_shop_block`, 재시작 유지. |
+| 개인 금고 이동 | `/roycore vault move [번호]` — 금고가 1곳이면 바로, 여러 곳이면 `/roycore vault info` 번호(정렬: world→x→y→z) 지정. 바라보는 새 `REINFORCED_DEEPSLATE` 블록(6칸 이내 · 미등록 · 같은 블록 제외)으로 좌표만 이동 → 기존 위치 `TextDisplay`·`ItemDisplay` 제거 + 새 위치에 1개씩 재생성 · **보관 데이터(`roycore_vault_data`) 100% 보존** · 기존 블록은 일반 `REINFORCED_DEEPSLATE`로 유지. |
+| 자동 검증 | Paper 26.3 build 278: 신규 서버 **72/72 PASS** + 같은 서버 재시작 **21/21 PASS** = **93/93 PASS**(상호작용 OFF·이름·재시작 유지·아무 블록 우클릭·바닐라 취소·블록 보호·금고 이동·보관 데이터 보존·재시작 유지·기존 금고/구역 회귀 없음), 예외 0건, 컴파일 경고·에러 0건. 1.7.1 DB 승계(`custom_name` 컬럼 `ALTER TABLE` 추가·기존 행 유지) 확인 |
+
+> **업그레이드 참고 (1.7.1 → 1.7.2)**
+> - jar만 교체하면 됩니다. `config.yml`(config-version 12)·DB·등록된 NPC·금고·보관 데이터는 그대로이며, 기동 시 `roycore_shop_npc.custom_name` 컬럼과 새 테이블 2개(`roycore_quest_npc` · `roycore_shop_block`)가 자동으로 준비됩니다.
+> - **동작 변경**: 기존 출석 상점 NPC는 이제 우클릭해도 상점 창을 열지 않습니다(장식 전용). 상점은 `/attendance shop` · `/roy` 허브 · 새 **상점 오픈 블록**(`/roycore shop setblock` 후 그냥 우클릭)으로 엽니다.
+
+---
+
+## 1.7.1 변경 요약 (1.7.0 → 1.7.1 — 개인 금고 ItemDisplay 3D 모델)
+
+`config-version: 12` 유지 — 기존 1.7.0 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 키 없음 · 금고 표시 좌표·배율은 코드 상수). DB 스키마 변경 없음. **roy-rpg/roy-visual/resourcepack 변경 없음.**
+
+| 항목 | 내용 |
+|---|---|
+| ItemDisplay 3D 모델 | `/roycore vault register`(어떤 블록이든 · 기본 `REINFORCED_DEEPSLATE`) 시 기존 `TextDisplay`(+1.35 이름표)에 더해 **금고 블록 중앙(`x+0.5, y+0.5, z+0.5`)에 `ItemDisplay` 1개**를 함께 소환합니다. `ItemStack(REINFORCED_DEEPSLATE)`에 `item_model = roymc:personal_vault_01`(`ItemMeta.setItemModel`), `ItemDisplayTransform.FIXED`, 변환 `translation 0 · rotation 0 · scale 2.02`, 영구·무중력·무적·무음. |
+| 크기(1.01배) 근거 | 리소스팩 모델 `roymc:block/personal_vault_01`은 `minecraft:block/cube_all` 상속이라 바닐라 `block/block`의 `display.fixed.scale = 0.5`가 적용됩니다. 따라서 엔티티 변환 스케일은 `1.01 / 0.5 = 2.02` → 화면 크기 `0.5 × 2.02 = 1.01배`로 1×1×1 정육면체가 금고 블록을 빈틈없이 덮습니다(`VaultService.ITEM_VISUAL_SCALE=1.01`, `VANILLA_FIXED_SCALE=0.5`, `ITEM_TRANSFORM_SCALE=2.02`). |
+| PDC 태그 | 기존 키 `roycore:vault_display` 그대로. TextDisplay 값은 `world\|x\|y\|z\|MATERIAL`(불변), ItemDisplay 값은 `world\|x\|y\|z\|MATERIAL\|item` 접미사로 구분합니다. 다른 플러그인(GravesX 등)의 Display는 이 태그가 없어 불간섭. |
+| 정리·재생성 | 기동 1초 뒤 + 5초 주기 점검 · `unregister` · `/roycore vault cleardisplays`가 TextDisplay·ItemDisplay를 **종류별로 따로** 0개→1개 생성 · 2개 이상→1개만 유지 · 등록 외 좌표/깨진 블록/재질 변경 유령 제거. 1.7.0에서 올라온 금고(TextDisplay만 있음)는 첫 점검 때 ItemDisplay를 자동 보충하고, 서버 재시작·청크 언로드→리로드 후에는 저장된 엔티티를 그대로 유지합니다(중복 생성 없음). |
+| 공개 API | `VaultService.spawnItemDisplay(VaultBlock, World)` · `VaultService.isVaultDisplay(Entity)`(TextDisplay·ItemDisplay 모두 true) · 상수 `ITEM_MODEL_KEY`/`ITEM_VISUAL_SCALE`/`VANILLA_FIXED_SCALE`/`ITEM_TRANSFORM_SCALE`/`ITEM_TAG_MARKER` |
+| 자동 검증 | Paper 26.3 build 278: 신규 서버 **59/59 PASS**(등록·속성·중복 방지·외부 Display 불간섭·1.7.0 승계 보충·`unregister`·`cleardisplays` 명령어·청크 언로드→리로드) + 같은 서버 재시작 **9/9 PASS**(영속성·기동 점검 중복 없음·5초 주기 자가 치유) = **68/68 PASS**, 예외 0건, 컴파일 경고·에러 0건 |
+
+> **업그레이드 참고 (1.7.0 → 1.7.1)**
+> - jar만 교체하고 서버를 재시작하면 됩니다. `config.yml`(config-version 12)·DB·등록된 금고·보관 데이터는 그대로이며, 첫 주기 점검(기동 1초 뒤)이 기존 금고에 `ItemDisplay`를 자동으로 붙입니다.
+> - 클라이언트가 리소스팩(`resourcepack-v2.0.0` 이상, `roymc:personal_vault_01` 포함)을 적용해야 3D 금고 모델이 보입니다. 리소스팩을 거절하면 `roymc:personal_vault_01`을 찾지 못해 보라/검정 누락 모델이 금고 블록을 덮습니다(금고 기능·보관 데이터는 정상).
+
+---
+
+## 1.7.0 변경 요약 (1.6.0 → 1.7.0 — 개인 구역 보호 Personal Zone / Claim)
+
+`config-version: 11 → 12` — 1.6.0 `config.yml`은 **`config-v1.6.0.bak.yml`**로 자동 백업 후 1.7.0 기본 파일로 교체됩니다(DB 유지). DB에 `roycore_zones` · `roycore_zone_members` · `roycore_zone_tickets` · `roycore_zone_visits` · `roycore_zone_settings` 5개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다. `softdepend: [WorldGuard]`(선택적 리플렉션 · WorldGuard 없이도 정상 동작).
+
+| 항목 | 내용 |
+|---|---|
+| 적용 월드 · 개수 | `zones.worlds` 기본 `["Homestead", "Frontier"]`(Haven·탑·던전 제외) · 월드별 1인 1구역(`zones.per-world-limit: 1`, DB는 `(owner_uuid, world, slot)` 1:N 구조) · 스폰 반경 `zones.spawn-protect-radius: 24` 안 생성 금지 · WorldGuard 설치 시 일반 보호 영역과 X·Z 겹침 차단(`__global__` 제외 · `"기존 보호 구역(WorldGuard)과 겹칩니다"`) |
+| 구역 형태 · 생성 | 2점 지정(`/roycore zone wand` 지정 막대 좌클릭=1번 · 우클릭=2번 또는 `pos1`/`pos2`) → 선택한 2점의 중앙 기준 `base-size: 16` 정사각형 · **Y 무제한 X·Z 사각형 기둥** · 지정/미리보기 시 `END_ROD` 파티클 경계 기둥(`zones.preview.height: 10`, `step: 2`) · 플레이어 간 X·Z 겹침 금지 |
+| 크기 확장 | 기본 `base-size: 16`, `expand-step: 4`, `expand-cost: 10` 출석 코인, `max-size: 64` · 4면이 바깥으로 확장(다른 구역·스폰·WorldGuard와 겹치면 차감 없이 차단) · OP는 무료 테스트 · 확장으로 입구가 구역 안에 들어가면 자동 초기화 |
+| 이전 · 삭제 | 이전은 확장한 `unlocked_size` 유지, 선택 2점의 중앙 기준 재배치, 겹침·스폰·WorldGuard 재검증, 입구가 새 구역과 겹치면 초기화 · 삭제는 GUI 확인 단계(CLI는 `/roycore zone delete confirm`) · 설치한 블록은 그대로 |
+| 기본 보호 | 외부인(비소유자·비멤버·비OP): 블록 파괴·설치 불가, 상자·통·셜커박스·화로·호퍼·양조기·작업대·침대·액자·갑옷 거치대·상자 카트 등 상호작용 차단, 문·울타리 문 차단, 양동이·비료·경작지 밟기·압력판 차단 |
+| 간접 파괴 방어 | 폭발(`EntityExplodeEvent`/`BlockExplodeEvent`, `zones.protect-explosions: true`) 내부 블록만 제거 · 피스톤(`BlockPistonExtendEvent`/`BlockPistonRetractEvent`) 경계 교차 취소 · 액체 유입(`BlockFromToEvent`) · 불 착화/번짐/연소(`BlockIgniteEvent`/`BlockSpreadEvent`/`BlockBurnEvent`) · 호퍼 아이템 유출(`InventoryMoveItemEvent`, 호퍼·호퍼 카트) |
+| 경계 진입 자동 텔포 | 권한 없는 외부인이 구역 X·Z 진입 시 입구로 자동 텔포 + `"○○님의 구역입니다"` — `PlayerMoveEvent`(블록 X·Z가 바뀔 때만 검사) · `PlayerTeleportEvent`(엔더진주 등) · `PlayerJoinEvent` · **`VehicleMoveEvent`**(보트·말·마인카트 승객은 탑승 해제 후 텔포). 입구 미설정/불안전 시 구역 바로 밖 안전지대 → 월드 스폰 폴백 · **강제 텔포 1초 쿨타임 + 동일 안내 메시지 2초 쿨타임 별도** |
+| 입구 검증 | 저장 시 구역 외부 + 다른 구역 외부 + 안전지대(발밑 고체·머리 2칸 공기) 필수, 위반 시 사유별 거부 |
+| 구역 GUI | `/roycore zone` → 내 구역 GUI: 입구 지정 · 크기 확장 · 멤버·권한 · 방문권 발행 · 방문자 현황/강제 퇴장 · 이전(확인) · 삭제(확인). 멤버별 **문 열기 / 상자 열기** 각각 ON/OFF(영구) · 멤버는 권한과 무관하게 입장 가능 |
+| 1회 소모형 임시 방문권 | 주인이 GUI에서 무료 발행(주인별 1일 KST `ticket-daily-limit: 5`장) · 아이템 PDC `roycore:zone_ticket` · `zone_ticket_zone`(zone_id) · `zone_ticket_issuer`(issuer_uuid) · `zone_ticket_uid`(ticket_uid) · 우클릭 시 **1장 소모 + `ticket-duration-minutes: 60`분 동안 입장 + 문 열기만**(일반 문·울타리 문·트랩도어 `ticket-trapdoor-allowed: true`) · 상자·설비·건축·레버·액자 등 차단 · 다른 구역·중복 사용 불가(DB 1회용 기록) · 보유만으로는 권한 없음 |
+| 만료 · 재접속 | 5초 주기 스케줄러(`zones.expire-check-period-ticks: 100`) + DB 저장으로 재시작 안전 · 만료 시각 도래/`PlayerJoinEvent` 시 **플레이어가 실제로 해당 구역 안(같은 월드)에 있을 때만** 입구로 텔포, 밖/다른 월드면 권한만 조용히 회수 |
+| OP 예외 · OP GUI | OP(`isOp()`)/`roycore.admin`은 진입·파괴·설치·상호작용 제한 예외 · `/roycore zone admin` GUI에서 기본 크기·확장 크기·확장 코인·최대 크기·일일 방문권 한도·방문권 유지 시간·스폰 보호 반경 조절(DB 저장, config보다 우선) + 전체 구역 목록/강제 삭제 + 설정 초기화 |
+| 성능 | 구역이 걸친 **모든 `(chunkX, chunkZ)`**에 등록하는 2D 청크 인덱스 캐시(`zoneAt` O(1) 후 사각형 판정) — 생성·확장·이전·삭제 시 즉시 교체 |
+| 명령어 | `/roycore zone [help\|wand\|pos1\|pos2\|preview\|clear\|create\|expand\|setentrance\|ticket [플레이어]\|move\|delete confirm\|members\|visitors\|info\|admin]` · 일반 플레이어 `roycore.zone.use`(기본 true) · `admin`만 `roycore.admin` · 탭 완성 · `/roycore info`에 `개인 구역: N곳` |
+| 공개 API | `RoyCorePlugin.getZoneService()` → `ZoneService`(`zoneAt` · `zoneOwnedInWorld` · `create/expand/move/setEntrance/deleteOwned` · `issueTicket/redeemTicket` · `canEnter/canInteract/canInteractEntity` · `baseSize/expandStep/expandCost/maxSize/ticketDailyLimit/ticketDurationMinutes/spawnProtectRadius` · `adjustSetting/resetSettings` · `drawPreview`) · `RoyCorePlugin.getZoneGui()` · `RoyCoreKeys.zoneWand()/zoneTicket()/zoneTicketZone()/zoneTicketIssuer()/zoneTicketUid()` |
+| 자동 검증 | Paper 26.3 build 278: 신규 서버 **234/234 PASS** · WorldGuard 소프트 연동(가짜 WG 플러그인으로 차단/`__global__` 제외/제거 안전) **238/238 PASS** · 1.6.0 config(`config-version: 11`)+DB 승계 **21/21 PASS** · 3모듈(RoyCore 1.7.0+RoyRPG 0.11.0+RoyVisual 0.1.1) 동시 기동 **234/234 PASS**, 예외 0건 |
+
+> **업그레이드 참고 (1.6.0 → 1.7.0)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 11`)은 **`config-v1.6.0.bak.yml`**로 백업되고 1.7.0 기본 config(`config-version: 12`, `zones.*` 섹션 포함)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - DB에는 `roycore_zones` 등 5개 테이블만 추가되며 기존 출석부·개인 금고·포탈·마을·탑 데이터는 그대로입니다.
+> - 첫 사용: `/roycore zone` → 지정 막대 받기 → 좌클릭 1번·우클릭 2번 꼭짓점 → 구역 생성. OP 설정은 `/roycore zone admin`.
+
+---
+
+## 1.6.0 변경 요약 (1.5.2 → 1.6.0 — 공용 개인 금고 + 상점 NPC Shift+우클릭)
+
+**RoyRPG 0.10.3**과 함께 배포합니다. `config-version: 11` 유지(기존 1.5.2 `config.yml`은 백업·교체 없이 그대로 사용 — 새 키는 없어도 기본값으로 동작) · DB에 `roycore_vault_blocks` · `roycore_vault_data` 2개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다.
+
+| 항목 | 내용 |
+|---|---|
+| 공용 개인 금고 (54칸) | `/roycore vault register`(OP)가 바라보는 블록(6블록 이내 · 어떤 블록이든)을 등록. 등록된 블록을 **누가 우클릭하든 본인 전용 54칸 창고**가 열립니다(엔더상자 방식 · `VaultHolder`). 내용은 플레이어 UUID별 `roycore_vault_data`에 `ItemStack.serializeItemsAsBytes` / `deserializeItemsFromBytes`로 저장(PDC·인챈트·`item_model`·강화·`ego_uid` 완전 보존). `PlayerInteractEvent`(`RIGHT_CLICK_BLOCK` · 주손만 · `HIGHEST` · `ignoreCancelled=false`) — 호버 오발 0%. `InventoryCloseEvent`에서 즉시 저장 · `onDisable` 시 열린 금고 모두 저장 후 닫기. |
+| 금고 보호 | `BlockBreakEvent` / `EntityExplodeEvent` / `BlockExplodeEvent`에서 등록 블록 보호(OP도 `unregister` 후 파괴). |
+| 표시 + 유령 방지 | 블록 위 `+1.35`에 `TextDisplay` 1개(`✦ 개인 금고` / `우클릭 · 54칸 개인 보관함` · `CENTER` · 반투명 배경 · 영구). PDC `roycore:vault_display`(값 `world\|x\|y\|z\|MATERIAL`)가 붙은 엔티티만 관리 — **GravesX 등 다른 플러그인의 Display는 건드리지 않음**. 기동 1초 뒤 + 5초마다 로드된 청크 기준으로 0개면 생성·2개 이상이면 1개만 유지·등록 외 좌표/깨진 블록은 제거. |
+| 명령어 | `/roycore vault register\|unregister\|info\|cleardisplays` (OP · `roycore.admin` · 도움말 `roycore-help-11` · 탭 완성 · `/roycore info`에 `개인 금고: N곳`). `cleardisplays`는 전 월드(로드된 청크)의 `roycore:vault_display` 표시 중 유령/중복을 정리하고 개수를 보고. |
+| 상점 NPC Shift+우클릭 | `PlayerInteractEntityEvent`에서 `shop.npc.require-sneak`(기본 `true` · 키가 없어도 true)이고 웅크리지 않았으면 GUI를 열지 않고 `[NPC-DEBUG] shop ... skipped=no_sneak` 로그 + 액션바 힌트 `Shift + 우클릭으로 상점을 엽니다`(플레이어별 1.5초 쿨다운). Shift 상태면 기존 500ms 디바운스 후 정상 오픈(`skipped=ok`). |
+| `config-version` | **11 유지** — 새 `shop.npc.require-sneak` · `vault.*` · `messages.vault-*`/`shop-npc-sneak-hint`/`info-vault`/`roycore-help-11` 키는 없어도 코드 내장 기본값으로 동작합니다. 새 기본 `config.yml`이 필요하면 기존 파일을 백업하고 삭제 후 재시작하세요. |
+| 공개 API | `RoyCorePlugin.getVaultService()` → `VaultService`(`isVault(Block)` · `vaults()` · `count()` · `register/unregister` · `openVault` · `loadContents/saveContents` · `reconcile` · `clearDisplays`) · `RoyCoreKeys.vaultDisplay()` |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **117/117 PASS** + 1.5.2·0.10.2 config/DB 승계 **15/15 PASS** (RoyRPG 0.10.3 unbreakable·오라 포함 · 예외 0건 · 컴파일 경고 0건) |
+
+> **업그레이드 참고 (1.5.2 → 1.6.0)**
+> - RoyCore `config.yml`은 그대로입니다(백업 없음). 새 금고/힌트 메시지는 코드 기본값으로 동작하며, 직접 바꾸려면 `plugins/RoyCore/config.yml`에 해당 키를 추가하세요.
+> - DB에는 `roycore_vault_blocks` · `roycore_vault_data`만 추가되며 기존 데이터는 그대로입니다. OP가 금고로 쓸 블록을 바라보고 `/roycore vault register` → `TextDisplay` 1개 자동 생성.
+
+---
+
+## 1.5.2 변경 요약 (1.5.1 → 1.5.2 — 상점 NPC 500ms 재오픈 디바운스 + [NPC-DEBUG] 진단 로그)
+
+**RoyRPG 0.10.2**와 함께 배포합니다. NPC 상점이 커서만 대도 반복 열린다는 제보를 진단하기 위한 최소 변경이며, `config-version: 11`과 DB 스키마는 그대로입니다.
+
+| 항목 | 내용 |
+|---|---|
+| 500ms 재오픈 디바운스 | `ShopNpcService.REOPEN_DEBOUNCE_MS = 500` — 플레이어 UUID별 마지막 오픈 시각(`lastOpenMs`, 인메모리 맵)을 기록해 500ms 안의 연속 우클릭/호버 이벤트는 GUI를 다시 열지 않습니다. `PlayerQuitEvent`와 10초 만료 정리로 맵 누수를 막습니다. |
+| `[NPC-DEBUG]` 1줄 로그 | 상점 NPC `PlayerInteractEntityEvent`마다 콘솔에 `[NPC-DEBUG] shop event=<Event> player=<name> hand=<hand> sneak=<bool> held=<Material> entity=<uuid> loc=<x,y,z> skipped=<cooldown\|offhand\|ok>` 한 줄을 찍습니다. 오프핸드는 `skipped=offhand`, 500ms 내 재호출은 `skipped=cooldown`, 정상 오픈은 `skipped=ok`. |
+| 끄기 | `config.yml` `debug.npc-interact-log: false` (기본 `true`). 키가 없어도 기본값 `true`로 동작합니다. `config-version`은 11 유지. |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **117/117 PASS** — 디바운스·로그·offhand·500ms 후 재오픈·로그 끄기·종료 정리 10건 + 기존 1.5.1 회귀 + RoyRPG 0.10.2 검증 동시 |
+
+---
+
+## 1.5.1 변경 요약 (1.5.0 → 1.5.1 — 출석 상점 고정 NPC + 상점 OP 무료 구매)
+
+**RoyRPG 0.10.1**(대장장이 NPC: 무한의 탑 입장권 · OP 무료 테스트 4칸)과 함께 배포합니다. RoyCore는 ① 출석 상점 고정 NPC(`/roycore shop`)와 ② 출석 상점 OP 무료 구매를 추가합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 출석 상점 고정 NPC | `/roycore shop setnpc`(OP · `roycore.admin`)가 서 있는 위치에 Citizens 없이 **무적·무음·AI OFF·중력 OFF 고정 Villager**(PDC `roycore:shop_npc`)를 등록·소환합니다. `/roycore shop removenpc` 해제 · `/roycore shop info` 상태. 좌표는 SQLite **`roycore_shop_npc`**(id=1, `world/x/y/z/yaw/registered_by/registered_at`)에 저장되고, 기동 1초 뒤 + 5초마다 점검(`ensureNpc`)으로 재시작·청크 재로드에서도 유지됩니다. |
+| 우클릭 → 출석 상점 GUI | 상점 NPC 우클릭(**주손만**)은 `PlayerInteractEntityEvent`를 취소하고 `/attendance shop`과 **똑같은 `AttendanceShop` GUI**를 엽니다(권한 `roycore.attendance.shop` 검사 동일 · 오프핸드 무시 · `EntityDamageEvent` 취소). `config.yml` `shop.npc.enabled/type/name`(기본 `VILLAGER` · `🛒 출석 상점 상인`). |
+| 상점 OP 무료 구매 | `AttendanceShop.buy` — `player.isOp()`이면 **잔액 검사·코인 차감 없이** 모든 품목(7종)을 무료로 구매합니다. OP GUI lore 끝에 **`OP 테스트: 무료 (코인 차감 없음)`** 한 줄 추가(일반 유저 로어 변화 없음). 일반 유저는 기존 코인 차감·잔액 부족 차단·가드(마을 포탈 1개 한도) 그대로. OP도 마을 포탈 1개 한도 가드는 그대로 적용됩니다. 지급 실패 시 일반 유저는 기존처럼 환불(OP는 차감이 없어 환불 없음, `attendance-shop-failed-op`). |
+| 명령어 · 메시지 | `/roycore shop <setnpc\|removenpc\|info>`(탭 완성 · `/roycore` 도움말 `roycore-help-10` · `/roycore info`에 `상점 NPC:` 줄) · 새 메시지 `shop-*` · `info-shop-npc` · `attendance-shop-bought-op` / `attendance-shop-failed-op`. |
+| `config-version` | **11** — 1.5.0(`config-version: 10`) 설정은 **`config-v1.5.0.bak.yml`**로 자동 백업 후 교체(DB 유지). 새 `shop.npc.*` 섹션 + 위 메시지 추가. |
+| 공개 API | `RoyCorePlugin.getShopNpcService()` → `ShopNpcService`(`hasNpc()` · `npcLocation()` · `registeredBy()` · `isShopNpc(Entity)` · `setNpc/removeNpc/load/ensureNpc`) · `RoyCoreKeys.shopNpc()` |
+| 자동 검증 | Paper 26.3 build 278 · 신규 서버 **60/60** · 1.5.0/0.10.0 config·DB 승계 **8/8** ALL PASS, 예외 0건, 컴파일 경고 0건 |
+
+> **업그레이드 참고 (1.5.0 → 1.5.1)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 10`)은 `config-v1.5.0.bak.yml`로 백업되고 1.5.1 기본 config(`config-version: 11`)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - DB에는 `roycore_shop_npc` 테이블만 `CREATE TABLE IF NOT EXISTS`로 추가되며 기존 데이터는 그대로입니다. NPC는 아직 미등록 상태 — 원하는 위치(예: 퀘스트 독서대 옆)에 서서 OP로 `/roycore shop setnpc`.
+
+---
+
+## 1.5.0 변경 요약 (1.4.2 → 1.5.0 — 출석 상점 7칸 + 무한의 탑 게시판)
+
+**무한의 탑(RoyRPG 0.9.0)**을 위한 RoyCore 측 최소 변경입니다. 탑 로직은 RoyRPG 0.9.0에 있고, RoyCore는 ① 상점 입장권·부활 티켓 슬롯 2개와 ② 로비 탑 게시판 독서대(`/roycore tower register`)를 제공합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 상점 7칸 (슬롯 10~16) | 9칸 한 줄 가운데 열(13번) 기준 대칭 · **연속 7칸**: `town_portal` 10(300) · `scroll` 11(10) · **`tower_ticket` 12(30)** · `wave_horn` 13(50) · **`tower_revive_ticket` 14(20)** · `golden_apple` 15(5) · `skill_book_example` 16(100) — 기존 10·13·16 유지, scroll 12→11 · golden_apple 14→15 이동 |
+| `tower_ticket` | **무한의 탑 입장권** — 30코인 · `action: "royrpg:tower_ticket"` · `PAPER` · glow · 로어 포함. RoyRPG 0.9.0이 PDC `roymc:tower_ticket` 아이템 지급 핸들러를 등록 |
+| `tower_revive_ticket` | **무한의 탑 부활 티켓** — 20코인 · `action: "royrpg:tower_revive_ticket"` · `TOTEM_OF_UNDYING` · glow · 로어 포함. RoyRPG 0.9.0이 PDC `roymc:tower_revive_ticket` 아이템 지급 핸들러를 등록 |
+| 탑 게시판 독서대 | 마을 게시판(`roycore_town`)과 **분리된** `roycore_tower` 테이블(id=1) · **`/roycore tower <register|unregister|info>`**(`roycore.admin` = OP 전용) · 등록된 독서대 우클릭 시 바닐라 책 열기를 막고 **`com.roy.roycore.tower.TowerBoardInteractEvent`** 발행(RoyRPG 0.9.0이 받아 탑 입장 GUI를 엶) · 일반 플레이어의 탑 게시판 파괴 차단 · Haven 블록 보호는 기존대로 `roycore.admin` 바이패스 유지 |
+| 공개 API | `RoyCorePlugin.getTowerService()` → `TowerService`(`isTowerBoard(Block)` · `handleBoardInteract(Player, Block)` · `boardLocation()` · `register/unregister/load` · `Board` record) · `/roycore info`에 탑 게시판 줄 추가 |
+| `config-version` | **10** — 1.4.2(`config-version: 9`) 설정은 **`config-v1.4.2.bak.yml`**로 자동 백업 후 교체(DB 유지). 새 `messages.tower-*`·`roycore-help-9`·`info-tower-board` 추가 |
+| 자동 검증 | Paper 26.3 build 278 · 신규 서버 **142/142**(RoyCore 1.5.0 + RoyRPG 0.9.0 + RoyVisual 0.1.0 + T090Test) · 1.4.2 config·DB 승계 **14/14** ALL PASS, 예외 0건, 컴파일 경고 0건 |
+
+> **업그레이드 참고 (1.4.2 → 1.5.0)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 9`)은 `config-v1.4.2.bak.yml`로 백업되고 1.5.0 기본 config(`config-version: 10`, 상점 7칸 + 탑 게시판 메시지)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - RoyRPG 0.9.0이 함께 활성화되어야 `royrpg:tower_ticket`·`royrpg:tower_revive_ticket` 구매와 탑 게시판 GUI가 동작합니다. 로비 독서대는 OP가 서서 `/roycore tower register`로 등록합니다.
+> - DB에는 `roycore_tower` 테이블만 새로 생기며 기존 테이블·데이터는 그대로입니다.
+
+---
+
+## 1.4.2 변경 요약 (1.4.1 → 1.4.2 — 출석 상점 Wave 소환 아이템 50코인 슬롯)
+
+**최소 변경**: 출석 상점에 Frontier Wave 소환 아이템(도전장의 뿔피리) 구매 항목만 추가했습니다. **RoyCore에는 Wave 로직을 넣지 않았고**(RoyRPG 0.8.0이 담당), 상점의 액션 브리지(`royrpg:wave_horn`)로만 연결합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 새 상점 상품 | `attendance.shop.items.wave_horn` — `enabled: true` · **`slot: 13`** · **`cost: 50`** · `action: "royrpg:wave_horn"` · `material: "GOAT_HORN"` · `amount: 1` · 표시명 `도전장의 뿔피리` |
+| 상점 슬롯 대칭 | 5개를 가운데 열(슬롯 % 9 == 4) 기준 대칭으로 정렬: **`town_portal` 10 · `scroll` 12 · `wave_horn` 13 · `golden_apple` 14 · `skill_book_example` 16** (기존 4개 10/12/14/16 위치는 그대로, 가운데 13에 뿔피리 추가). 상점 크기 27칸·뒤로가기 18번 그대로 |
+| 액션 브리지 | `action: "royrpg:wave_horn"`은 기존 `royrpg:skill_book`과 같은 `AttendanceShop.registerHandler(...)` 규격 — RoyRPG 0.8.0이 활성화 시 등록하고 비활성화 시 해제합니다. 핸들러가 없으면 기존처럼 `attendance-shop-unavailable` 안내(코인 미차감) |
+| `config-version` | **9** — 1.4.1(`config-version: 8`) 설정은 **`config-v1.4.1.bak.yml`**로 자동 백업 후 교체(DB 유지) |
+
+> **업그레이드 참고 (1.4.1 → 1.4.2)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 8`)은 `config-v1.4.1.bak.yml`로 백업되고 1.4.2 기본 config(`config-version: 9`, `wave_horn` 포함)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - RoyRPG 0.8.0이 함께 활성화되어야 `royrpg:wave_horn` 구매가 동작합니다(0.7.1 이하에서는 ‘아직 사용할 수 없습니다’ 안내).
+
+---
+
+## 1.4.1 변경 요약 (1.4.0 → 1.4.1 — 빠른 UX 패치)
+
+**달력·상점 뒤로가기 버튼 + 상점 아이템 가운데 정렬 + 귀환 주문서 채널링 1.5초** 패치입니다. RoyRPG 0.5.1과 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 뒤로가기 버튼 | `RoyCorePlugin.openCalendar(Player, Runnable onBack)` · `openShop(Player, Runnable onBack)` 오버로드 추가(기존 1인자 메서드는 `null` 전달로 호환 유지). `onBack != null`일 때만 하단 왼쪽에 `ARROW` 아이템 **`← 돌아가기`**(lore: `클릭하면 이전 메뉴(/roy)로 돌아갑니다`)를 그립니다 — **달력 슬롯 46**(45=현황·49=상점·53=시즌 안내를 피한 왼쪽 빈 칸), **상점 슬롯 18**(하단 줄 왼쪽, 상품이 있으면 다음 빈 칸). 클릭 시 `onBack.run()` 실행. 상점 구매 후 조용히 다시 열 때도 콜백 유지 |
+| 상점 슬롯 정렬 | `attendance.shop.items` 4종을 좌측 1칸씩 이동 → **`town_portal` 11→10 · `scroll` 13→12 · `golden_apple` 15→14 · `skill_book_example` 17→16** (열 1·3·5·7, 9칸 줄 가운데 열 4 기준 좌우 대칭) |
+| 귀환 주문서 채널링 | `portal.channel-seconds` **3 → 1.5**(소수 허용, 1.5초 = **30틱** = 1500ms). `PortalService.channelSeconds()`/`channelMillis()` 공개 |
+| `config-version` | **8** — 1.4.0(`config-version: 7`) 설정은 `config-v1.4.0.bak.yml`로 자동 백업 후 교체(DB 유지) |
+
+> **업그레이드 참고 (1.4.0 → 1.4.1)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 7`)은 `config-v1.4.0.bak.yml`로 백업되고 1.4.1 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 직접 슬롯을 바꿔 두었다면 새 값(10·12·14·16)과 `channel-seconds: 1.5`를 확인하세요.
+
+---
+
+## 1.4.0 변경 요약 (1.3.0 → 1.4.0)
+
+**마을 등록(독서대 게시판) + 월드 매핑 + 경제 재조정·조합 불가 + 명령어 마을 이동 제한**을 넣은 버전입니다. RoyRPG 0.5.0(일일 퀘스트)과 함께 배포합니다.
+
+| 항목 | 내용 |
+|---|---|
+| 마을 등록 (`roycore_town`) | SQLite `roycore_town` 테이블 추가(기본 마을 `id=1`, 향후 확장 가능) — `world`, `board_x/y/z`, `radius`(기본 32), `registered_by`, `registered_at`(`0`이면 미등록/비활성). 신규 **`TownService`** (`RoyCorePlugin.getTownService()`): `getTown()`, `isRegistered()`, `isTownBoard(Block)`, `isInTownRadius(Location)`, `register/unregister/handleBoardInteract` |
+| 게시판 = **등록된 독서대만** | `/roycore town register [반경]`(보고 있는 **독서대(LECTERN)**을 마을 게시판으로 등록, 기본 반경 32·최대 256), `/roycore town unregister`, `/roycore town info`. 아무 독서대나 게시판이 되는 것은 막고 **등록된 마을 게시판 독서대 1개만 활성화**(`isTownBoard`는 등록 좌표 + 현재 블록이 `LECTERN`일 때만 true). 등록된 독서대 우클릭은 바닐라 책 열기를 취소하고 **`TownBoardInteractEvent`** 발행 → RoyRPG가 일일 퀘스트 GUI 오픈. 일반 독서대는 아무 반응 없음(바닐라 책 열기). 비관리자의 등록 게시판 파괴 차단 |
+| 마을 반경 보호 연동 | `isInTownRadius(Location)` 공개 — RoyRPG `ProtectionGuard`가 기존 `safe-radius`에 더해 등록된 마을 반경(게시판 중심 3D 거리)도 보호 구역으로 판정 |
+| 월드 구성 매핑 (`worlds:`) | `worlds.haven: "Haven"`(이동 통로 · `haven-block-protect: true`로 일반 유저 블록 설치/파괴 차단, `roycore.admin` 바이패스), `worlds.homestead: "Homestead"`(건축·마을), `worlds.frontier: "Frontier"`(탐험·사냥·채집), `worlds.disabled: ["Arcade", "Atelier"]`(분리 월드 — 한 줄 추가하면 바로 제외), `worlds.core-gameplay: ["Haven","Homestead","Frontier"]`. 공개 헬퍼 `isDisabledWorld`, `isFrontierWorld`, `isHomesteadWorld`, `isHavenWorld`, `isCoreGameplayWorld`(World/String 모두) |
+| 명령어 마을 이동 제한 | **`/portal back`**은 본 월드 3개(`Haven`·`Homestead`·`Frontier`) 안의 일반 유저에게 차단 (`이 월드에서는 명령어로 마을에 이동할 수 없습니다. 귀환 주문서 또는 마을 포탈을 사용해 주세요.`) · 분리 월드(`Arcade`·`Atelier` 등)와 그 외 월드에서는 기존처럼 허용 · `roycore.admin` + `portal.command-return-admin-bypass: true`(기본 true)면 통과. **귀환 주문서(FILLED_MAP)·양방향 마을 포탈 아이템은 본 월드 안에서도 그대로 동작**(제한 대상 아님) |
+| 경제 재조정 | `attendance.shop.items`: 특수 인챈트 북 `skill_book_example` **60 → 100코인**, 마을 포탈 `town_portal` **15 → 300코인**, 귀환 주문서 `scroll` **10코인 유지** |
+| 조합(제작) 불가 — 상점 구매 전용 | `portal.scroll.craft-enabled: false`, `portal.town-portal.craft-enabled: false`(기본 false). `PortalItemFactory.registerRecipes()`는 두 플래그가 false면 레시피를 등록하지 않고, **이미 등록된 키(`roycore:portal_item`, `roycore:town_portal_recipe`)도 `Bukkit.removeRecipe`로 정리**. `isScrollCraftEnabled()` / `isTownPortalCraftEnabled()` 공개 |
+| `config-version` | **7** — 1.3.0(`config-version: 6`) 설정은 `config-v1.3.0.bak.yml`로 자동 백업 후 교체 (DB 유지) |
+| 메시지 | `command-return-blocked`, `haven-block-protected`, `town-*`(`town-register-success`/`town-register-replaced`/`town-register-failed`/`town-not-lectern`/`town-invalid-radius`/`town-unregister-success`/`town-unregister-empty`/`town-board-protected`/`town-info-none`/`town-info-registered`/`town-usage`), `info-town`, `roycore-help-8` 추가 |
+
+> **업그레이드 참고 (1.3.0 → 1.4.0)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 6`)은 `config-v1.3.0.bak.yml`로 백업되고 1.4.0 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - DB는 무손실입니다. 새 `roycore_town` 테이블만 `CREATE TABLE IF NOT EXISTS`로 추가됩니다(업그레이드 직후에는 미등록 상태 — `/roycore town register [반경]`으로 등록).
+> - 1.4.0부터 귀환 주문서·마을 포탈은 **상점 구매 전용(조합 불가)**이고 가격은 북 100 · 마을 포탈 300 · 귀환 주문서 10코인입니다.
+> - `/portal back`은 이제 본 월드 3개(`Haven`·`Homestead`·`Frontier`) 안에서 일반 유저에게 차단됩니다(관리자는 바이패스).
+
+---
+
+## 1.3.0 변경 요약 (1.2.2 → 1.3.0)
+
+관리자용 **플레이어 초기화**(처음 접속한 캐릭터처럼)와 RoyRPG `/roy` 통합 허브가 쓰는 **GUI 공개 헬퍼**를 추가한 버전입니다. **인벤토리 아이템과 대기 보관함은 절대 건드리지 않습니다.**
+
+| 항목 | 내용 |
+|---|---|
+| `AttendanceService.resetAttendance(UUID)` | `roycore_attendance_calendar`·`roycore_attendance_calendar_state` 행을 지우고, `roycore_attendance`의 `last_attendance_date=NULL·streak=0·best_streak=0·total_days=0`으로 초기화하며 달력 첫 접속일을 **오늘(KST)로 다시 저장** → 재조회 시 새 1시즌 **1일차(TODAY, 미수령)**. 코인 잔액은 유지 |
+| `AttendanceService.resetCoins(UUID)` | `roycore_attendance.balance = 0`. 출석 기록은 유지 |
+| `AttendanceService.resetAll(UUID)` | 위 둘을 모두 실행 → 잔액 0 + 새 1일차 |
+| 명령어 | `/roycore reset <플레이어> [attendance\|coins\|all]` (기본 `all`, 권한 `roycore.admin`, 탭 완성 — 플레이어·유형). 온라인 플레이어 → 오프라인 캐시 플레이어 순으로 찾습니다 |
+| 공개 헬퍼 | `RoyCorePlugin.openCalendar(Player)`, `openShop(Player)`, `getBalance(UUID)` — RoyRPG `/roy` 허브가 달력·상점 GUI를 바로 열 때 사용 |
+| 메시지 | `reset-usage`, `reset-success`, `reset-failed`, `roycore-help-7` 추가 (`/roycore` 도움말 7줄) |
+| `config-version` | **6** — 1.2.2(`config-version: 5`) 설정은 `config-v1.2.2.bak.yml`로 자동 백업 후 교체 (DB 유지) |
+
+> **업그레이드 참고 (1.2.2 → 1.3.0)**
+> - 기존 `plugins/RoyCore/config.yml`은 `config-v1.2.2.bak.yml`로 백업되고 새 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - DB 스키마 변경은 없습니다(출석·달력·포탈·귀환 주문서 `map-id` 그대로).
+> - 초기화 후에도 실물 출석 코인·귀환 주문서 등 인벤토리 아이템은 그대로 남습니다(코인 잔액만 0).
+
+---
+
+## 1.2.2 변경 요약 (1.2.1 → 1.2.2)
+
+출석 상점의 귀환 주문서 진열 아이콘이 빈 종이(`PAPER`)로 보이던 문제를 고친 버전입니다.
+
+| 항목 | 1.2.1 | 1.2.2 |
+|---|---|---|
+| 상점 귀환 주문서 아이콘 | `attendance.shop.items.scroll.material: "PAPER"` (빈 종이) | **`"FILLED_MAP"`** — 상점 GUI에서도 귀환 주문서 그림(맵)으로 표시 |
+| 상점 아이콘 그림 | — | `AttendanceShop.buildDisplayItem`에서 `portal_scroll`/`portal_item` 상품이고 `portal.scroll.custom-map: true`면 실제 `ReturnScrollMapManager`의 `MapView`(128×128 그림)를 붙여 표시. 그릴 맵이 아직 없으면 일반 `FILLED_MAP`으로 표시 |
+| 특수 인챈트 북 안내 | "특수 인챈트 10종 중 1종" | **"특수 인챈트 20종 중 1종"** (RoyRPG 0.3.0 2차 인챈트 10종 추가에 맞춤) |
+| `config-version` | 4 | **5** — 1.2.1 설정은 `config-v1.2.1.bak.yml`로 자동 백업 후 교체 (DB 유지, `skill_book_example.enabled: true` 유지) |
+
+> **업그레이드 참고 (1.2.1 → 1.2.2)**
+> - 기존 `config.yml`(`config-version: 4`)은 `plugins/RoyCore/config-v1.2.1.bak.yml`로 백업되고 1.2.2 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 기존 DB의 출석·달력·복귀 좌표·포탈 좌표·귀환 주문서 `map-id`(`roycore_portal_scroll_map`)와 이미 발급된 `PAPER`·`FILLED_MAP` 주문서는 그대로 이어집니다.
+> - 상점 구매 결과 아이템(지급템)은 1.2.1과 동일하게 그림 `FILLED_MAP` 주문서입니다(바뀐 것은 상점 진열 아이콘).
+
+---
+
+## 1.2.1 변경 요약 (1.2.0 → 1.2.1)
+
+귀환 주문서가 일반 종이(`PAPER`)와 구분되지 않던 문제를 해결한 버전입니다. 이제 귀환 주문서는 **코드로 그린 128×128 픽셀 그림이 들어간 `FILLED_MAP`** 입니다.
+
+| 항목 | 1.2.0 | 1.2.1 |
+|---|---|---|
+| 귀환 주문서 재질 | `PAPER` + 글로우 + PDC | **`FILLED_MAP`** + 코드 자동 그림 + 글로우 + PDC |
+| 그림 | 없음 | 128×128 픽셀 아트 — 양피지/크림 배경, 보라·금색 장식 테두리와 모서리 다이아, 중앙 마법진(16방향 룬 눈금·금색 링)과 보라 포탈 소용돌이, 16×16 도트 글자 **귀환** (금색 그림자) |
+| 렌더링 | — | 신규 `ReturnScrollMapManager` + `ScrollMapRenderer` (`MapView`/`MapRenderer`). 맵당 **1회만** 그림(`isDrawn()` 플래그) |
+| 재시작 유지 | — | 고정 `map-id`를 SQLite 테이블 `roycore_portal_scroll_map`에 저장, 부팅 시 `Bukkit.getMap(id)`로 복원 후 렌더러 재장착. 월드/맵이 없거나 ID가 유효하지 않으면 새 맵 생성 후 DB 갱신 |
+| 기존 주문서 호환 | — | 주문서 판별은 재질이 아니라 PDC(`roycore:portal_scroll = v1`) 기준 그대로 — **기존 `PAPER` + PDC 귀환 주문서도 그대로 인식**·사용 가능 |
+| 스택 | 최대 16장 | 지도 아이템은 겹칠 수 없어 **1장씩**(`createScrolls(n)`은 n개 단품 목록). `/roycore give scroll <플레이어> 5`는 5칸에 1장씩 지급 |
+| 설정 | `portal.scroll.material: "PAPER"` | `portal.scroll.material: "FILLED_MAP"` + **`portal.scroll.custom-map: true`** 추가 (`false`면 지정한 material 그대로 사용 — 기존 PAPER로 돌리려면 `custom-map: false` + `material: "PAPER"`) |
+| `config-version` | 3 | **4** — 1.2.0 설정은 `config-v1.2.0.bak.yml`로 자동 백업 후 교체 (DB 유지, `skill_book_example.enabled: true` 유지) |
+
+> **업그레이드 참고 (1.2.0 → 1.2.1)**
+> - 기존 `config.yml`(`config-version: 3`)은 `plugins/RoyCore/config-v1.2.0.bak.yml`로 백업되고 1.2.1 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 새 기본 config에서도 `attendance.shop.items.skill_book_example.enabled: true`(RoyRPG 특수 인챈트 북, 60코인)와 `portal.scroll.consume-on-use: true`, `portal.scroll.glow: true`, 기존 이름/로어가 그대로 유지됩니다.
+> - 기존 DB의 출석·달력·복귀 좌표·포탈 좌표와 이미 발급된 `PAPER` 주문서는 그대로 이어집니다. 새 `roycore_portal_scroll_map` 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가됩니다.
+> - 귀환 주문서 조합법(`PEP/EOE/PEP`)·출석 상점(`scroll`, 10코인)·`/roycore give scroll` 이 지급하는 아이템만 `FILLED_MAP` 그림 주문서로 바뀝니다(상점의 진열 아이콘은 config의 `material: "PAPER"` 그대로).
+
+---
+
+## 1.2.0 변경 요약 (1.1.0 → 1.2.0)
+
+1차 실전 테스트에서 나온 피드백 3건(출석 달력, 출석 코인 우클릭 무반응, Multiverse-Inventories 귀환 주문서 미소모)을 반영한 버전입니다.
+
+| 항목 | 1.1.0 | 1.2.0 |
+|---|---|---|
+| 출석 보상 | 하루 첫 접속 시 **자동 적립** + 1초 뒤 타이틀 | **1~30일 달력 GUI에서 오늘 칸을 클릭해 수령** (중복 지급 없음). 타이틀·효과음은 **수령 클릭 후** 표시 |
+| 출석 달력 | 없음 | **6줄 상자 GUI** — 1~30일차(5줄×6칸 가운데 정렬) + 하단 정보바(잔액·연속·시즌 진행도, 출석 상점 바로가기, 시즌 기간) |
+| 칸 상태 아이콘 | 없음 | **수령 완료**(초록 유리판) · **놓친 날 X**(배리어, 클릭 불가) · **오늘 받을 수 있는 날**(금괴, 클릭 수령) · **아직 안 온 날**(회색 유리판, 클릭 불가) — 모두 config로 변경 가능 |
+| 시즌 기준 | 없음 | 개인 **첫 접속일(KST)** 기준 1일차, 30일 시즌. 30일이 지나면 다음 시즌 1일차로 **자동 롤오버** |
+| 자정 처리 | 없음 | 지나간 미수령일은 자동으로 **MISSED(X)** 로 DB에 기록 |
+| 마일스톤(7·30일) 보너스 | 연속 출석 일수 도달 시 | **시즌 일차(7·30일차)** 기준. `attendance.calendar.milestone-require-no-missed: true`(기본)면 **1일차~오늘 사이 X가 없을 때만** 지급, `false`면 X가 있어도 지급 |
+| 첫 접속 자동 오픈 | 없음 | `PlayerResourcePackStatusEvent` 최종 상태 확정 뒤 `after-pack-delay-ticks`(기본 20틱) 후 오픈. 리소스팩 이벤트가 없으면 `fallback-delay-ticks`(기본 200틱) 폴백. `mode: delay`/`off` 지원 |
+| `/attendance` | 내 출석 정보 출력 | **달력 GUI 오픈** (`/attendance calendar` 동일). `/attendance status`가 기존 정보 출력. `shop`·`withdraw`·`claim`·`give` 유지 |
+| 출석 코인 우클릭 | 허공 우클릭 무반응 (`ignoreCancelled = true` + 주 손만) | `ignoreCancelled = false` + **주 손/보조 손 모두** 입금. 일반 우클릭 1개 / 쉬프트+우클릭 전부 |
+| 귀환 주문서 소모 | 텔레포트 **후** 차감 → Multiverse-Inventories 월드별 인벤에서 미소모 | 텔레포트 **전** 차감, 텔레포트 실패 시 **즉시 롤백** |
+| `config-version` | 2 | **3** — 1.1.0 설정은 `config-v1.1.0.bak.yml`로 자동 백업 후 새 기본값으로 교체 (DB 유지) |
+
+> **업그레이드 참고 (1.1.0 → 1.2.0)**
+> - 기존 `config.yml`(`config-version: 2`)은 `plugins/RoyCore/config-v1.1.0.bak.yml`로 백업되고 1.2.0 기본 config가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요.
+> - 새 기본 config에서도 `attendance.shop.items.skill_book_example.enabled: true`(RoyRPG 0.1.0 특수 인챈트 북, 60코인)와 `portal.scroll.consume-on-use: true`가 그대로 유지됩니다.
+> - 기존 `roycore_attendance`(잔액·연속·누적)·대기 보관함·포탈 좌표는 그대로 이어집니다.
+> - **달력 첫 접속일**: 기존 플레이어는 서버 기록의 **첫 접속 시각**(`Player#getFirstPlayed()`, KST 날짜)이 1일차로 계산됩니다. 1.2.0 이전 날짜는 수령 기록이 없으므로 그 시즌의 지난 날들은 X(놓침)로 표시될 수 있습니다. (신규 플레이어는 첫 접속일이 1일차)
