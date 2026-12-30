@@ -43,6 +43,9 @@ public class RoyVisualPlugin extends JavaPlugin {
             getLogger().info("RoyVisual Wave 연출 활성화");
             Bukkit.getPluginManager().registerEvents(new com.roy.royvisual.tower.TowerVisualListener(this), this);
             getLogger().info("RoyVisual Tower 연출 활성화");
+            // 0.2.0 — 에고 스킬·강화 연출. 개인 토글(effectToggle)을 주입해 존중한다.
+            Bukkit.getPluginManager().registerEvents(new com.roy.royvisual.ego.EgoVisualListener(this::effectToggle), this);
+            getLogger().info("RoyVisual Ego 연출 활성화");
         }
         getLogger().info("RoyVisual 계절 파티클 활성화");
     }
