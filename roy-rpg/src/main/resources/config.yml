@@ -1,5 +1,13 @@
 # ============================================================
-#  RoyRPG 0.12.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.12.1 설정 (Paper 26.3 / Java 25)
+#  - 0.12.1 변경(기본값): 일일 퀘스트 날짜 시드 상관 버그 수정 + 슬롯 2 하루 1회 무료 리롤
+#      · 시드: Objects.hash(uuid, questDay) → SHA-256(uuid:questDay:salt) 앞 8바이트 long (연속 날짜끼리 뽑기가 뭉치던 문제 수정 · 이미 DB에 저장된 오늘의 퀘스트는 그대로 유지)
+#      · 리롤: quests.daily.reroll-enabled(true) · reroll-limit(1) · reroll-op-bypass-limit(true — OP는 횟수 제한 무시)
+#          - 슬롯 2(랜덤 미션)가 완료 전(progress < goal · 미수령)일 때만 사용 가능 · 현재와 다른 QuestType 보장(현재 WAVE_CLEAR면 WAVE_CLEAR 제외)
+#          - 사용 여부는 DB royrpg_daily_quest_meta(uuid, quest_day, reroll_used, reroll_count)에 기록 — 재접속·재시작 후 중복 리롤 방지
+#          - 이미 받은 도전장의 뿔피리는 회수하지 않고, 리롤 결과가 WAVE_CLEAR면 기존 규칙대로 1회 지급
+#      · UI: 마을 게시판 GUI 하단 🔄 오늘의 미션 리롤 (1/1) 버튼 · /royrpg quest reroll · 새 메시지 quest-reroll-*
+#      · config-version 15 → 16 (0.12.0 config는 config-v0.12.0.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.12.0 변경(기본값): 5번째 에고 무기 [에고] 갓이터(god_eater) 추가 — 기존 4종·강화 모루 제목 100% 보존
 #      · 갓이터(ego_id: god_eater · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +3.0 · item_model roymc:ego_god_eater_01/_t1/_t2)
 #          - 기본 공격력: 네더라이트 검 8 + bonus-damage 1.0 = 9.0 (적염도 8 + 2.0 = 10.0보다 1 낮음 · 강화 단계별 증가량은 기존과 동일)
@@ -101,7 +109,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 15
+config-version: 16
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -587,7 +595,8 @@ levelup:
 #  - slot 2(랜덤): 채집(MINING/LUMBER/FISHING) 또는 농사(FARMING) 중 1개
 #      · 채집 3종은 Frontier 월드에서만 / 농사는 분리 월드(worlds.disabled) 제외 전 월드에서 인정
 #  - 날짜 경계 05:00 KST: (KST 현재 시각 - reset-hour시간)의 날짜 = quest_day
-#    서버가 5시에 꺼져 있어도 경계가 지난 첫 접근 때 결정적 시드(Objects.hash(uuid, questDay))로 생성·저장
+#    서버가 5시에 꺼져 있어도 경계가 지난 첫 접근 때 결정적 시드(SHA-256(uuid:questDay:salt) 앞 8바이트 long)로 생성·저장
+#  - 0.12.1 리롤: 하루 1회 무료(DB: royrpg_daily_quest_meta) — 완료 전 슬롯 2만 · 현재와 다른 종류 보장 · 이미 받은 뿔피리는 회수하지 않음
 #  - 전날 미완료 퀘스트는 유지하지 않고 무조건 새 2개로 재생성
 #  - 조건 달성 시 자동 지급하지 않음 — 마을 게시판(등록된 독서대)을 우클릭해 수동 수령 (출석 코인)
 # ------------------------------------------------------------
@@ -596,6 +605,12 @@ quests:
   daily:
     # 하루 경계 시각(KST, 0~23). 기본 5 = 새벽 05:00 KST
     reset-hour: 5
+    # 0.12.1: 슬롯 2(랜덤 미션) 하루 1회 무료 리롤 — false면 리롤 버튼·명령어 비활성
+    reroll-enabled: true
+    # 0.12.1: 하루 리롤 횟수 (0~10 · 기본 1)
+    reroll-limit: 1
+    # 0.12.1: OP(player.isOp()) 테스트 편의 — true면 OP는 리롤 횟수 제한을 무시합니다(사용 횟수는 DB에 계속 기록).
+    reroll-op-bypass-limit: true
     # 0.7.0: 슬롯 2(랜덤) 풀에 ELITE_HUNT(정예 토벌)가 포함될 확률 — 0.40 = 40% (0이면 기존 4종만)
     elite-bounty-chance: 0.40
     # 0.8.0: 슬롯 2(랜덤) 후보에 WAVE_CLEAR(웨이브 돌파) 포함 여부 — true면 채집 3종·농사·웨이브 5종 중 1종
@@ -1593,6 +1608,15 @@ messages:
   quest-not-complete: "<gray>아직 완료하지 못한 퀘스트입니다.</gray> <white>({progress}/{goal})</white>"
   quest-claim-at-board: "<yellow>보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.</yellow> <gray>게시판 독서대를 우클릭해 주세요.</gray>"
   quest-board-opened: "<aqua>마을 게시판을 열었습니다.</aqua>"
+  # ---- 0.12.1 일일 퀘스트 하루 1회 무료 리롤 ----
+  quest-reroll-success: "<green>오늘의 미션을 리롤했습니다!</green> <gray>{previous} →</gray> <aqua><bold>{quest}</bold></aqua> <gray>(목표 {goal})</gray>"
+  quest-reroll-used: "<gray>오늘의 리롤을 이미 사용했습니다.</gray> <dark_gray>(다음 리롤은 05:00 KST)</dark_gray>"
+  quest-reroll-completed: "<yellow>이미 달성한 미션은 리롤할 수 없습니다.</yellow> <gray>마을 게시판에서 보상을 먼저 받아 주세요.</gray>"
+  quest-reroll-claimed: "<gray>이미 보상을 받은 미션은 리롤할 수 없습니다.</gray>"
+  quest-reroll-disabled: "<gray>지금은 일일 미션 리롤을 사용할 수 없습니다.</gray>"
+  quest-reroll-not-found: "<red>리롤할 미션을 찾을 수 없습니다.</red>"
+  quest-reroll-error: "<red>리롤 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.</red>"
+  quest-reroll-usage: "<yellow>/royrpg quest reroll</yellow>"
   # ---- 0.6.0 파티 ----
   party-usage: "<yellow>/party <create|invite [플레이어]|accept|deny|leave|kick [플레이어]|disband|info|chat [메시지]></yellow>"
   party-created: "<green>🤝 파티를 만들었습니다.</green> <gray>/party invite [플레이어]로 초대하세요.</gray>"

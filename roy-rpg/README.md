@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.12.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.12.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.5.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -7,6 +7,20 @@
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
+
+## 0-00. 0.12.1 패치 요약 (0.12.0 → 0.12.1 — 일일 퀘스트 SHA-256 날짜 시드 수정 · 슬롯 2 하루 1회 무료 리롤 · config-version 16)
+
+**RoyCore 1.7.0 · RoyVisual 0.1.1은 변경 없이 그대로** 함께 배포합니다 (수정 모듈: `roy-rpg/` 전용).
+
+| 항목 | 내용 |
+|---|---|
+| 날짜 시드 상관 버그 수정 | 0.12.0 이하 `Objects.hash(uuid, questDay)`는 연속 날짜 문자열 해시 차이가 `+1`뿐이라 `java.util.Random` 첫 `nextInt(5)`가 이웃 날짜끼리 뭉쳤습니다(2일 연속 동일 24.4% vs 정상 20%). **`SHA-256(uuid + ":" + questDay + ":" + salt)`의 앞 8바이트 big-endian `long` 시드**(`QuestService.dailySeed`)로 교체 — 같은 날 재접속하면 같은 2개가 유지되는 결정적 특성 그대로. **이미 DB에 저장된 오늘의 행은 덮어쓰지 않고**, 새로 생성될 때와 리롤에만 적용. 7일 × 2,000명 시뮬레이션: 2일 연속 동일 **20.7%**(±1.5% 기준 통과, 3일 연속 4.0%). |
+| 하루 1회 무료 리롤 | `questDay`(05:00 KST 경계)마다 플레이어별 **1회**(`quests.daily.reroll-limit: 1`). 대상은 **슬롯 2 랜덤 미션** — `progress >= goal`(완료 가능) 또는 `claimed`(수령 완료)면 거절 안내. 리롤 결과는 **현재 슬롯 2와 다른 `QuestType` 보장**(현재 `WAVE_CLEAR`면 `WAVE_CLEAR` 제외, 현재 `ELITE_HUNT`면 `ELITE_HUNT` 제외, 일반 풀에서 `elite-bounty-chance`로 `ELITE_HUNT` 당첨). 시드는 `SHA-256(uuid:questDay:reroll:<n>:salt)`(`rerollSeed`). 진행도 0으로 새로 시작하며 DB `royrpg_daily_quests` 슬롯 2 행을 덮어 저장. |
+| 중복 리롤 방지(DB) | 새 테이블 **`royrpg_daily_quest_meta(uuid, quest_day, reroll_used, reroll_count, PK(uuid, quest_day))`** 에 리롤 1회를 원자적(`ON CONFLICT ... DO UPDATE ... WHERE reroll_count < limit`)으로 소모 기록 — 재접속·서버 재시작 후에도 중복 리롤 불가. `resetAll`/`/royrpg reset`은 퀘스트·메타를 함께 삭제. |
+| 뿔피리 규칙 | 슬롯 2가 `WAVE_CLEAR`였고 리롤로 다른 미션이 되어도 **이미 받은 도전장의 뿔피리는 회수하지 않음**(`horn_granted` 플래그를 새 슬롯 2 행에 승계, 중복 지급 없음). 반대로 리롤 결과가 `WAVE_CLEAR`이고 아직 오늘 뿔피리를 안 받았으면 기존 `ensureWaveQuestHorn()` 규칙대로 **1회만** 지급. 진행 중 `ELITE_HUNT`를 리롤하면 토벌 나침반 회수 + 추적 대상 정리. |
+| UI · 명령어 | 마을 게시판 GUI(27칸) 하단 **20번 `🔄 오늘의 미션 리롤 (1/1)`** 버튼(사용 가능 시 `LIME_DYE`, 사용 완료/완료 가능/수령 완료/비활성 시 `GRAY_DYE`+잠금 사유 lore, OP는 `OP 무제한` 표시 · 클릭 성공 시 게시판 다시 그리기). **`/royrpg quest reroll`**(플레이어 본인 · 탭 완성 `quest` → `reroll`). 새 메시지 8종 `quest-reroll-{success,used,completed,claimed,disabled,not-found,error,usage}`. OP는 `reroll-op-bypass-limit: true`(기본)로 횟수 제한을 무시하되 사용 횟수는 DB에 계속 기록. |
+| `config-version` | **15 → 16** — 0.12.0 `config.yml`은 **`config-v0.12.0.bak.yml`**로 자동 백업 후 교체(DB 유지). 새 키 `quests.daily.reroll-enabled: true` · `reroll-limit: 1` · `reroll-op-bypass-limit: true`, 메시지 `quest-reroll-*`. |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **97/97 PASS** + 0.12.0 config/기존 DB 승계 **10/10 PASS** — 시드 분산(7일 × 2,000명 2일 연속 19.8%·3일 연속 4.2%)·최초 생성·같은 날 재접속 유지·기존 행 보존·부분 행 보충·리롤 1회 성공(다른 타입·진행도 0·DB/메타 기록)·2회째 거절·재접속 후 거절·완료 가능/수령 완료 거절·`WAVE_CLEAR`↔일반 리롤 뿔피리 중복 0·`ELITE_HUNT` 리롤·OP 무제한/해제·비활성 설정·`resetAll`·명령어/탭·GUI 버튼 상태·`config-v0.12.0.bak.yml` 백업. 예외 0건 · 컴파일 경고 0건. |
 
 ## 0-00. 0.12.0 패치 요약 (0.11.0 → 0.12.0 — 5번째 에고 무기 [에고] 갓이터 · 대장장이 GUI 5종 · config-version 15)
 

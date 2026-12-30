@@ -34,6 +34,8 @@ public final class QuestBoardGui implements Listener {
     public static final int SLOT_QUEST_2 = 12;
     public static final int SLOT_INFO = 14;
     public static final int SLOT_NOTICE = 16;
+    /** 0.12.1: 하루 1회 무료 리롤 버튼 (하단 왼쪽, 닫기 22 바로 옆). */
+    public static final int SLOT_REROLL = 20;
     public static final int SLOT_CLOSE = 22;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
@@ -115,12 +117,66 @@ public final class QuestBoardGui implements Listener {
                 List.of("<gray>매일 <white>05:00 KST</white>에 새 퀘스트 2개가 생성됩니다.</gray>",
                         "<gray>· 슬롯 1: 사냥 고정 (Frontier 전용)</gray>",
                         "<gray>· 슬롯 2: 채집(광석·벌목·낚시) · 농사 · 정예 토벌 랜덤</gray>",
+                        "<gray>· 슬롯 2는 하루 <white>1회</white> 무료 리롤할 수 있습니다 (하단 🔄 버튼).</gray>",
                         "<dark_gray>사냥·채집은 Frontier 월드에서만, 농사는 분리 월드 제외 전 월드에서 인정됩니다.</dark_gray>",
                         "<dark_gray>정예 토벌은 클릭해 토벌 나침반을 받아 진행합니다.</dark_gray>"),
                 false, -1, false, Map.of()));
+        // 0.12.1: 하단 리롤 버튼 — 남은 횟수/잠금 사유를 표시합니다.
+        inventory.setItem(SLOT_REROLL, rerollIcon(player, second));
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>게시판을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
         return inventory;
+    }
+
+    /**
+     * 0.12.1: 하루 1회 리롤 버튼 아이콘 — 사용 가능하면 초록색 염료(🔄 오늘의 미션 리롤 (1/1)),
+     * 사용 완료 · 완료 가능 · 수령 완료 · 기능 꺼짐이면 회색 염료로 잠금 안내를 표시합니다.
+     */
+    private ItemStack rerollIcon(Player player, DailyQuest second) {
+        int limit = questService.rerollLimit();
+        int used = questService.rerollUsedCount(player);
+        boolean unlimited = questService.rerollUnlimited(player);
+        int remaining = unlimited ? limit : Math.max(0, limit - used);
+        String count = unlimited ? "OP 무제한" : remaining + "/" + limit;
+        List<String> lore = new ArrayList<>();
+        if (!questService.rerollEnabled()) {
+            lore.add("<gray>지금은 일일 미션 리롤 기능이 꺼져 있습니다.</gray>");
+            return lockedRerollIcon(count, lore);
+        }
+        if (second != null && second.claimed()) {
+            lore.add("<gray>이미 보상을 받은 미션은 리롤할 수 없습니다.</gray>");
+            return lockedRerollIcon(count, lore);
+        }
+        if (second != null && second.completed()) {
+            lore.add("<yellow>완료할 수 있는 미션은 리롤할 수 없습니다.</yellow> <gray>보상을 먼저 받아 주세요.</gray>");
+            return lockedRerollIcon(count, lore);
+        }
+        if (!unlimited && used >= limit) {
+            lore.add("<gray>오늘은 이미 리롤을 사용했습니다.</gray>");
+            lore.add("<dark_gray>다음 리롤은 매일 05:00 KST에 다시 채워집니다.</dark_gray>");
+            return lockedRerollIcon(count, lore);
+        }
+        lore.add("<gray>오늘의 슬롯 2 랜덤 미션을 <white>다른 종류</white>로 1회 무료 변경합니다.</gray>");
+        lore.add("<gray>· 현재 미션: <white>" + (second == null ? "없음" : second.type().displayName()) + "</white></gray>");
+        lore.add("<gray>· 새 미션은 진행도 0부터 다시 시작합니다.</gray>");
+        if (second != null && second.type() == QuestType.WAVE_CLEAR) {
+            lore.add("<dark_gray>이미 받은 도전장의 뿔피리는 회수하지 않습니다.</dark_gray>");
+        } else {
+            lore.add("<dark_gray>웨이브 돌파가 나오면 도전장의 뿔피리를 1개 지급합니다.</dark_gray>");
+        }
+        if (unlimited) {
+            lore.add("<dark_gray>OP: 오늘 사용 " + used + "회 · 횟수 제한 없음</dark_gray>");
+        }
+        lore.add("<green>▶ 클릭해서 리롤하기</green>");
+        return ItemUtil.create(Material.LIME_DYE, 1,
+                "<green><bold>🔄 오늘의 미션 리롤</bold></green> <white>(" + count + ")</white>",
+                lore, true, -1, false, Map.of());
+    }
+
+    private static ItemStack lockedRerollIcon(String count, List<String> lore) {
+        return ItemUtil.create(Material.GRAY_DYE, 1,
+                "<gray><bold>🔄 오늘의 미션 리롤</bold></gray> <dark_gray>(" + count + ")</dark_gray>",
+                lore, false, -1, false, Map.of());
     }
 
     private static DailyQuest findSlot(List<DailyQuest> quests, int slot) {
@@ -224,6 +280,14 @@ public final class QuestBoardGui implements Listener {
         }
         if (slot == SLOT_CLOSE) {
             player.closeInventory();
+            return true;
+        }
+        if (slot == SLOT_REROLL) {
+            // 0.12.1: 하루 1회 무료 리롤 — 성공하면 새 미션·남은 횟수를 보여 주기 위해 게시판을 다시 그립니다.
+            QuestService.RerollResult result = questService.reroll(player);
+            if (result == QuestService.RerollResult.REROLLED) {
+                open(player, holder.fromBoard());
+            }
             return true;
         }
         if (slot == SLOT_QUEST_1 || slot == SLOT_QUEST_2) {

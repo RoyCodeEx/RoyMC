@@ -6,6 +6,9 @@ import com.roy.royrpg.db.RoyRpgDatabase;
 import com.roy.royrpg.protection.WorldGuard;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.wave.WaveItemFactory;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -14,7 +17,6 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Random;
 import java.util.UUID;
 import org.bukkit.Material;
@@ -31,7 +33,11 @@ import org.bukkit.entity.Player;
  *   <li>하루 2개: 슬롯 1 = 사냥(HUNT) 고정, 슬롯 2 = 채집(MINING/LUMBER/FISHING) 또는 농사(FARMING) 중 1개 랜덤.</li>
  *   <li>날짜 경계는 <b>05:00 KST</b> — {@code (KST 현재 시각 - 5시간)}의 날짜가 {@code quest_day}입니다.
  *       서버가 5시에 꺼져 있어도 <b>경계가 지난 첫 접근 때 생성·저장</b>하므로 누락이 없습니다.</li>
- *   <li>결정적 시드({@code Objects.hash(uuid, questDay)})로 생성해 같은 날 재접속해도 같은 2개가 유지됩니다.</li>
+ *   <li>결정적 시드로 생성해 같은 날 재접속해도 같은 2개가 유지됩니다.
+ *       0.12.1부터 시드는 {@code SHA-256(uuid:questDay:salt)}의 앞 8바이트 long입니다
+ *       (0.12.0 이하 {@code Objects.hash(uuid, day)}는 연속 날짜 해시 차이가 +1뿐이라 이웃 날짜 뽑기가 뭉쳤습니다).</li>
+ *   <li>0.12.1: 슬롯 2 랜덤 미션은 {@code quests.daily.reroll-limit}(기본 1)만큼 하루에 무료 리롤할 수 있습니다.
+ *       리롤 결과는 현재 슬롯 2와 다른 {@link QuestType}이 보장되고, 사용 여부는 DB {@code royrpg_daily_quest_meta}에 기록됩니다.</li>
  *   <li>전날 미완료 퀘스트는 유지하지 않고 무조건 새 2개로 재생성됩니다(행은 날짜별로 남음).</li>
  *   <li>목표 달성 시 <b>자동 지급하지 않음</b> — "완료 가능" 상태 + 액션바/효과음 알림만 보내고,
  *       등록된 마을 게시판 독서대에서 클릭해 {@link #claim(Player, int)}로 출석 코인을 받습니다.</li>
@@ -54,10 +60,26 @@ public final class QuestService {
         ERROR
     }
 
+    /** 0.12.1: 슬롯 2 하루 1회 리롤 결과. */
+    public enum RerollResult {
+        REROLLED,
+        ALREADY_USED,
+        COMPLETED,
+        CLAIMED,
+        DISABLED,
+        NOT_FOUND,
+        ERROR
+    }
+
+    /** 0.12.1: 시드 해시에 섞는 고정 소금값 — 시드 알고리즘을 바꿀 때 올립니다. */
+    public static final String SEED_SALT = "royrpg-daily-quest-v1";
+
     private static final class PlayerState {
         final String questDay;
         final Map<Integer, DailyQuest> quests = new HashMap<>();
         boolean dirty;
+        /** 0.12.1: 오늘 사용한 리롤 횟수 (DB royrpg_daily_quest_meta.reroll_count에서 불러온 값). */
+        int rerollCount;
 
         PlayerState(String questDay) {
             this.questDay = questDay;
@@ -172,20 +194,18 @@ public final class QuestService {
         }
         // 슬롯 1/2 중 빠진 것이 있으면(첫 접근 · 부분 데이터) 결정적 시드로 생성해 저장합니다.
         // 시드는 슬롯별이 아니라 (uuid, questDay) 하나만 쓰므로 같은 날 재접속해도 같은 2개가 나옵니다.
+        // 0.12.1: Objects.hash(uuid, day) → SHA-256 앞 8바이트 long 시드(연속 날짜 상관 버그 수정).
+        // 이미 DB에 저장된 오늘의 행은 위에서 그대로 읽으므로 덮어쓰지 않고, 새로 생성될 때만 이 시드를 씁니다.
         if (!fresh.quests.containsKey(SLOT_HUNT) || !fresh.quests.containsKey(SLOT_RANDOM)) {
-            int seed = Objects.hash(uuid, day);
+            long seed = dailySeed(uuid, day);
             Random rng = new Random(seed);
             // 생성 순서를 고정해야 같은 시드에서 같은 결과가 나옵니다: 슬롯 2 종류 선택 → 슬롯 1 → 슬롯 2
             // 0.8.0: include-wave-quest(기본 true)면 슬롯 2 후보에 WAVE_CLEAR(웨이브 돌파) 포함 (5종 중 1종)
-            List<QuestType> slot2Pool = new ArrayList<>(QuestType.SLOT2_POOL);
-            if (plugin.rpgConfig().waveQuestEnabled()) {
-                slot2Pool.add(QuestType.WAVE_CLEAR);
-            }
+            List<QuestType> slot2Pool = slot2NormalPool();
             QuestType normalSlot2 = slot2Pool.get(rng.nextInt(slot2Pool.size()));
             // 0.7.0: elite-bounty-chance(기본 0.40) 확률로 슬롯 2에 ELITE_HUNT(정예 토벌 · 목표 1 · 보상 5~7코인) 포함
             double eliteRoll = rng.nextDouble();
-            boolean elitePick = plugin.rpgConfig().specialEnabled() && plugin.rpgConfig().bountyEnabled()
-                    && eliteRoll < plugin.rpgConfig().eliteBountyChance();
+            boolean elitePick = eliteSlotAllowed() && eliteRoll < plugin.rpgConfig().eliteBountyChance();
             QuestType slot2Type = elitePick ? QuestType.ELITE_HUNT : normalSlot2;
             DailyQuest hunt = roll(rng, SLOT_HUNT, QuestType.HUNT);
             DailyQuest random = roll(rng, SLOT_RANDOM, slot2Type);
@@ -198,6 +218,8 @@ public final class QuestService {
                 save(uuid, day, random);
             }
         }
+        // 0.12.1: 오늘 사용한 리롤 횟수를 DB(royrpg_daily_quest_meta)에서 불러옵니다 — 재접속·재시작 후에도 유지.
+        fresh.rerollCount = plugin.database().loadDailyQuestMeta(uuid, day).rerollCount();
         cache.put(uuid, fresh);
         // 0.8.0: WAVE_CLEAR 퀘스트가 있으면 도전장의 뿔피리 1개를 자동 지급 (DB horn_granted 플래그로 중복 지급 방지)
         ensureWaveQuestHorn(player, day, fresh);
@@ -280,6 +302,8 @@ public final class QuestService {
         }
         cache.remove(playerId);
         plugin.database().deleteDailyQuests(playerId);
+        // 0.12.1: 리롤 사용 기록도 함께 지워 초기화 후 리롤을 다시 쓸 수 있게 합니다.
+        plugin.database().deleteDailyQuestMeta(playerId);
         plugin.database().deleteWaveCoins(playerId);
     }
 
@@ -555,6 +579,197 @@ public final class QuestService {
                 "balance", String.valueOf(balance)));
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9F, 1.25F);
         return ClaimResult.CLAIMED;
+    }
+
+    // ------------------------------------------------------------------
+    // 0.12.1 일일 퀘스트 시드(SHA-256) · 하루 1회 무료 리롤
+    // ------------------------------------------------------------------
+
+    /**
+     * 0.12.1: 일일 퀘스트 결정적 시드 — {@code SHA-256(uuid + ":" + questDay + ":" + salt)}의 앞 8바이트(big-endian long).
+     *
+     * <p>0.12.0 이하의 {@code Objects.hash(uuid, day)}는 연속된 날짜 문자열의 해시 차이가 +1뿐이라
+     * {@link Random}의 첫 {@code nextInt(5)}가 이웃 날짜끼리 뭉쳐 나왔습니다(2일 연속 동일 24.4% vs 정상 20%대).
+     * SHA-256으로 완전히 분산된 long을 시드로 써서 날짜가 바뀔 때마다 독립적인 뽑기가 되도록 합니다.
+     */
+    public static long dailySeed(UUID uuid, String questDay) {
+        return sha256Seed(uuid + ":" + questDay + ":" + SEED_SALT);
+    }
+
+    /** 0.12.1: 리롤 시드 — (uuid, questDay, 몇 번째 리롤인지)를 SHA-256으로 섞어 결정적이면서 독립적인 long 시드를 만듭니다. */
+    public static long rerollSeed(UUID uuid, String questDay, int rerollIndex) {
+        return sha256Seed(uuid + ":" + questDay + ":reroll:" + rerollIndex + ":" + SEED_SALT);
+    }
+
+    /** 문자열을 SHA-256 해시한 뒤 앞 8바이트를 big-endian long으로 읽습니다. */
+    private static long sha256Seed(String material) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(material.getBytes(StandardCharsets.UTF_8));
+            long value = 0L;
+            for (int i = 0; i < 8; i++) {
+                value = (value << 8) | (hash[i] & 0xFFL);
+            }
+            return value;
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 알고리즘을 찾을 수 없습니다", ex);
+        }
+    }
+
+    /** 슬롯 2 정상 후보(채집 3종 + 농사 + [웨이브 돌파]). */
+    private List<QuestType> slot2NormalPool() {
+        List<QuestType> pool = new ArrayList<>(QuestType.SLOT2_POOL);
+        if (plugin.rpgConfig().waveQuestEnabled()) {
+            pool.add(QuestType.WAVE_CLEAR);
+        }
+        return pool;
+    }
+
+    /** 슬롯 2에 ELITE_HUNT가 나올 수 있는 설정인지 (special.enabled · bounty.enabled). */
+    private boolean eliteSlotAllowed() {
+        return plugin.rpgConfig().specialEnabled() && plugin.rpgConfig().bountyEnabled();
+    }
+
+    /**
+     * 0.12.1: 리롤 결과 QuestType을 고릅니다 — 현재 슬롯 2와 다른 종류가 반드시 나오도록
+     * 후보에서 현재 종류를 미리 뺍니다(현재 WAVE_CLEAR면 WAVE_CLEAR 제외, 현재 ELITE_HUNT면 ELITE_HUNT 제외).
+     * 일반 풀에서 고를 때는 elite-bounty-chance 확률로 ELITE_HUNT가 먼저 당첨됩니다.
+     * (테스트/디버그용으로도 공개합니다.)
+     */
+    public static QuestType pickRerollType(Random rng, QuestType current, List<QuestType> normalPool,
+                                           boolean eliteAllowed, double eliteChance) {
+        List<QuestType> pool = new ArrayList<>(normalPool);
+        pool.remove(current);
+        boolean eliteCandidate = eliteAllowed && current != QuestType.ELITE_HUNT;
+        if (eliteCandidate && (pool.isEmpty() || rng.nextDouble() < eliteChance)) {
+            return QuestType.ELITE_HUNT;
+        }
+        if (pool.isEmpty()) {
+            return eliteCandidate ? QuestType.ELITE_HUNT : null;
+        }
+        return pool.get(rng.nextInt(pool.size()));
+    }
+
+    /** 오늘 이 플레이어가 사용한 리롤 횟수 (DB 기준 캐시). */
+    public int rerollUsedCount(Player player) {
+        if (player == null) {
+            return 0;
+        }
+        return ensure(player).rerollCount;
+    }
+
+    /** 설정된 하루 리롤 횟수 (quests.daily.reroll-limit, 기본 1). */
+    public int rerollLimit() {
+        return plugin.rpgConfig().questRerollLimit();
+    }
+
+    /** 리롤 기능이 켜져 있는지 (quests.enabled + quests.daily.reroll-enabled + limit > 0). */
+    public boolean rerollEnabled() {
+        return plugin.rpgConfig().questsEnabled() && plugin.rpgConfig().questRerollEnabled()
+                && plugin.rpgConfig().questRerollLimit() > 0;
+    }
+
+    /** OP 테스트 편의: OP이고 quests.daily.reroll-op-bypass-limit가 true면 횟수 제한을 무시합니다. */
+    public boolean rerollUnlimited(Player player) {
+        return player != null && player.isOp() && plugin.rpgConfig().questRerollOpBypassLimit();
+    }
+
+    /**
+     * 0.12.1: 오늘의 슬롯 2 랜덤 미션을 하루 1회 무료 리롤합니다.
+     *
+     * <ul>
+     *   <li>이미 완료 가능(progress &gt;= goal) 또는 수령 완료한 슬롯 2는 리롤할 수 없습니다.</li>
+     *   <li>현재 슬롯 2와 다른 {@link QuestType}이 반드시 나옵니다(현재 WAVE_CLEAR면 WAVE_CLEAR 제외).</li>
+     *   <li>리롤 결과는 진행도 0부터 새로 시작하며 DB(royrpg_daily_quests) 슬롯 2 행을 덮어 저장합니다.</li>
+     *   <li>사용 횟수는 DB(royrpg_daily_quest_meta.reroll_used · reroll_count)에 원자적으로 기록해
+     *       재접속·서버 재시작 후에도 중복 리롤을 막습니다.</li>
+     *   <li>이미 받은 뿔피리(horn_granted)는 회수하지 않고, 리롤 결과가 WAVE_CLEAR인데 아직 뿔피리를
+     *       안 받았으면 기존 {@link #ensureWaveQuestHorn} 규칙으로 1회만 지급합니다.</li>
+     * </ul>
+     */
+    public RerollResult reroll(Player player) {
+        if (player == null) {
+            return RerollResult.NOT_FOUND;
+        }
+        if (!rerollEnabled()) {
+            Msg.send(player, plugin, "quest-reroll-disabled", Map.of());
+            denySound(player);
+            return RerollResult.DISABLED;
+        }
+        PlayerState state = ensure(player);
+        DailyQuest current = state.quests.get(SLOT_RANDOM);
+        if (current == null) {
+            Msg.send(player, plugin, "quest-reroll-not-found", Map.of());
+            denySound(player);
+            return RerollResult.NOT_FOUND;
+        }
+        if (current.claimed()) {
+            Msg.send(player, plugin, "quest-reroll-claimed", Map.of("quest", current.type().displayName()));
+            denySound(player);
+            return RerollResult.CLAIMED;
+        }
+        if (current.completed()) {
+            Msg.send(player, plugin, "quest-reroll-completed", Map.of("quest", current.type().displayName()));
+            denySound(player);
+            return RerollResult.COMPLETED;
+        }
+        int limit = plugin.rpgConfig().questRerollLimit();
+        boolean unlimited = rerollUnlimited(player);
+        if (!unlimited && state.rerollCount >= limit) {
+            Msg.send(player, plugin, "quest-reroll-used", Map.of("limit", String.valueOf(limit)));
+            denySound(player);
+            return RerollResult.ALREADY_USED;
+        }
+        UUID uuid = player.getUniqueId();
+        String day = state.questDay;
+        // DB에서 먼저 원자적으로 1회 소모합니다 — 실패하면 아무것도 바꾸지 않습니다(재접속·재시작 후 중복 리롤 차단).
+        int dbLimit = unlimited ? Integer.MAX_VALUE : limit;
+        if (!plugin.database().consumeDailyQuestReroll(uuid, day, dbLimit)) {
+            state.rerollCount = Math.max(state.rerollCount, limit);
+            Msg.send(player, plugin, "quest-reroll-used", Map.of("limit", String.valueOf(limit)));
+            denySound(player);
+            return RerollResult.ALREADY_USED;
+        }
+        int nextCount = state.rerollCount + 1;
+        QuestType newType;
+        DailyQuest rerolled;
+        try {
+            Random rng = new Random(rerollSeed(uuid, day, nextCount));
+            newType = pickRerollType(rng, current.type(), slot2NormalPool(), eliteSlotAllowed(),
+                    plugin.rpgConfig().eliteBountyChance());
+            if (newType == null) {
+                throw new IllegalStateException("리롤 후보 QuestType이 없습니다");
+            }
+            rerolled = roll(rng, SLOT_RANDOM, newType);
+        } catch (RuntimeException ex) {
+            plugin.database().refundDailyQuestReroll(uuid, day);
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "일일 퀘스트 리롤 생성 실패: " + uuid, ex);
+            Msg.send(player, plugin, "quest-reroll-error", Map.of());
+            return RerollResult.ERROR;
+        }
+        // 이미 받은 뿔피리는 회수하지 않습니다 — 새 슬롯 2 행에도 지급 플래그를 그대로 옮깁니다.
+        if (current.hornGranted()) {
+            rerolled.setHornGranted(true);
+        }
+        state.rerollCount = nextCount;
+        state.quests.put(SLOT_RANDOM, rerolled);
+        save(uuid, day, rerolled);
+        // 진행 중이던 현상수배(ELITE_HUNT)를 리롤로 버리면 토벌 나침반 회수 + 추적 대상 정리
+        if (current.type() == QuestType.ELITE_HUNT && plugin.bountyService() != null) {
+            plugin.bountyService().onEliteHuntCompleted(player);
+        }
+        // 리롤 결과가 WAVE_CLEAR이고 아직 오늘 뿔피리를 안 받았으면 기존 규칙대로 1회 지급
+        ensureWaveQuestHorn(player, day, state);
+        Msg.send(player, plugin, "quest-reroll-success", Map.of(
+                "previous", current.type().displayName(),
+                "quest", newType.displayName(),
+                "goal", String.valueOf(rerolled.goal())));
+        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9F, 1.15F);
+        return RerollResult.REROLLED;
+    }
+
+    private static void denySound(Player player) {
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
     }
 
     // ------------------------------------------------------------------

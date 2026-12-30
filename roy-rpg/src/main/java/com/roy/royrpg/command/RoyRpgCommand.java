@@ -103,6 +103,7 @@ public final class RoyRpgCommand implements TabExecutor {
                 }
                 handleReset(sender, args);
             }
+            case "quest" -> handleQuest(sender, args);
             case "wave" -> {
                 if (!requireAdmin(sender)) {
                     return true;
@@ -217,11 +218,29 @@ public final class RoyRpgCommand implements TabExecutor {
         return sb.toString();
     }
 
+    /**
+     * 0.12.1: /royrpg quest reroll — 플레이어 본인이 오늘의 슬롯 2 랜덤 미션을 하루 1회 무료 리롤합니다.
+     * (마을 게시판 GUI의 🔄 버튼과 같은 QuestService.reroll(Player)을 호출합니다.)
+     */
+    private void handleQuest(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(java.util.Locale.ROOT) : "";
+        if (sub.equals("reroll") || sub.equals("리롤")) {
+            if (!(sender instanceof Player player)) {
+                Msg.send(sender, plugin, "player-only", Map.of());
+                return;
+            }
+            plugin.questService().reroll(player);
+            return;
+        }
+        Msg.send(sender, plugin, "quest-reroll-usage", Map.of());
+    }
+
     private void sendInfo(CommandSender sender) {
-        int tables = 17;
+        int tables = 18;
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.12.1: 일일 퀘스트 날짜 시드 SHA-256 수정(연속 날짜 상관 버그) · 슬롯 2 하루 1회 무료 리롤(🔄 게시판 버튼 · /royrpg quest reroll · 이전과 다른 종류 보장 · DB royrpg_daily_quest_meta)</gray>"
                         + "<newline><gray>0.12.0: 에고 무기 5종 — 갓이터(god_eater · 검 · 사거리 +3.0 · 평타 나약함+둔화/나약함 대상 +15% · 좌클릭 부식의 참격(전방 5칸 부채꼴+시듬)/우클릭 포식(피해 15% 누적 → 최대 20HP 회복 후 초기화) · 대장장이 GUI 54칸(5종 제작·OP 테스트) · /royrpg ego give god_eater|godeater|갓이터)</gray>"
                         + "<newline><gray>0.11.0: 에고 무기 4종 — 적염도(화염) · 천뢰부(thunder_axe · 도끼 · 체인 라이트닝/낙뢰 강타) · 빙월궁(frost_bow · 화살 불필요 자체 무한 · 얼음 연발/얼음 장판) · 진천(jincheon · 보조손 봉인/느린 공속/방어 일부 무시/휩쓸기/파쇄 전용) · 강화 모루 제목 '🔨 강화 모루 · 에고 무기 강화' · 대장장이 GUI 54칸(4종 제작·OP 테스트)</gray>"
                         + "<newline><gray>0.10.3: 에고 검 이름 [에고] 적염도 + lore 첫 줄 '등급: 에고' · NPC Shift+우클릭 조건(ego.npc.require-sneak 기본 true)</gray>"
@@ -235,9 +254,9 @@ public final class RoyRpgCommand implements TabExecutor {
                         + "<newline><gray>0.6.0: 파티(/party · 최대 4명 · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄) · Frontier 전용 동적 난이도(무기 숙련도 + 장비 점수 · HP 2.5x · ATK 1.8x 상한)</gray>"
                         + "<newline><gray>0.5.0: 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 마을 게시판 독서대 수동 수령 · 마을 반경 보호 연동 · 분리 월드 기능 비활성</gray>"
                         + "<newline><gray>0.4.0: /roy 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 농부(5번째 보조직업)</gray>"
-                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status> · /roy 관리자 메뉴(2단계 초기화)</gray>"
+                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg quest reroll(플레이어 본인 · 하루 1회 무료 리롤) · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status> · /roy 관리자 메뉴(2단계 초기화)</gray>"
                         + "<newline><gray>스킬 8종 · 에고 스킬 10종(적염도 2 · 천뢰부 2 · 빙월궁 2 · 진천 2 · 갓이터 2) · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
-                        + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins, royrpg_wave_coins, royrpg_tower_daily, royrpg_tower_progress, royrpg_tower_coins, royrpg_tower_first_clear, royrpg_ego_objects, royrpg_ego_pending (" + tables + "개)</gray>"
+                        + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_daily_quest_meta, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins, royrpg_wave_coins, royrpg_tower_daily, royrpg_tower_progress, royrpg_tower_coins, royrpg_tower_first_clear, royrpg_ego_objects, royrpg_ego_pending (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
                 Map.of());
     }
@@ -858,10 +877,17 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "wave", "tower", "ego"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }
+            }
+            return result;
+        }
+        if (args[0].equalsIgnoreCase("quest")) {
+            // 0.12.1: /royrpg quest reroll
+            if (args.length == 2 && "reroll".startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) {
+                result.add("reroll");
             }
             return result;
         }

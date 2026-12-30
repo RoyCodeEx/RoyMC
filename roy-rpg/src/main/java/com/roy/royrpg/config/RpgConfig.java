@@ -955,6 +955,22 @@ public final class RpgConfig {
         return waveEnabled() && getBoolean("quests.daily.include-wave-quest", true);
     }
 
+    // --- 0.12.1 일일 퀘스트 하루 1회 무료 리롤 (quests.daily.reroll-*) ---
+    /** 0.12.1: 슬롯 2 랜덤 미션 하루 1회 무료 리롤 사용 여부 (quests.daily.reroll-enabled, 기본 true). */
+    public boolean questRerollEnabled() {
+        return getBoolean("quests.daily.reroll-enabled", true);
+    }
+
+    /** 0.12.1: 하루 리롤 횟수 (quests.daily.reroll-limit, 기본 1 · 0~10). */
+    public int questRerollLimit() {
+        return Math.max(0, Math.min(10, getInt("quests.daily.reroll-limit", 1)));
+    }
+
+    /** 0.12.1: OP(player.isOp()) 테스트 편의 — 리롤 횟수 제한 무시 (quests.daily.reroll-op-bypass-limit, 기본 true). */
+    public boolean questRerollOpBypassLimit() {
+        return getBoolean("quests.daily.reroll-op-bypass-limit", true);
+    }
+
     // --- 0.9.0 무한의 탑 (tower.*) ---
     public boolean towerEnabled() {
         return getBoolean("tower.enabled", true);

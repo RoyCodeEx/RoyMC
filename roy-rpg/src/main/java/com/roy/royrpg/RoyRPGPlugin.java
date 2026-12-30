@@ -124,9 +124,14 @@ import org.bukkit.scheduler.BukkitTask;
  * 우클릭 포식(devour — 갓이터로 입힌 피해 15% 아이템 PDC 누적 · 최대 20HP 상한 · 회복 후 초기화 · 액션바 게이지) ·
  * 대장장이 NPC GUI 54칸(5종 제작 9/11/13/15/17 · OP 테스트 36/38/40/42/44) · /royrpg ego give god_eater|godeater|갓이터 ·
  * config-version 15(0.11.0 → config-v0.11.0.bak.yml).
+ * 0.12.1 — 일일 퀘스트 날짜 시드 상관 버그 수정(Objects.hash → SHA-256(uuid:questDay:salt) 앞 8바이트 long 시드) ·
+ * 슬롯 2 랜덤 미션 하루 1회 무료 리롤(게시판 GUI 하단 🔄 버튼 · /royrpg quest reroll · 현재와 다른 QuestType 보장 ·
+ * 진행도 0 초기화 · DB royrpg_daily_quest_meta 기록 · 이미 받은 뿔피리 유지/신규 WAVE_CLEAR 1회 지급) ·
+ * config-version 16(0.12.0 → config-v0.12.0.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.12.1 config-version 16 (0.12.0의 config-version 15는 config-v0.12.0.bak.yml로 백업 후 교체 — quests.daily.reroll-enabled/reroll-limit/reroll-op-bypass-limit 추가 · 새 메시지 quest-reroll-* · DB royrpg_daily_quest_meta).
      * 0.12.0 config-version 15 (0.11.0의 config-version 14는 config-v0.11.0.bak.yml로 백업 후 교체 — ego.weapons.god_eater 추가 · 새 스킬 메시지 ego-skill-corrosive-slash/devour · ego-devour-* · ego-god-eater-gauge · 대장장이 GUI 5종 표현).
      * 0.11.0 config-version 14 (0.10.3의 config-version 13은 config-v0.10.3.bak.yml로 백업 후 교체 — ego.weapons.{thunder_axe,frost_bow,jincheon} 추가 · ego.weapons.flame_sword.attack.shock-* 정리 · 새 스킬 메시지).
      * 0.10.3 config-version 13 (0.10.2의 config-version 12는 config-v0.10.2.bak.yml로 백업 후 교체 — ego 검 기본 이름 변경 [에고] 적염도 · ego.npc.require-sneak · messages.ego-npc-sneak-hint).
@@ -139,7 +144,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 15;
+    public static final int CURRENT_CONFIG_VERSION = 16;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -354,7 +359,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — 0.12.0 (스킬 8·에고 무기 5종·에고 스킬 10·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루·대장장이 탑 입장권+OP 무료 테스트·OP 숙련도 레벨 무시·NPC 500ms 디바운스+진단로그·NPC Shift+우클릭, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — 0.12.1 (일일 퀘스트 SHA-256 시드·하루 1회 리롤·스킬 8·에고 무기 5종·에고 스킬 10·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루·대장장이 탑 입장권+OP 무료 테스트·OP 숙련도 레벨 무시·NPC 500ms 디바운스+진단로그·NPC Shift+우클릭, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
@@ -623,13 +628,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 12 ? "config-v0.10.2.bak.yml"
                 : version == 13 ? "config-v0.10.3.bak.yml"
                 : version == 14 ? "config-v0.11.0.bak.yml"
+                : version == 15 ? "config-v0.12.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.12.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.12.1 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);

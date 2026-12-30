@@ -105,6 +105,16 @@ public final class RoyRpgDatabase {
                 PRIMARY KEY (uuid, quest_day, slot)
             )
             """,
+            // 0.12.1: 일일 퀘스트 리롤 메타 (하루 1회 무료 리롤 사용 여부·횟수 — 재접속·재시작 후 중복 리롤 방지)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_daily_quest_meta (
+                uuid TEXT NOT NULL,
+                quest_day TEXT NOT NULL,
+                reroll_used INTEGER NOT NULL DEFAULT 0,
+                reroll_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (uuid, quest_day)
+            )
+            """,
             // 0.7.0: 현상수배(ELITE_HUNT) — 플레이어별 활성 토벌 1건 (재접속·재시작 유지)
             """
             CREATE TABLE IF NOT EXISTS royrpg_bounties (
@@ -238,6 +248,10 @@ public final class RoyRpgDatabase {
                              int goal, int progress, int reward, boolean claimed) {
             this(slot, questType, targetId, targetName, goal, progress, reward, claimed, false);
         }
+    }
+
+    /** 0.12.1 일일 퀘스트 리롤 메타 행 (royrpg_daily_quest_meta) — rerollUsed(사용 여부) · rerollCount(사용 횟수). */
+    public record DailyQuestMetaRow(boolean rerollUsed, int rerollCount) {
     }
 
     /** 0.10.0 에고 오브젝트 행 (royrpg_ego_objects) — 대장장이 NPC · 강화 모루 좌표. */
@@ -1048,6 +1062,87 @@ public final class RoyRpgDatabase {
 
     public void deleteDailyQuests(UUID playerId) {
         deleteByPlayer("DELETE FROM royrpg_daily_quests WHERE uuid = ?", playerId);
+    }
+
+    // ------------------------------------------------------------------
+    // 0.12.1 일일 퀘스트 리롤 메타 (royrpg_daily_quest_meta)
+    // ------------------------------------------------------------------
+
+    /** 오늘의 리롤 사용 여부·횟수를 불러옵니다. 행이 없으면 (사용 안 함, 0회)입니다. */
+    public DailyQuestMetaRow loadDailyQuestMeta(UUID playerId, String questDay) {
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT reroll_used, reroll_count FROM royrpg_daily_quest_meta WHERE uuid = ? AND quest_day = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            return new DailyQuestMetaRow(rs.getInt("reroll_used") != 0, rs.getInt("reroll_count"));
+                        }
+                    }
+                }
+                return new DailyQuestMetaRow(false, 0);
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 리롤 메타 불러오기 실패: " + playerId + " / " + questDay, ex);
+            return new DailyQuestMetaRow(false, 0);
+        }
+    }
+
+    /**
+     * 0.12.1: 리롤 1회를 DB에서 원자적으로 소모합니다 — reroll_count가 limit 미만일 때만
+     * INSERT(1회) 또는 reroll_count + 1 갱신(성공 시 true). 재접속·서버 재시작 후에도 중복 리롤을 막습니다.
+     */
+    public boolean consumeDailyQuestReroll(UUID playerId, String questDay, int limit) {
+        if (limit <= 0) {
+            return false;
+        }
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_daily_quest_meta(uuid, quest_day, reroll_used, reroll_count) VALUES(?, ?, 1, 1) "
+                                + "ON CONFLICT(uuid, quest_day) DO UPDATE SET reroll_used = 1, "
+                                + "reroll_count = royrpg_daily_quest_meta.reroll_count + 1 "
+                                + "WHERE royrpg_daily_quest_meta.reroll_count < ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.setInt(3, limit);
+                    return ps.executeUpdate() > 0;
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 리롤 사용 기록 실패: " + playerId + " / " + questDay, ex);
+            return false;
+        }
+    }
+
+    /** 리롤 결과 생성이 실패했을 때 소모한 1회를 되돌립니다 (횟수가 0이 되면 행 삭제). */
+    public void refundDailyQuestReroll(UUID playerId, String questDay) {
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE royrpg_daily_quest_meta SET reroll_count = reroll_count - 1, "
+                                + "reroll_used = CASE WHEN reroll_count - 1 > 0 THEN 1 ELSE 0 END "
+                                + "WHERE uuid = ? AND quest_day = ? AND reroll_count > 0")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "DELETE FROM royrpg_daily_quest_meta WHERE uuid = ? AND quest_day = ? AND reroll_count <= 0")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, questDay);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "일일 퀘스트 리롤 사용 되돌리기 실패: " + playerId + " / " + questDay, ex);
+        }
+    }
+
+    public void deleteDailyQuestMeta(UUID playerId) {
+        deleteByPlayer("DELETE FROM royrpg_daily_quest_meta WHERE uuid = ?", playerId);
     }
 
     // ------------------------------------------------------------------
