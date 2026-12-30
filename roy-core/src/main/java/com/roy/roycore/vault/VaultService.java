@@ -97,6 +97,13 @@ public final class VaultService implements Listener {
 
     public enum UnregisterResult { SUCCESS, NOT_REGISTERED, FAILED }
 
+    /** 1.7.2: /roycore vault move 결과. */
+    public enum MoveResult { SUCCESS, SOURCE_NOT_FOUND, DEST_NOT_BLOCK, DEST_NOT_VAULT_MATERIAL, ALREADY_VAULT, SAME_BLOCK, FAILED }
+
+    /** 1.7.2: moveVault 결과 — 이전 금고(from)와 새 금고(to). */
+    public record MoveOutcome(MoveResult result, VaultBlock from, VaultBlock to) {
+    }
+
     /** cleardisplays 결과: 유령 제거 · 중복 제거 · 유지 개수. */
     public record ClearResult(int ghost, int duplicate, int kept) {
         public int removed() {
@@ -337,6 +344,74 @@ public final class VaultService implements Listener {
         vaults.remove(vb.key());
         removeDisplaysFor(vb.key());
         return UnregisterResult.SUCCESS;
+    }
+
+    /**
+     * 1.7.2: 등록된 개인 금고를 새 위치로 이동합니다.
+     *
+     * <ul>
+     *   <li>대상: 바라보는 {@link Material#REINFORCED_DEEPSLATE} 블록(6칸 이내)이면서 아직 금고로 등록되지 않은 곳.</li>
+     *   <li>DB는 좌표(roycore_vault_blocks)만 옮기고
+     *       플레이어 보관 데이터({@code roycore_vault_data})는 절대 건드리지 않습니다(100% 보존).</li>
+     *   <li>기존 위치의 표시(ItemDisplay·TextDisplay)를 제거하고 새 위치에 1개씩 재생성합니다.</li>
+     *   <li>기존 블록은 일반 {@code REINFORCED_DEEPSLATE}로 그대로 남습니다.</li>
+     * </ul>
+     */
+    public MoveOutcome moveVault(VaultBlock source, Block destination) {
+        if (source == null || !vaults.containsKey(source.key())) {
+            return new MoveOutcome(MoveResult.SOURCE_NOT_FOUND, null, null);
+        }
+        if (destination == null || destination.getWorld() == null) {
+            return new MoveOutcome(MoveResult.DEST_NOT_BLOCK, source, null);
+        }
+        World world = destination.getWorld();
+        if (!world.isChunkLoaded(destination.getX() >> 4, destination.getZ() >> 4)) {
+            return new MoveOutcome(MoveResult.DEST_NOT_BLOCK, source, null);
+        }
+        if (destination.getType() != Material.REINFORCED_DEEPSLATE) {
+            return new MoveOutcome(MoveResult.DEST_NOT_VAULT_MATERIAL, source, null);
+        }
+        String destKey = blockKey(world.getName(), destination.getX(), destination.getY(), destination.getZ());
+        if (destKey.equals(source.key())) {
+            return new MoveOutcome(MoveResult.SAME_BLOCK, source, null);
+        }
+        if (vaults.containsKey(destKey)) {
+            return new MoveOutcome(MoveResult.ALREADY_VAULT, source, null);
+        }
+        VaultBlock moved = new VaultBlock(world.getName(), destination.getX(), destination.getY(), destination.getZ(),
+                source.registeredBy(), source.registeredAt());
+        try {
+            plugin.getDatabaseManager().transaction(conn -> {
+                try (PreparedStatement del = conn.prepareStatement(
+                        "DELETE FROM roycore_vault_blocks WHERE world = ? AND x = ? AND y = ? AND z = ?")) {
+                    del.setString(1, source.world());
+                    del.setInt(2, source.x());
+                    del.setInt(3, source.y());
+                    del.setInt(4, source.z());
+                    del.executeUpdate();
+                }
+                try (PreparedStatement ins = conn.prepareStatement(
+                        "INSERT INTO roycore_vault_blocks(world, x, y, z, registered_by, registered_at) VALUES(?, ?, ?, ?, ?, ?)")) {
+                    ins.setString(1, moved.world());
+                    ins.setInt(2, moved.x());
+                    ins.setInt(3, moved.y());
+                    ins.setInt(4, moved.z());
+                    ins.setString(5, moved.registeredBy());
+                    ins.setLong(6, moved.registeredAt());
+                    ins.executeUpdate();
+                }
+                return null;
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "개인 금고 이동 저장 실패: " + source.coords() + " → " + moved.coords(), ex);
+            return new MoveOutcome(MoveResult.FAILED, source, null);
+        }
+        vaults.remove(source.key());
+        vaults.put(moved.key(), moved);
+        // 기존 위치의 ItemDisplay·TextDisplay 제거 후 새 위치에 1개씩 재생성 (보관 데이터 roycore_vault_data는 그대로)
+        removeDisplaysFor(source.key());
+        reconcileVaultDisplays(moved, world);
+        return new MoveOutcome(MoveResult.SUCCESS, source, moved);
     }
 
     // ------------------------------------------------------------------

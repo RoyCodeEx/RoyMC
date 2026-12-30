@@ -1,7 +1,7 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: 'Paper 26.3 RoyCore 1.7.1 - personal vault 3D model: vault register also spawns an ItemDisplay (item_model roymc:personal_vault_01, ItemDisplayTransform.FIXED, block-center, transformation scale 2.02 = vanilla fixed 0.5 x 2.02 = 1.01x block coverage, PDC roycore:vault_display value world|x|y|z|MATERIAL|item) reconciled and cleaned together with the TextDisplay (restart, chunk unload/reload, unregister, /roycore vault cleardisplays; no duplicates; other plugins'' displays untouched), config-version 12 unchanged. Prior 1.7.0 - personal zone protection (/roycore zone · /roycore zone admin): per-world 1:1 claim (roycore_zones 1:N slot schema · roycore_zone_members/visits/tickets/settings · 2D chunk-index cache), 2-point wand selection with Y-unlimited X/Z rectangle + particle pillar preview, spawn-protect radius, fixed base size + attendance-coin expansion (OP GUI tuning), entrance outside-zone/safe validation with safe-spot -> world spawn fallback, boundary entry auto-teleport (PlayerMove only on block X/Z change, PlayerTeleport incl. ender pearl, PlayerJoin, VehicleMove with dismount) with separate 1s teleport cooldown and 2s message cooldown, block break/place/interact (door/fence gate/trapdoor whitelist for tickets) protection, indirect defense (explosions, piston boundary crossing, liquid inflow, fire ignite/spread/burn, hopper item leakage), single-use PDC ticket (zone_id+issuer_uuid+ticket_uid · daily issue limit · 60min door-only · expiry/join teleport only when actually inside the zone · DB-persisted), member door/chest toggles, visitor force-kick, WorldGuard softdepend reflection overlap check excluding __global__, OP/admin bypass, config-version 12 (11 -> config-v1.6.0.bak.yml). Prior 1.6.0 - shared personal vault: OP registers any block (/roycore vault register|unregister|info|cleardisplays), right-clicking a registered block opens the player''s own 54-slot virtual storage (roycore_vault_data via ItemStack.serializeItemsAsBytes; roycore_vault_blocks; TextDisplay marker; block break/explosion protection) + shop NPC Shift+right-click requirement (1.5.2 shop NPC interact 500ms debounce + [NPC-DEBUG]; 1.5.1 attendance shop NPC + OP free test purchase; Tower/town lectern boards; world mapping; return scroll; town portal; lobby return region; attendance calendar; shared SQLite/PDC API)'
+description: 'Paper 26.3 RoyCore 1.7.2 - attendance shop decoration NPCs (interaction OFF: no window on hover/right-click, invulnerable/silent/no-AI/no-gravity/no-collision, DB-persisted custom MiniMessage name /roycore shop|quest setnpcname, auto-respawn without duplicates) + quest board decoration NPC (/roycore quest setnpc|setnpcname|removenpc|info · roycore_quest_npc) + any-block shop open block (/roycore shop setblock|removeblock|blockinfo · roycore_shop_block · plain right-click opens the attendance shop GUI with vanilla block action cancelled, no sneak required, block break/explosion protected) + vault move (/roycore vault move [index] to a targeted REINFORCED_DEEPSLATE within 6 blocks, old displays removed, new TextDisplay+ItemDisplay regenerated, roycore_vault_data preserved) + shop NPC custom_name column (ALTER TABLE migration) · config-version 12 unchanged. Prior 1.7.1 - personal vault 3D model: vault register also spawns an ItemDisplay (item_model roymc:personal_vault_01, ItemDisplayTransform.FIXED, block-center, transformation scale 2.02 = vanilla fixed 0.5 x 2.02 = 1.01x block coverage, PDC roycore:vault_display value world|x|y|z|MATERIAL|item) reconciled and cleaned together with the TextDisplay. Prior 1.7.0 - personal zone protection (/roycore zone · /roycore zone admin): per-world 1:1 claim, wand selection, GUI, tickets, boundary auto-teleport, block/indirect protection, WorldGuard softdepend. Prior 1.6.0 - shared personal vault (54-slot virtual storage per player), 1.5.1 attendance shop NPC, Tower/town lectern boards, world mapping, return scroll, town portal, lobby return region, attendance calendar, shared SQLite/PDC API'
 author: Roy
 api-version: '26.3'
 softdepend: [WorldGuard]
@@ -9,7 +9,7 @@ softdepend: [WorldGuard]
 commands:
   roycore:
     description: RoyCore 관리자·구역 명령어
-    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|shop <setnpc|removenpc|info>|vault <register|unregister|info|cleardisplays>|zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info|admin]|reload|info>
+    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|shop <setnpc|setnpcname <name>|removenpc|setblock|removeblock|blockinfo|info>|quest <setnpc|setnpcname <name>|removenpc|info>|vault <register|unregister|move [index]|info|cleardisplays>|zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info|admin]|reload|info>
   portal:
     description: RoyCore 포탈 보조 명령어
     usage: /portal back
@@ -19,7 +19,7 @@ commands:
 
 permissions:
   roycore.admin:
-    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, shop setnpc/removenpc/info, vault register/unregister/info/cleardisplays, zone admin, reload, info)
+    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, shop setnpc/setnpcname/removenpc/setblock/removeblock/blockinfo/info, quest setnpc/setnpcname/removenpc/info, vault register/unregister/move/info/cleardisplays, zone admin, reload, info)
     default: op
     children:
       roycore.portal.use: true
@@ -37,7 +37,7 @@ permissions:
     description: 출석 달력 GUI 열기·오늘 보상 수령, 코인 출금, 대기 보상 수령
     default: true
   roycore.attendance.shop:
-    description: 출석 상점 GUI 사용
+    description: 출석 상점 GUI 사용 (등록된 상점 블록 우클릭 포함)
     default: true
   roycore.attendance.admin:
     description: 출석 코인 지급 (/attendance give)

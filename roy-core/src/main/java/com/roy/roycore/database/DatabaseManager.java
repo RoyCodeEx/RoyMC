@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDateTime;
@@ -155,6 +156,7 @@ public final class DatabaseManager {
             )
             """,
             // 1.5.1: 출석 상점 고정 NPC (id=1 한 행 · registered_at 0이면 미등록/비활성)
+            // 1.7.2: custom_name TEXT — /roycore shop setnpcname 으로 저장하는 MiniMessage 이름 (NULL이면 config 기본 이름)
             """
             CREATE TABLE IF NOT EXISTS roycore_shop_npc (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -164,7 +166,34 @@ public final class DatabaseManager {
                 z REAL NOT NULL,
                 yaw REAL NOT NULL,
                 registered_by TEXT,
-                registered_at INTEGER NOT NULL DEFAULT 0
+                registered_at INTEGER NOT NULL DEFAULT 0,
+                custom_name TEXT
+            )
+            """,
+            // 1.7.2: 마을 퀘스트 게시판 장식 NPC (상호작용 OFF · id=1 한 행 · roycore_shop_npc와 같은 구조)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_quest_npc (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                world TEXT NOT NULL,
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                z REAL NOT NULL,
+                yaw REAL NOT NULL,
+                registered_by TEXT,
+                registered_at INTEGER NOT NULL DEFAULT 0,
+                custom_name TEXT
+            )
+            """,
+            // 1.7.2: 출석 상점 오픈 블록 (블록 종류 제한 없음 · 블록 좌표가 기본키 · 그냥 우클릭하면 상점 GUI)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_shop_block (
+                world TEXT NOT NULL,
+                x INTEGER NOT NULL,
+                y INTEGER NOT NULL,
+                z INTEGER NOT NULL,
+                registered_by TEXT,
+                registered_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (world, x, y, z)
             )
             """,
             // 1.6.0: 공용 개인 금고 블록 (여러 곳 등록 가능 · 블록 좌표가 기본키)
@@ -379,7 +408,30 @@ public final class DatabaseManager {
                     statement.execute(sql.trim());
                 }
             }
+            // 1.7.2: 기존 roycore_shop_npc(1.5.1~1.7.1) 테이블에는 custom_name 컬럼이 없으므로 빠진 컬럼만 추가합니다.
+            // (기존 행·좌표·데이터는 그대로 유지 · ALTER TABLE ADD COLUMN)
+            ensureColumn(conn, "roycore_shop_npc", "custom_name", "TEXT");
+            ensureColumn(conn, "roycore_quest_npc", "custom_name", "TEXT");
         });
+    }
+
+    /** 지정한 테이블에 컬럼이 없으면 ALTER TABLE ADD COLUMN으로 추가합니다 (기존 데이터 보존). */
+    private static void ensureColumn(Connection conn, String table, String column, String definition) throws SQLException {
+        boolean exists = false;
+        try (Statement statement = conn.createStatement();
+             ResultSet rs = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+        if (!exists) {
+            try (Statement statement = conn.createStatement()) {
+                statement.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+            }
+        }
     }
 
     /** Shared connection. Never close it; prefer query/execute/transaction. */

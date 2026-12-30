@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호 코어 플러그인 (v1.7.1)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호 코어 플러그인 (v1.7.2)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,26 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0. 1.7.1 변경 요약 (1.7.0 → 1.7.1 — 개인 금고 ItemDisplay 3D 모델)
+## 0. 1.7.2 변경 요약 (1.7.1 → 1.7.2 — 상점/퀘스트 장식 NPC(상호작용 OFF · 이름) + 아무 블록 상점 + 금고 이동)
+
+`config-version: 12` 유지 — 기존 1.7.0~1.7.1 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 메시지 키 `shop-block-*` · `quest-*` · `vault-move-*` 는 코드 `DEFAULT_MESSAGES` 기본값으로 동작 · `quest.npc.*`는 코드 기본값). DB: `roycore_shop_npc.custom_name` 컬럼 자동 추가(`ALTER TABLE` · 기존 행·좌표 유지), 신규 `roycore_quest_npc` · `roycore_shop_block` 테이블. **roy-rpg/roy-visual/resourcepack 변경 없음.**
+
+| 항목 | 내용 |
+|---|---|
+| 출석 상점 NPC 상호작용 OFF | `ShopNpcService` NPC는 호버·우클릭(`PlayerInteractEntityEvent` · `PlayerInteractAtEntityEvent`)해도 **아무 창도 열지 않고 이벤트만 취소**합니다(주민 거래창도 차단). Shift 조건·힌트·디바운스 제거, 무적·무음·AI OFF·중력 OFF·충돌 OFF 장식 전용. |
+| NPC 이름 설정 | `/roycore shop setnpcname <이름>` (공백 포함 · MiniMessage/색상 · 최대 256자) → DB `custom_name` 영구 저장 + 살아 있는 NPC 즉시 반영. 재시작·재소환 후에도 유지. 실패 안내: 미등록·빈 이름·저장 실패. |
+| 마을 퀘스트 장식 NPC | `/roycore quest setnpc | setnpcname <이름> | removenpc | info (npcinfo)` — `NpcKind.QUEST`(`roycore_quest_npc`)를 같은 `ShopNpcService` 구조로 관리. 무적·무음·AI OFF·중력 OFF·충돌 OFF·상호작용 OFF·재시작 자동 복구·중복 소환 방지. 기존 퀘스트 독서대 우클릭 기능은 그대로 유지. |
+| 출석 상점 오픈 블록 | `/roycore shop setblock`(바라보는 블록 6칸 이내 · **블록 종류 제한 없음** · 독서대/통/상자/표지판/종/나무판자 등) · `/roycore shop removeblock` · `/roycore shop blockinfo`(등록 목록 + 바라보는 블록 등록 여부). 등록 블록을 **그냥 우클릭(Shift 불필요)**하면 바닐라 동작(독서대 책·상자/통 UI·종·블록 설치 등)을 취소하고 출석 상점 GUI를 엽니다(`roycore.attendance.shop`). 등록 블록은 파괴·폭발 보호. DB `roycore_shop_block`, 재시작 유지. |
+| 개인 금고 이동 | `/roycore vault move [번호]` — 금고가 1곳이면 바로, 여러 곳이면 `/roycore vault info` 번호(정렬: world→x→y→z) 지정. 바라보는 새 `REINFORCED_DEEPSLATE` 블록(6칸 이내 · 미등록 · 같은 블록 제외)으로 좌표만 이동 → 기존 위치 `TextDisplay`·`ItemDisplay` 제거 + 새 위치에 1개씩 재생성 · **보관 데이터(`roycore_vault_data`) 100% 보존** · 기존 블록은 일반 `REINFORCED_DEEPSLATE`로 유지. |
+| 자동 검증 | Paper 26.3 build 278: 신규 서버 **72/72 PASS** + 같은 서버 재시작 **21/21 PASS** = **93/93 PASS**(상호작용 OFF·이름·재시작 유지·아무 블록 우클릭·바닐라 취소·블록 보호·금고 이동·보관 데이터 보존·재시작 유지·기존 금고/구역 회귀 없음), 예외 0건, 컴파일 경고·에러 0건. 1.7.1 DB 승계(`custom_name` 컬럼 `ALTER TABLE` 추가·기존 행 유지) 확인 |
+
+> **업그레이드 참고 (1.7.1 → 1.7.2)**
+> - jar만 교체하면 됩니다. `config.yml`(config-version 12)·DB·등록된 NPC·금고·보관 데이터는 그대로이며, 기동 시 `roycore_shop_npc.custom_name` 컬럼과 새 테이블 2개(`roycore_quest_npc` · `roycore_shop_block`)가 자동으로 준비됩니다.
+> - **동작 변경**: 기존 출석 상점 NPC는 이제 우클릭해도 상점 창을 열지 않습니다(장식 전용). 상점은 `/attendance shop` · `/roy` 허브 · 새 **상점 오픈 블록**(`/roycore shop setblock` 후 그냥 우클릭)으로 엽니다.
+
+---
+
+## 0-0. 1.7.1 변경 요약 (1.7.0 → 1.7.1 — 개인 금고 ItemDisplay 3D 모델)
 
 `config-version: 12` 유지 — 기존 1.7.0 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 키 없음 · 금고 표시 좌표·배율은 코드 상수). DB 스키마 변경 없음. **roy-rpg/roy-visual/resourcepack 변경 없음.**
 

@@ -14,6 +14,7 @@ import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.ReturnScrollMapManager;
+import com.roy.roycore.shop.ShopBlockService;
 import com.roy.roycore.shop.ShopNpcService;
 import com.roy.roycore.tower.TowerBoardListener;
 import com.roy.roycore.tower.TowerService;
@@ -60,6 +61,7 @@ public final class RoyCorePlugin extends JavaPlugin {
     private TowerService towerService;
     private TowerBoardListener towerBoardListener;
     private ShopNpcService shopNpcService;
+    private ShopBlockService shopBlockService;
     private VaultService vaultService;
     private WorldProtectionListener worldProtectionListener;
     private ZoneService zoneService;
@@ -126,8 +128,12 @@ public final class RoyCorePlugin extends JavaPlugin {
         towerService.load();
         towerBoardListener = new TowerBoardListener(this);
         // 1.5.1: 출석 상점 고정 NPC (/roycore shop setnpc|removenpc · roycore_shop_npc 테이블)
+        // 1.7.2: 상호작용 OFF 장식 NPC + 퀘스트 장식 NPC(/roycore quest setnpc|setnpcname|removenpc|info · roycore_quest_npc)
         shopNpcService = new ShopNpcService(this);
         shopNpcService.load();
+        // 1.7.2: 출석 상점 오픈 블록(/roycore shop setblock|removeblock|blockinfo · roycore_shop_block 테이블)
+        shopBlockService = new ShopBlockService(this);
+        shopBlockService.load();
         // 1.6.0: 공용 개인 금고(54칸 · 엔더상자 방식 DB 창고 · TextDisplay 표시)
         vaultService = new VaultService(this);
         vaultService.load();
@@ -150,6 +156,7 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(townListener, this);
         getServer().getPluginManager().registerEvents(towerBoardListener, this);
         getServer().getPluginManager().registerEvents(shopNpcService, this);
+        getServer().getPluginManager().registerEvents(shopBlockService, this);
         getServer().getPluginManager().registerEvents(vaultService, this);
         getServer().getPluginManager().registerEvents(worldProtectionListener, this);
         getServer().getPluginManager().registerEvents(zoneListener, this);
@@ -169,6 +176,8 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + attendanceAutoOpen.mode() + ", 마을=" + (townService.isRegistered() ? "등록됨" : "미등록")
                 + ", 탑 게시판=" + (towerService.isRegistered() ? "등록됨" : "미등록")
                 + ", 상점 NPC=" + (shopNpcService.hasNpc() ? "등록됨" : "미등록")
+                + ", 퀘스트 NPC=" + (shopNpcService.hasNpc(ShopNpcService.NpcKind.QUEST) ? "등록됨" : "미등록")
+                + ", 상점 블록=" + shopBlockService.count() + "곳"
                 + ", 개인 금고=" + vaultService.count() + "곳"
                 + ", 개인 구역=" + zoneService.zoneCount() + "곳"
                 + ", DB="
@@ -229,6 +238,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (shopNpcService != null) {
             shopNpcService.load();
+        }
+        if (shopBlockService != null) {
+            shopBlockService.load();
         }
         if (zoneService != null) {
             zoneService.reloadSettings();
@@ -344,6 +356,11 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.5.1: 고정 출석 상점 NPC 서비스 (/roycore shop setnpc|removenpc). */
     public ShopNpcService getShopNpcService() {
         return shopNpcService;
+    }
+
+    /** 1.7.2: 출석 상점 오픈 블록 서비스 (/roycore shop setblock|removeblock|blockinfo). */
+    public ShopBlockService getShopBlockService() {
+        return shopBlockService;
     }
 
     /** 1.6.0: 공용 개인 금고 서비스 (/roycore vault register|unregister|info|cleardisplays). */
