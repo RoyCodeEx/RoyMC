@@ -1164,6 +1164,10 @@ public final class RpgConfig {
 
     private static final double[] EGO_DEFAULT_CHANCE = {0.90, 0.75, 0.55, 0.35, 0.20};
     private static final int[] EGO_DEFAULT_ATTACK_BONUS = {1, 2, 3, 4, 6};
+    /** 0.12.2: 진천 전용 강화 증가분 기본값 (누적 +26 — 0→1 +2 · 1→2 +3 · 2→3 +5 · 3→4 +7 · 4→5 +9). */
+    private static final int[] EGO_JINCHEON_ATTACK_BONUS = {2, 3, 5, 7, 9};
+    /** 0.12.2: 천뢰부 전용 강화 증가분 기본값 (누적 +20 — 0→1 +1 · 1→2 +2 · 2→3 +4 · 3→4 +5 · 4→5 +8). */
+    private static final int[] EGO_THUNDER_AXE_ATTACK_BONUS = {1, 2, 4, 5, 8};
 
     public boolean egoEnabled() {
         return getBoolean("ego.enabled", true);
@@ -1217,9 +1221,14 @@ public final class RpgConfig {
         return getString(egoWeaponBase(egoId) + ".name", egoDefOrFlame(egoId).defaultName());
     }
 
-    /** 0.10.3: config.yml {@code ego.npc.require-sneak} (기본 true — 키가 없어도 true로 동작). */
+    /** 0.12.2: config.yml {@code ego.npc.require-sneak} — 0.12.2에서 NPC 클릭 오픈을 없애 더는 쓰지 않습니다(호환용 getter만 유지). */
     public boolean egoNpcRequireSneak() {
-        return getBoolean("ego.npc.require-sneak", true);
+        return getBoolean("ego.npc.require-sneak", false);
+    }
+
+    /** 0.12.2: 등록 블록 우클릭으로 대장장이 창 열기 ({@code ego.block.enabled}, 기본 true). */
+    public boolean egoBlockEnabled() {
+        return egoEnabled() && getBoolean("ego.block.enabled", true);
     }
 
     /** 단계(0~5)에 맞는 item_model 키 문자열 (tier 0: 0~2강 · tier 1: 3~4강 · tier 2: 5강). */
@@ -1335,11 +1344,25 @@ public final class RpgConfig {
 
     /** 현재 단계(level)에서 성공 시 오르는 공격력 보너스 (그 단계의 증가분). */
     public int egoEnhanceStepBonus(String egoId, int level) {
-        int fallback = level >= 0 && level < EGO_DEFAULT_ATTACK_BONUS.length ? EGO_DEFAULT_ATTACK_BONUS[level] : 0;
+        int[] def = egoDefaultAttackBonus(egoId);
+        int fallback = level >= 0 && level < def.length ? def[level] : 0;
         return Math.max(0, getInt(egoWeaponBase(egoId) + ".enhance.table." + level + ".attack-bonus", fallback));
     }
 
-    /** 0~level 강화의 누적 공격력 보너스 (0강 0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16). */
+    /** 0.12.2: 무기별 전용 강화 증가분 기본값 — 진천 {2,3,5,7,9} · 천뢰부 {1,2,4,5,8} · 나머지 {1,2,3,4,6}. */
+    private int[] egoDefaultAttackBonus(String egoId) {
+        com.roy.royrpg.ego.EgoWeapon def = egoDef(egoId);
+        if (def == null) {
+            return EGO_DEFAULT_ATTACK_BONUS;
+        }
+        return switch (def) {
+            case JINCHEON -> EGO_JINCHEON_ATTACK_BONUS;
+            case THUNDER_AXE -> EGO_THUNDER_AXE_ATTACK_BONUS;
+            default -> EGO_DEFAULT_ATTACK_BONUS;
+        };
+    }
+
+    /** 0~level 강화의 누적 공격력 보너스 (기본 0강 0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16 / 0.12.2: 진천 +26 · 천뢰부 +20). */
     public int egoAttackBonusAt(String egoId, int level) {
         int total = 0;
         int max = egoMaxLevel(egoId);

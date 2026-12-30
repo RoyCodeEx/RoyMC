@@ -123,7 +123,7 @@ public final class EgoAnvilGui implements Listener {
             lore.add("<gray>왼쪽 칸에 <white>에고 무기</white>를, 오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
             lore.add("<gray>성공하면 강화 단계가 1 오르고, 실패해도 단계는 내려가지 않습니다.</gray>");
             lore.add("<gray>실패 시에도 각성석 1개가 소모됩니다.</gray>");
-            lore.add("<dark_gray>대상: [에고] 적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터</dark_gray>");
+            lore.add("<dark_gray>대상: 에고 무기 5종 모두 (어떤 에고 무기든 강화 가능)</dark_gray>");
             return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 에고 무기 강화</bold></gold>",
                     lore, false, -1, false, Map.of());
         }

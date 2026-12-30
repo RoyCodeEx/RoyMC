@@ -128,9 +128,17 @@ import org.bukkit.scheduler.BukkitTask;
  * 슬롯 2 랜덤 미션 하루 1회 무료 리롤(게시판 GUI 하단 🔄 버튼 · /royrpg quest reroll · 현재와 다른 QuestType 보장 ·
  * 진행도 0 초기화 · DB royrpg_daily_quest_meta 기록 · 이미 받은 뿔피리 유지/신규 WAVE_CLEAR 1회 지급) ·
  * config-version 16(0.12.0 → config-v0.12.0.bak.yml).
+ * 0.12.2 — 빙월궁 화살 0개 버그 수정(주손 보유 중 PDC 임시 화살 1개 사전 유지 + 발사 후 보충/회수·드롭/이동 차단) ·
+ * 얼음 연발 레이캐스트 + 냉기 파티클 3연발(화살 엔티티 0 · 6.0×3 · 적중 시 둔화) · HUD/액션바 Shift+좌클릭 표기 ·
+ * 얼음 장판 파티클 강화(이중 DUST 링 #E0F2FE/#38BDF8/#FFFFFF · SNOWFLAKE 소용돌이 · 상승 서리 기둥 · 착탄 폭발 파편) ·
+ * 진천 스킬명(충격파/천붕격)·저음 사운드 교체 · 에고 5종 밸런스(진천 공속 -3.12·강화 +26, 천뢰부 +4.0·강화 +20, 갓이터 +10%·사거리 +2.0) ·
+ * 대장장이 GUI 제작 칸 5개 item_model · 강화 모루 공용 문구 · NPC 클릭 상호작용 OFF + /royrpg ego setnpcname ·
+ * 아무 블록 우클릭 대장장이 GUI(/royrpg ego setblock|removeblock|blockinfo) · DB royrpg_ego_settings ·
+ * config-version 17(0.12.1 → config-v0.12.1.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.12.2 config-version 17 (0.12.1의 config-version 16은 config-v0.12.1.bak.yml로 백업 후 교체 — 에고 5종 밸런스 수치 · frost-burst 레이캐스트 설정(range/hit-radius/slow-*) · ego.block.enabled · 새 메시지 ego-block-* / ego-npc-name-* · DB royrpg_ego_settings).
      * 0.12.1 config-version 16 (0.12.0의 config-version 15는 config-v0.12.0.bak.yml로 백업 후 교체 — quests.daily.reroll-enabled/reroll-limit/reroll-op-bypass-limit 추가 · 새 메시지 quest-reroll-* · DB royrpg_daily_quest_meta).
      * 0.12.0 config-version 15 (0.11.0의 config-version 14는 config-v0.11.0.bak.yml로 백업 후 교체 — ego.weapons.god_eater 추가 · 새 스킬 메시지 ego-skill-corrosive-slash/devour · ego-devour-* · ego-god-eater-gauge · 대장장이 GUI 5종 표현).
      * 0.11.0 config-version 14 (0.10.3의 config-version 13은 config-v0.10.3.bak.yml로 백업 후 교체 — ego.weapons.{thunder_axe,frost_bow,jincheon} 추가 · ego.weapons.flame_sword.attack.shock-* 정리 · 새 스킬 메시지).
@@ -144,7 +152,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 16;
+    public static final int CURRENT_CONFIG_VERSION = 17;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -372,7 +380,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + ", 에고무기=" + com.roy.royrpg.ego.EgoWeapon.values().length + "종/적염도 사거리+" + rpgConfig.egoReachBonus("flame_sword")
                 + "/갓이터 사거리+" + rpgConfig.egoReachBonus("god_eater")
                 + "/필요검Lv" + rpgConfig.egoRequiredLevel("flame_sword") + "/최대" + rpgConfig.egoMaxLevel("flame_sword") + "강"
-                + ", NPC=" + (egoNpcService.hasNpc() ? "등록" : "미등록") + ", 강화모루=" + (egoNpcService.hasAnvil() ? "등록" : "미등록") + ")"
+                + ", NPC=" + (egoNpcService.hasNpc() ? "등록" : "미등록") + ", 대장장이블록=" + (egoNpcService.hasBlock() ? "등록" : "미등록")
+                + ", 강화모루=" + (egoNpcService.hasAnvil() ? "등록" : "미등록") + ")"
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -629,13 +638,14 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 13 ? "config-v0.10.3.bak.yml"
                 : version == 14 ? "config-v0.11.0.bak.yml"
                 : version == 15 ? "config-v0.12.0.bak.yml"
+                : version == 16 ? "config-v0.12.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             saveResource("config.yml", true);
             getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyRPG 0.12.1 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyRPG 0.12.2 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);

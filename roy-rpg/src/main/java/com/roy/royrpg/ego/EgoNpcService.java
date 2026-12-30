@@ -6,8 +6,8 @@ import com.roy.royrpg.db.RoyRpgDatabase;
 import com.roy.royrpg.util.Msg;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -34,13 +34,15 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * 0.10.0 Haven 고정 무적 대장장이 NPC + 별도 강화 모루 (외부 플러그인 Citizens 미사용).
- * 0.10.2: NPC 우클릭 500ms 재오픈 디바운스 + [NPC-DEBUG] 1줄 진단 로그.
+ * 0.10.0 → 0.12.2 Haven 대장장이 NPC + 강화 모루 + 대장장이 블록 (외부 플러그인 Citizens 미사용).
  *
  * <ul>
  *   <li><b>대장장이 NPC</b>: {@code /royrpg ego setnpc} — OP가 서 있는 위치에 등록·소환(무적·무음·AI OFF·중력 OFF).
- *       우클릭 시 제작(재료 5개 → 에고 검) · 파편 교환(파편 5개 → 각성석 1개) GUI를 엽니다.
- *       {@code /royrpg ego removenpc}로 제거. 좌표는 {@code royrpg_ego_objects} 테이블에 저장됩니다.</li>
+ *       <b>0.12.2: 호버·우클릭해도 창을 열지 않고 예쁘게 서 있기만 합니다.</b>
+ *       이름은 {@code /royrpg ego setnpcname <이름>} (MiniMessage/색상 코드 · 공백 포함 · DB 영구 저장).</li>
+ *   <li><b>대장장이 블록</b>: {@code /royrpg ego setblock} — OP가 바라보는 블록(6칸 이내 · <b>종류 제한 없음</b>)을 등록.
+ *       등록된 블록을 <b>그냥 우클릭(Shift 불필요)</b>하면 바닐라 블록 동작을 취소하고 대장장이 GUI를 엽니다.
+ *       {@code /royrpg ego removeblock} · {@code /royrpg ego blockinfo}. 좌표는 {@code royrpg_ego_objects(id='block')}.</li>
  *   <li><b>강화 모루</b>: {@code /royrpg ego setanvil} — OP가 바라보는 모루(ANVIL/CHIPPED_ANVIL/DAMAGED_ANVIL) 블록 등록.
  *       우클릭 시 바닐라 모루 대신 에고 강화 전용 GUI를 엽니다. {@code /royrpg ego removeanvil}로 해제.</li>
  * </ul>
@@ -48,15 +50,19 @@ import org.bukkit.scheduler.BukkitTask;
 public final class EgoNpcService implements Listener {
     public static final String ID_NPC = "npc";
     public static final String ID_ANVIL = "anvil";
+    /** 0.12.2: 대장장이 블록(아무 블록 우클릭으로 대장장이 창 열기) 좌표 행 ID. */
+    public static final String ID_BLOCK = "block";
+    /** 0.12.2: 대장장이 NPC 이름 커스텀 저장 키 (royrpg_ego_settings). */
+    public static final String SETTING_NPC_NAME = "npc_name";
 
-    /** 0.10.2: 같은 플레이어가 500ms 안에 다시 우클릭(또는 호버 이벤트)해도 GUI는 한 번만 엽니다. */
+    /** 0.10.2: 같은 플레이어가 500ms 안에 다시 우클릭해도 처리(로그)는 한 번만 합니다. */
     public static final long REOPEN_DEBOUNCE_MS = 500L;
 
-    /** 0.10.3: Shift 없이 우클릭했을 때 보여 주는 액션바 힌트의 플레이어별 쿨다운(1.5초). */
-    public static final long SNEAK_HINT_COOLDOWN_MS = 1500L;
-
-    /** 0.10.2: 마지막 오픈 시각이 이보다 오래된 항목은 다음 호출 때 정리합니다. */
+    /** 0.10.2: 마지막 기록이 이보다 오래된 항목은 다음 호출 때 정리합니다. */
     private static final long LAST_OPEN_RETENTION_MS = 10_000L;
+
+    /** setblock 등록 가능 거리(블록 거리). */
+    public static final int SETBLOCK_RANGE = 6;
 
     private final RoyRPGPlugin plugin;
     private final EgoService ego;
@@ -70,6 +76,8 @@ public final class EgoNpcService implements Listener {
     private double npcZ;
     private float npcYaw;
     private UUID npcEntityUuid;
+    /** 0.12.2: 커스텀 NPC 이름 원문(MiniMessage 또는 & 색상 코드). null이면 config 기본 이름. */
+    private String npcNameRaw;
 
     private boolean anvilSet;
     private String anvilWorld;
@@ -77,11 +85,16 @@ public final class EgoNpcService implements Listener {
     private int anvilY;
     private int anvilZ;
 
+    /** 0.12.2: 대장장이 블록 (아무 블록). */
+    private boolean blockSet;
+    private String blockWorld;
+    private int blockX;
+    private int blockY;
+    private int blockZ;
+
     private BukkitTask ensureTask;
-    /** 0.10.2: 플레이어별 마지막 GUI 오픈 시각(ms) — 500ms 디바운스용 인메모리 맵. */
-    private final Map<UUID, Long> lastOpenMs = new ConcurrentHashMap<>();
-    /** 0.10.3: 플레이어별 마지막 'Shift + 우클릭' 힌트 시각(ms) — 힌트 도배 방지 쿨다운. */
-    private final Map<UUID, Long> lastHintMs = new ConcurrentHashMap<>();
+    /** 플레이어별 마지막 진단 로그 시각(ms) — 500ms 디바운스용 인메모리 맵. */
+    private final Map<UUID, Long> lastOpenMs = new java.util.concurrent.ConcurrentHashMap<>();
 
     public EgoNpcService(RoyRPGPlugin plugin, EgoService ego, EgoNpcGui npcGui, EgoAnvilGui anvilGui) {
         this.plugin = plugin;
@@ -94,9 +107,9 @@ public final class EgoNpcService implements Listener {
         return plugin.rpgConfig();
     }
 
-    /** 0.10.3: config.yml {@code ego.npc.require-sneak} (기본 true — 키가 없어도 true로 동작). */
+    /** 0.10.3 호환 getter — 0.12.2부터 NPC 클릭 오픈이 없어 더는 쓰지 않습니다. */
     public boolean requireSneak() {
-        return cfg().egoNpcRequireSneak();
+        return false;
     }
 
     // ------------------------------------------------------------------
@@ -105,8 +118,8 @@ public final class EgoNpcService implements Listener {
 
     public void load() {
         RoyRpgDatabase.EgoObjectRow npcRow = plugin.database().loadEgoObject(ID_NPC);
+        npcSet = npcRow != null;
         if (npcRow != null) {
-            npcSet = true;
             npcWorld = npcRow.world();
             npcX = npcRow.x();
             npcY = npcRow.y();
@@ -114,13 +127,22 @@ public final class EgoNpcService implements Listener {
             npcYaw = npcRow.yaw();
         }
         RoyRpgDatabase.EgoObjectRow anvilRow = plugin.database().loadEgoObject(ID_ANVIL);
+        anvilSet = anvilRow != null;
         if (anvilRow != null) {
-            anvilSet = true;
             anvilWorld = anvilRow.world();
             anvilX = (int) Math.floor(anvilRow.x());
             anvilY = (int) Math.floor(anvilRow.y());
             anvilZ = (int) Math.floor(anvilRow.z());
         }
+        RoyRpgDatabase.EgoObjectRow blockRow = plugin.database().loadEgoObject(ID_BLOCK);
+        blockSet = blockRow != null;
+        if (blockRow != null) {
+            blockWorld = blockRow.world();
+            blockX = (int) Math.floor(blockRow.x());
+            blockY = (int) Math.floor(blockRow.y());
+            blockZ = (int) Math.floor(blockRow.z());
+        }
+        npcNameRaw = plugin.database().loadEgoSetting(SETTING_NPC_NAME);
     }
 
     public void start() {
@@ -148,6 +170,10 @@ public final class EgoNpcService implements Listener {
         return anvilSet;
     }
 
+    public boolean hasBlock() {
+        return blockSet;
+    }
+
     public Location npcLocation() {
         if (!npcSet || npcWorld == null) {
             return null;
@@ -164,8 +190,112 @@ public final class EgoNpcService implements Listener {
         return world == null ? null : new Location(world, anvilX, anvilY, anvilZ);
     }
 
+    public Location blockLocation() {
+        if (!blockSet || blockWorld == null) {
+            return null;
+        }
+        World world = Bukkit.getWorld(blockWorld);
+        return world == null ? null : new Location(world, blockX, blockY, blockZ);
+    }
+
     public UUID npcEntityUuid() {
         return npcEntityUuid;
+    }
+
+    // ------------------------------------------------------------------
+    // 대장장이 NPC 이름 (0.12.2)
+    // ------------------------------------------------------------------
+
+    /** 설정된 이름 원문 (DB → 없으면 config {@code ego.npc.name}). */
+    public String npcNameRaw() {
+        if (npcNameRaw != null && !npcNameRaw.isBlank()) {
+            return npcNameRaw;
+        }
+        return cfg().egoNpcName();
+    }
+
+    /** NPC 이름 Component — MiniMessage 문법과 {@code &}/{@code §} 색상 코드를 모두 지원합니다. */
+    public static Component parseNpcName(String raw) {
+        String text = raw == null ? "" : raw.trim();
+        if (text.isEmpty()) {
+            return Component.empty();
+        }
+        // & 색상 코드(예: &6대장장이 · &#FFAA00) 또는 § 코드가 있으면 레거시로 해석
+        if (text.indexOf('§') >= 0 || text.matches("(?s).*&[0-9a-fk-orA-FK-OR].*")) {
+            String legacy = text.replace('§', '&');
+            try {
+                return LegacyComponentSerializer.legacyAmpersand().deserialize(legacy);
+            } catch (RuntimeException ignored) {
+                // 실패하면 그대로 텍스트
+            }
+        }
+        try {
+            return Msg.parse(text, Map.of());
+        } catch (RuntimeException ex) {
+            return Component.text(text);
+        }
+    }
+
+    /** NPC 이름을 저장하고 살아 있는 NPC에 즉시 반영합니다. */
+    public boolean setNpcName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        String trimmed = raw.trim();
+        npcNameRaw = trimmed;
+        plugin.database().saveEgoSetting(SETTING_NPC_NAME, trimmed);
+        applyNameToExistingNpc();
+        return true;
+    }
+
+    /** 커스텀 이름을 지우고 config 기본 이름으로 되돌립니다. */
+    public void resetNpcName() {
+        npcNameRaw = null;
+        plugin.database().deleteEgoSetting(SETTING_NPC_NAME);
+        applyNameToExistingNpc();
+    }
+
+    private void applyNameToExistingNpc() {
+        Location loc = npcLocation();
+        if (loc == null || loc.getWorld() == null || !npcSet) {
+            return;
+        }
+        Entity existing = findNpcEntity(loc);
+        if (existing instanceof LivingEntity living) {
+            applyNpcName(living);
+        }
+    }
+
+    private Entity findNpcEntity(Location loc) {
+        World world = loc.getWorld();
+        if (world == null) {
+            return null;
+        }
+        if (npcEntityUuid != null) {
+            Entity byId = Bukkit.getEntity(npcEntityUuid);
+            if (byId != null && isEgoNpc(byId)) {
+                return byId;
+            }
+        }
+        if (!world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            return null;
+        }
+        for (Entity nearby : world.getNearbyEntities(loc, 3.0, 4.0, 3.0)) {
+            if (isEgoNpc(nearby)) {
+                npcEntityUuid = nearby.getUniqueId();
+                return nearby;
+            }
+        }
+        return null;
+    }
+
+    private void applyNpcName(LivingEntity living) {
+        try {
+            living.customName(parseNpcName(npcNameRaw()));
+            living.setCustomNameVisible(true);
+        } catch (RuntimeException ignored) {
+            // 이름 적용 실패는 NPC 동작에 영향 없음
+        }
     }
 
     // ------------------------------------------------------------------
@@ -183,7 +313,7 @@ public final class EgoNpcService implements Listener {
         }
     }
 
-    /** 등록된 위치에 NPC를 보장합니다 (없으면 소환, 있으면 UUID 기억). */
+    /** 등록된 위치에 NPC를 보장합니다 (없으면 소환, 있으면 UUID 기억 + 이름 동기화). */
     public void ensureNpc() {
         if (!cfg().egoEnabled() || !cfg().egoNpcEnabled() || !npcSet) {
             return;
@@ -199,6 +329,9 @@ public final class EgoNpcService implements Listener {
         for (Entity nearby : world.getNearbyEntities(loc, 3.0, 4.0, 3.0)) {
             if (isEgoNpc(nearby)) {
                 npcEntityUuid = nearby.getUniqueId();
+                if (nearby instanceof LivingEntity living) {
+                    applyNpcName(living);
+                }
                 return;
             }
         }
@@ -228,8 +361,7 @@ public final class EgoNpcService implements Listener {
             living.setPersistent(true);
             living.setGravity(false);
             living.setCollidable(false);
-            living.customName(Msg.parse(cfg().egoNpcName(), Map.of()));
-            living.setCustomNameVisible(true);
+            applyNpcName(living);
             if (living instanceof Mob mob) {
                 mob.setAI(false);
                 mob.setAware(false);
@@ -315,6 +447,61 @@ public final class EgoNpcService implements Listener {
     }
 
     // ------------------------------------------------------------------
+    // 대장장이 블록 (0.12.2 — 종류 제한 없는 아무 블록 · 등록 블록 그냥 우클릭으로 창 열기)
+    // ------------------------------------------------------------------
+
+    public boolean isEgoBlock(Block block) {
+        if (block == null || !blockSet || blockWorld == null) {
+            return false;
+        }
+        World world = block.getWorld();
+        return world != null && blockWorld.equals(world.getName())
+                && block.getX() == blockX && block.getY() == blockY && block.getZ() == blockZ;
+    }
+
+    /** OP가 바라보는 블록(6칸 이내 · 종류 제한 없음)을 대장장이 블록으로 등록합니다. */
+    public Location setBlock(Player op) {
+        if (op == null) {
+            return null;
+        }
+        Block target = op.getTargetBlockExact(SETBLOCK_RANGE);
+        if (target == null || target.getType().isAir()) {
+            return null;
+        }
+        Location loc = target.getLocation();
+        World world = loc.getWorld();
+        if (world == null) {
+            return null;
+        }
+        blockSet = true;
+        blockWorld = world.getName();
+        blockX = target.getX();
+        blockY = target.getY();
+        blockZ = target.getZ();
+        plugin.database().saveEgoObject(ID_BLOCK, blockWorld, blockX, blockY, blockZ, 0f);
+        return loc;
+    }
+
+    public boolean removeBlock() {
+        boolean had = blockSet;
+        blockSet = false;
+        blockWorld = null;
+        plugin.database().deleteEgoObject(ID_BLOCK);
+        return had;
+    }
+
+    /** 등록된 블록 정보 (없으면 null). 반환: [위치, 블록 종류]. */
+    public String[] blockInfo() {
+        Location loc = blockLocation();
+        if (loc == null || loc.getWorld() == null) {
+            return null;
+        }
+        Material type = loc.getBlock().getType();
+        return new String[]{loc.getWorld().getName() + " " + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ(),
+                type == null ? "?" : type.name()};
+    }
+
+    // ------------------------------------------------------------------
     // 강화 모루
     // ------------------------------------------------------------------
 
@@ -372,9 +559,13 @@ public final class EgoNpcService implements Listener {
     }
 
     // ------------------------------------------------------------------
-    // 리스너 — NPC 우클릭 · 모루 우클릭
+    // 리스너 — NPC(장식 전용) · 대장장이 블록 우클릭 · 강화 모루 우클릭
     // ------------------------------------------------------------------
 
+    /**
+     * 0.12.2: 대장장이 NPC는 호버·우클릭해도 창을 열지 않고 예쁘게 서 있기만 합니다.
+     * (주민 거래 창 등 바닐라 상호작용만 막고, 별도 안내도 보내지 않습니다)
+     */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         Entity entity = event.getRightClicked();
@@ -386,55 +577,23 @@ public final class EgoNpcService implements Listener {
         if (player == null) {
             return;
         }
-        // 0.10.2: 오프핸드 우클릭은 무시(로그 skipped=offhand).
-        if (event.getHand() != EquipmentSlot.HAND) {
-            debugNpcInteract(event, player, entity, "offhand");
-            return;
-        }
-        // 0.10.3: require-sneak=true면 Shift(웅크리기) 없이는 열지 않습니다. (호버 오픈 방지)
-        if (requireSneak() && !player.isSneaking()) {
-            debugNpcInteract(event, player, entity, "no_sneak");
-            sendSneakHint(player);
-            return;
-        }
-        // 0.10.2: 500ms 재오픈 디바운스 — 커서만 대거나 연속 우클릭할 때 GUI가 여러 번 열리지 않게 합니다.
-        long now = System.currentTimeMillis();
-        pruneLastOpen(now);
-        Long last = lastOpenMs.get(player.getUniqueId());
-        if (last != null && now - last < REOPEN_DEBOUNCE_MS) {
-            debugNpcInteract(event, player, entity, "cooldown");
-            return;
-        }
-        lastOpenMs.put(player.getUniqueId(), now);
-        debugNpcInteract(event, player, entity, "ok");
-        npcGui.open(player);
-    }
-
-    /** 0.10.3: 'Shift + 우클릭으로 열기' 액션바 힌트 — 플레이어별 1.5초 쿨다운으로 도배를 막습니다. */
-    private void sendSneakHint(Player player) {
-        long now = System.currentTimeMillis();
-        pruneLastOpen(now);
-        UUID id = player.getUniqueId();
-        Long last = lastHintMs.get(id);
-        if (last != null && now - last < SNEAK_HINT_COOLDOWN_MS) {
-            return;
-        }
-        lastHintMs.put(id, now);
-        String template = cfg().getString("messages.ego-npc-sneak-hint",
-                "<yellow>Shift + 우클릭</yellow> <gray>으로 대장장이를 엽니다</gray>");
-        try {
-            Component hint = Msg.parse(template, Map.of());
-            player.sendActionBar(hint);
-        } catch (RuntimeException ignored) {
-            // 액션바 전송 실패는 상호작용을 막지 않음
+        if (event.getHand() == EquipmentSlot.HAND) {
+            debugNpcInteract(event, player, entity, "passive");
         }
     }
 
-    /** 0.10.2: 호버 오픈 제보 진단용 1줄 콘솔 로그. config {@code debug.npc-interact-log}로 끌 수 있습니다(기본 ON). */
+    /** 0.10.2: 진단용 1줄 콘솔 로그. config {@code debug.npc-interact-log}로 끌 수 있습니다(기본 ON). */
     private void debugNpcInteract(PlayerInteractEntityEvent event, Player player, Entity entity, String skipped) {
         if (!cfg().getBoolean("debug.npc-interact-log", true)) {
             return;
         }
+        long now = System.currentTimeMillis();
+        lastOpenMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
+        Long last = lastOpenMs.get(player.getUniqueId());
+        if (last != null && now - last < REOPEN_DEBOUNCE_MS) {
+            return;
+        }
+        lastOpenMs.put(player.getUniqueId(), now);
         Location loc = entity.getLocation();
         ItemStack mainHand = player.getInventory() == null ? null : player.getInventory().getItemInMainHand();
         Material held = mainHand == null ? Material.AIR : mainHand.getType();
@@ -444,22 +603,10 @@ public final class EgoNpcService implements Listener {
                 entity.getUniqueId(), loc.getX(), loc.getY(), loc.getZ(), skipped));
     }
 
-    /** 오래된 디바운스·힌트 기록을 정리합니다 (연결 종료를 놓친 플레이어의 메모리 누수 방지). */
-    private void pruneLastOpen(long now) {
-        if (!lastOpenMs.isEmpty()) {
-            lastOpenMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
-        }
-        if (!lastHintMs.isEmpty()) {
-            lastHintMs.entrySet().removeIf(entry -> now - entry.getValue() >= LAST_OPEN_RETENTION_MS);
-        }
-    }
-
-    /** 0.10.2: 연결 종료 시 디바운스 기록 정리. */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         if (event.getPlayer() != null) {
             lastOpenMs.remove(event.getPlayer().getUniqueId());
-            lastHintMs.remove(event.getPlayer().getUniqueId());
         }
     }
 
@@ -470,6 +617,30 @@ public final class EgoNpcService implements Listener {
         }
     }
 
+    /** 0.12.2: 등록된 대장장이 블록은 그냥 우클릭(Shift 불필요)하면 바닐라 동작을 취소하고 대장장이 창을 엽니다. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onBlockInteract(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        Block block = event.getClickedBlock();
+        if (block == null || !isEgoBlock(block) || !cfg().egoBlockEnabled()) {
+            return;
+        }
+        // 블록 자체의 바닐라 동작(상자 열기·독서대·모루·문 등)을 취소하고 대장장이 GUI를 엽니다.
+        event.setCancelled(true);
+        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+        if (event.getHand() != null && event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (player == null) {
+            return;
+        }
+        npcGui.open(player);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onAnvilInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
@@ -478,6 +649,9 @@ public final class EgoNpcService implements Listener {
         Block block = event.getClickedBlock();
         if (block == null || !isEgoAnvil(block)) {
             return;
+        }
+        if (isEgoBlock(block)) {
+            return; // 같은 블록이 대장장이 블록으로도 등록되면 블록 우클릭이 우선합니다
         }
         if (!cfg().egoAnvilEnabled()) {
             return;

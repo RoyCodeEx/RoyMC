@@ -18,16 +18,21 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.block.Action;
@@ -39,20 +44,28 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * 0.11.0 빙월궁({@code frost_bow}) — <b>화살 불필요 자체 무한</b> + 얼음 화살 착탄 효과.
+ * 0.11.0 → 0.12.2 빙월궁({@code frost_bow}) — <b>화살 불필요 자체 무한</b> + 얼음 화살 착탄 효과.
  *
- * <p>인벤토리에 화살이 0개여도 우클릭으로 시위를 당길 수 있도록, 우클릭 시작 시점에
- * <b>PDC 태그가 붙은 임시 화살 1개</b>({@code roymc:ego_temp_arrow = 플레이어 UUID})를 인벤토리에 넣어
- * 바닐라 활 당기기를 정상 진행시킵니다. 이 임시 화살은</p>
+ * <p><b>0.12.2 화살 0개 버그 수정</b> — 기존에는 우클릭 {@link PlayerInteractEvent} 때 임시 화살을 넣었지만,
+ * 바닐라 클라이언트는 우클릭 <b>순간</b> 자기 인벤토리(화살 0개)로 {@code BowItem.use → Player.getProjectile}를
+ * 먼저 판정해 시위 당김 상태로 들어가지 못했습니다(서버가 뒤늦게 {@code startUsingItem}을 켜도 클라이언트의
+ * using-item 상태는 서버 메타데이터로 시작되지 않음 — Paper 26.3 서버 바이트코드 확인).</p>
+ *
+ * <p>그래서 <b>빙월궁을 주손에 들고 있는 동안</b> PDC 태그가 붙은 임시 화살 1개
+ * ({@code roymc:ego_temp_arrow = 플레이어 UUID})를 <b>미리 유지</b>합니다:</p>
  * <ul>
- *   <li>발사({@link EntityShootBowEvent}) 시 바닐라가 1개를 소모 → 남은 태그 화살은 다음 틱에 회수</li>
- *   <li>당기기 취소·손 전환·인벤토리 닫기·사망·접속 종료 시 즉시 회수</li>
- *   <li>10틱마다 도는 안전 정리 스윕에서도 활을 당기고 있지 않으면 회수</li>
+ *   <li>주손 전환({@link PlayerItemHeldEvent}) · 손 바꾸기({@link PlayerSwapHandItemsEvent}) · 접속 · 인벤토리 닫기
+ *       · 우클릭 · 발사({@link EntityShootBowEvent}) 다음 틱 · 10틱 주기 스윕에서 {@link #maintainFor(Player)}</li>
+ *   <li>빙월궁을 들고 있고 실제 화살이 0개면 임시 화살 1개 유지 → 클라이언트가 정상적으로 시위를 당기고 발사</li>
+ *   <li>발사로 바닐라가 1개 소모하면 다음 틱에 즉시 새 임시 화살 1개 보충</li>
+ *   <li>실제 화살이 생기거나 · 빙월궁을 놓거나 · 사망/종료/크리에이티브/기능 비활성이면 즉시 전부 회수</li>
+ *   <li>임시 화살은 드롭·줍기·인벤토리 이동·호퍼 이동이 차단되어 누수 0건</li>
  * </ul>
- * <p>→ 인벤/종료/닫기 어느 경로에서도 태그 화살 누수 0건.</p>
  *
- * <p>발사된 얼음 화살(일반 우클릭·얼음 연발·얼음 장판)은 PDC {@code roymc:ego_frost_arrow} /
- * {@code roymc:ego_frost_field_arrow}로 표식되며, 착탄 시 둔화 + 서리 파티클을 냅니다.</p>
+ * <p>발사된 얼음 화살(일반 우클릭 · 얼음 장판)은 PDC {@code roymc:ego_frost_arrow} /
+ * {@code roymc:ego_frost_field_arrow}로 표식되며, 착탄 시 둔화 + 서리 파티클을 냅니다.
+ * (0.12.2: 좌클릭 {@code 얼음 연발}은 화살 엔티티 없이 레이캐스트 + 파티클 광선으로만 피해 —
+ * {@code EgoSkillService#frostBurstRay})</p>
  */
 public final class EgoFrostBowService implements Listener {
     /** 임시 화살 PDC 키 (EgoItemFactory 상수 별칭). */
@@ -63,7 +76,7 @@ public final class EgoFrostBowService implements Listener {
     private final RoyRPGPlugin plugin;
     private final EgoService ego;
     private final EgoSkillService skills;
-    /** 임시 화살을 넣은 시각(ms) — 안전 정리용. */
+    /** 임시 화살을 유지하기 시작한 시각(ms) — 진단·안전 정리용. */
     private final Map<UUID, Long> pendingSince = new ConcurrentHashMap<>();
     private final AtomicLong injectedTotal = new AtomicLong();
     private final AtomicLong removedTotal = new AtomicLong();
@@ -109,7 +122,7 @@ public final class EgoFrostBowService implements Listener {
     }
 
     // ------------------------------------------------------------------
-    // 화살 불필요 — 우클릭 시작 시 임시 화살 주입
+    // 화살 불필요 — 임시 화살 사전 유지
     // ------------------------------------------------------------------
 
     /** 임시 화살인지 (PDC roymc:ego_temp_arrow). */
@@ -184,7 +197,7 @@ public final class EgoFrostBowService implements Listener {
     }
 
     /**
-     * 빙월궁을 들고 화살이 없을 때 임시 화살 1개를 인벤토리에 주입합니다.
+     * 0.12.2: 빙월궁을 주손에 들고 화살이 없을 때 임시 화살 1개를 인벤토리에 주입합니다.
      *
      * @return 주입한 개수 (0 또는 1)
      */
@@ -220,6 +233,48 @@ public final class EgoFrostBowService implements Listener {
         return 1;
     }
 
+    /**
+     * 0.12.2 핵심: 플레이어 1명의 임시 화살을 현재 상태에 맞춥니다.
+     *
+     * <ul>
+     *   <li>빙월궁을 주손에 들고 · 실제 화살 0개 → 임시 화살 1개 유지(없으면 주입)</li>
+     *   <li>빙월궁이 아니거나 · 실제 화살이 있거나 · 기능 비활성/크리에이티브/사망 → 임시 화살 전부 회수</li>
+     * </ul>
+     *
+     * @return 이번 호출로 주입된 개수 (0 또는 1)
+     */
+    public int maintainFor(Player player) {
+        if (player == null || player.getInventory() == null) {
+            return 0;
+        }
+        if (!player.isOnline() || player.isDead()) {
+            removeTempArrows(player);
+            return 0;
+        }
+        String egoId = EgoWeapon.FROST_BOW.id();
+        if (!plugin.rpgConfig().egoWeaponEnabled(egoId)
+                || !plugin.rpgConfig().egoWeaponBoolean(egoId, "self-infinite-arrows", true)) {
+            removeTempArrows(player);
+            return 0;
+        }
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        boolean holdingBow = ego.items().isEgoWeapon(hand, egoId);
+        if (!holdingBow
+                || player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
+            removeTempArrows(player);
+            return 0;
+        }
+        if (hasRealAmmo(player)) {
+            removeTempArrows(player);
+            return 0;
+        }
+        if (countTempArrows(player) > 0) {
+            pendingSince.putIfAbsent(player.getUniqueId(), System.currentTimeMillis());
+            return 0;
+        }
+        return injectTempArrowIfNeeded(player);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
@@ -237,21 +292,43 @@ public final class EgoFrostBowService implements Listener {
         if (!ego.items().isEgoWeapon(hand) || !EgoWeapon.FROST_BOW.id().equals(ego.items().egoId(hand))) {
             return;
         }
-        if (!plugin.rpgConfig().egoWeaponEnabled(EgoWeapon.FROST_BOW.id())) {
-            return;
-        }
-        if (!plugin.rpgConfig().egoWeaponBoolean(EgoWeapon.FROST_BOW.id(), "self-infinite-arrows", true)) {
-            return;
-        }
         if (action == Action.RIGHT_CLICK_BLOCK && event.getClickedBlock() != null
                 && com.roy.royrpg.skill.SkillInputDispatcher.isInteractableBlock(event.getClickedBlock())) {
-            return; // 상자·문 등 상호작용 블록은 바닐라에 맡김
+            return; // 상자·문 등 상호작용 블록은 바닐라에 맡김 (유지 중인 임시 화살도 건드리지 않음)
         }
-        injectTempArrowIfNeeded(player);
+        // 사전 유지가 아직이었더라도 우클릭 시점에 한 번 더 보장합니다.
+        maintainFor(player);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        maintainLater(event.getPlayer());
+    }
+
+    /** 0.12.2: 임시 화살이 이미 준비돼 있으므로 슬롯을 바꾼 직후(다음 틱) 보장·회수합니다. */
+    @EventHandler
+    public void onHeld(PlayerItemHeldEvent event) {
+        maintainLater(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        maintainLater(event.getPlayer());
+    }
+
+    private void maintainLater(Player player) {
+        if (player == null) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                maintainFor(player);
+            }
+        });
     }
 
     // ------------------------------------------------------------------
-    // 발사 — 얼음 화살 표식 + 투사체 속도 보정 + 임시 화살 정리
+    // 발사 — 얼음 화살 표식 + 투사체 속도 보정 + 임시 화살 보충
     // ------------------------------------------------------------------
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -274,12 +351,12 @@ public final class EgoFrostBowService implements Listener {
             return;
         }
         shotTotal.incrementAndGet();
-        // 임시 화살(있다면)은 바닐라가 1개 소모한 뒤 다음 틱에 남은 것을 회수
+        // 바닐라가 화살 1개(대개 임시 화살)를 소모한 뒤 다음 틱에 상태를 맞춥니다 — 부족하면 새 임시 화살 1개 보충.
         UUID playerId = player.getUniqueId();
         pendingSince.remove(playerId);
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
-                removeTempArrows(player);
+                maintainFor(player);
             }
         });
         // 얼음 화살 표식
@@ -348,7 +425,7 @@ public final class EgoFrostBowService implements Listener {
             }
             return;
         }
-        // 얼음 화살 (일반 우클릭 · 얼음 연발)
+        // 얼음 화살 (일반 우클릭)
         Entity hit = event.getHitEntity();
         if (hit instanceof LivingEntity living && !(living instanceof ArmorStand)) {
             applyFrostHit(living, EgoWeapon.FROST_BOW.id());
@@ -397,10 +474,10 @@ public final class EgoFrostBowService implements Listener {
     }
 
     // ------------------------------------------------------------------
-    // 누수 방지 정리 — 주기 스윕 · 사망 · 접속 종료 · 인벤토리 닫기 · 손 전환
+    // 누수 방지 — 주기 스윕 · 드롭/이동/줍기 차단 · 사망 · 접속 종료 · 인벤토리 닫기
     // ------------------------------------------------------------------
 
-    /** 온라인 플레이어의 임시 화살 안전 정리 (활을 당기고 있지 않으면 회수). */
+    /** 온라인 플레이어의 임시 화살 상태를 주기적으로 맞춥니다 (빙월궁 보유 시 유지 · 아니면 회수). */
     public void sweepOnline() {
         try {
             for (Player player : Bukkit.getOnlinePlayers()) {
@@ -412,22 +489,12 @@ public final class EgoFrostBowService implements Listener {
     }
 
     /**
-     * 플레이어 1명의 임시 화살 안전 정리 — 활을 들고 당기고 있을 때만 유지, 아니면 회수.
+     * 플레이어 1명의 임시 화살 안전 정리 — 0.12.2부터는 {@link #maintainFor(Player)}와 같은 규칙
+     * (빙월궁을 주손에 들고 실제 화살이 없을 때만 유지, 그 외에는 회수).
      * (10틱 주기 스윕·테스트에서 직접 호출 가능)
      */
     public void sweepPlayer(Player player) {
-        if (player == null) {
-            return;
-        }
-        if (countTempArrows(player) <= 0) {
-            pendingSince.remove(player.getUniqueId());
-            return;
-        }
-        ItemStack hand = player.getInventory() == null ? null : player.getInventory().getItemInMainHand();
-        boolean holdingBow = hand != null && ego.items().isEgoWeapon(hand, EgoWeapon.FROST_BOW.id());
-        if (!holdingBow || !player.isHandRaised()) {
-            removeTempArrows(player);
-        }
+        maintainFor(player);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -450,39 +517,64 @@ public final class EgoFrostBowService implements Listener {
         if (!(event.getPlayer() instanceof Player player)) {
             return;
         }
-        if (countTempArrows(player) > 0) {
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && !player.isHandRaised()) {
-                    removeTempArrows(player);
-                }
-            });
+        maintainLater(player);
+    }
+
+    /** 임시 화살은 버릴 수 없습니다 (드롭 후 타 플레이어 획득·소실 방지). */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        if (isTempArrow(event.getItemDrop().getItemStack())) {
+            event.setCancelled(true);
+            if (event.getPlayer() != null) {
+                maintainLater(event.getPlayer());
+            }
         }
     }
 
-    @EventHandler
-    public void onHeld(PlayerItemHeldEvent event) {
-        Player player = event.getPlayer();
-        if (countTempArrows(player) > 0) {
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && countTempArrows(player) > 0) {
-                    ItemStack hand = player.getInventory().getItemInMainHand();
-                    if (!ego.items().isEgoWeapon(hand, EgoWeapon.FROST_BOW.id()) || !player.isHandRaised()) {
-                        removeTempArrows(player);
-                    }
-                }
-            });
+    /** 임시 화살은 인벤토리에서 집거나 옮길 수 없습니다 (상자·제작·호퍼 누수 방지). */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (isTempArrow(event.getCurrentItem()) || isTempArrow(event.getCursor())) {
+            event.setCancelled(true);
         }
     }
 
-    @EventHandler
-    public void onSwap(PlayerSwapHandItemsEvent event) {
-        Player player = event.getPlayer();
-        if (countTempArrows(player) > 0) {
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && !player.isHandRaised()) {
-                    removeTempArrows(player);
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (isTempArrow(event.getOldCursor())) {
+            event.setCancelled(true);
+            return;
+        }
+        try {
+            for (ItemStack stack : event.getNewItems().values()) {
+                if (isTempArrow(stack)) {
+                    event.setCancelled(true);
+                    return;
                 }
-            });
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    /** 호퍼 등 자동 이동으로 임시 화살이 빠져나가지 않게 막습니다. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryMove(InventoryMoveItemEvent event) {
+        if (isTempArrow(event.getItem())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 땅에 떨어진 임시 화살은 아무도 줍지 못하게 막고 즉시 제거합니다. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (isTempArrow(event.getItem().getItemStack())) {
+            event.setCancelled(true);
+            try {
+                event.getItem().remove();
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
         }
     }
 }

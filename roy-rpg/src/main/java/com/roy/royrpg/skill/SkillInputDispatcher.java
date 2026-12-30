@@ -196,9 +196,9 @@ public final class SkillInputDispatcher implements Listener {
             // 대기 상태가 아니면 클릭은 전부 바닐라(공격·블록 파괴·상호작용) 그대로 통과합니다.
             return;
         }
-        // 상호작용 블록(상자·문·작업대 등)은 보호 우선 — 대기를 소비하지 않고 바닐라 동작에 맡깁니다.
+        // 상호작용 블록(상자·문·작업대 등)과 등록된 대장장이 블록은 보호 우선 — 대기를 소비하지 않고 바닐라·블록 리스너에 맡깁니다.
         if (right && action == Action.RIGHT_CLICK_BLOCK && plugin.rpgConfig().skillBlockInteractionGuard()
-                && isInteractableBlock(event.getClickedBlock())) {
+                && isInteractionGuardedBlock(event.getClickedBlock())) {
             return;
         }
         // 0.10.0 → 0.11.0: 에고 무기를 들고 F 체인 대기 중이면 무기별 좌/우 스킬 발동
@@ -260,7 +260,17 @@ public final class SkillInputDispatcher implements Listener {
                 boolean on = chain.toggle(player);
                 playChainSound(player, plugin.rpgConfig().fChainToggleSound(),
                         on ? plugin.rpgConfig().fChainToggleOnPitch() : plugin.rpgConfig().fChainToggleOffPitch());
-                Msg.actionBar(player, plugin, on ? "skill-chain-on" : "skill-chain-off", Map.of());
+                if (on) {
+                    // 0.12.2: 빙월궁을 들고 있으면 "우클릭(2번 스킬)" 문구를 Shift+좌클릭으로 바로잡습니다.
+                    ItemStack toggleHand = player.getInventory().getItemInMainHand();
+                    boolean toggleBow = plugin.egoService() != null
+                            && plugin.egoService().items().isEgoWeapon(toggleHand, com.roy.royrpg.config.RpgConfig.EGO_FROST_BOW);
+                    String onTemplate = plugin.getConfig().getString("messages.skill-chain-on",
+                            "<aqua>✦ 스킬 모드 <bold>ON</bold></aqua> <gray>— F → 좌클릭(1번 스킬) · 우클릭(2번 스킬) · F는 보류</gray>");
+                    Msg.actionBarRaw(player, SkillHudService.applyBowKeyLabels(onTemplate, toggleBow), Map.of());
+                } else {
+                    Msg.actionBar(player, plugin, "skill-chain-off", Map.of());
+                }
             } else {
                 Msg.actionBar(player, plugin, "skill-chain-shift-hint", Map.of(
                         "next", chain.isEnabled(player) ? "OFF" : "ON"));
@@ -280,13 +290,18 @@ public final class SkillInputDispatcher implements Listener {
             ItemStack swapHand = player.getInventory().getItemInMainHand();
             boolean egoSword = plugin.egoService() != null
                     && plugin.egoService().items().isEgoWeapon(swapHand);
-            Msg.actionBar(player, plugin, "skill-chain-deferred", Map.of(
-                    "first", egoSword ? plugin.egoService().items().skillDisplayName(
-                                    com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(swapHand)).skillFirst())
+            com.roy.royrpg.ego.EgoWeapon swapDef = egoSword
+                    ? com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(swapHand)) : null;
+            boolean swapBow = swapDef != null && swapDef.isBow();
+            String deferredTemplate = plugin.getConfig().getString("messages.skill-chain-deferred",
+                    "<gray>F→F 스킬은 아직 보류 중입니다.</gray> <gray>→ <white>{key_first} {first}</white> · <white>{key_second} {second}</white></gray>");
+            Msg.actionBarRaw(player, SkillHudService.applyBowKeyLabels(deferredTemplate, swapBow), Map.of(
+                    "first", swapDef != null ? plugin.egoService().items().skillDisplayName(swapDef.skillFirst())
                             : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.FIRST)),
-                    "second", egoSword ? plugin.egoService().items().skillDisplayName(
-                                    com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(swapHand)).skillSecond())
-                            : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND))));
+                    "second", swapDef != null ? plugin.egoService().items().skillDisplayName(swapDef.skillSecond())
+                            : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND)),
+                    "key_first", "[좌]",
+                    "key_second", swapBow ? "[Shift+좌]" : "[우]"));
         } else {
             // F 한 번 → 스킬 입력 대기 시작 (window-ms)
             chain.arm(player, now);
@@ -298,13 +313,18 @@ public final class SkillInputDispatcher implements Listener {
                 ItemStack hintHand = player.getInventory().getItemInMainHand();
                 boolean egoSword = plugin.egoService() != null
                         && plugin.egoService().items().isEgoWeapon(hintHand);
-                Msg.actionBar(player, plugin, "skill-chain-armed-hint", Map.of(
-                        "first", egoSword ? plugin.egoService().items().skillDisplayName(
-                                        com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(hintHand)).skillFirst())
+                com.roy.royrpg.ego.EgoWeapon hintDef = egoSword
+                        ? com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(hintHand)) : null;
+                boolean hintBow = hintDef != null && hintDef.isBow();
+                String armedTemplate = plugin.getConfig().getString("messages.skill-chain-armed-hint",
+                        "<yellow>▶</yellow> <white>{key_first} {first}</white> <dark_gray>·</dark_gray> <white>{key_second} {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>");
+                Msg.actionBarRaw(player, SkillHudService.applyBowKeyLabels(armedTemplate, hintBow), Map.of(
+                        "first", hintDef != null ? plugin.egoService().items().skillDisplayName(hintDef.skillFirst())
                                 : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.FIRST)),
-                        "second", egoSword ? plugin.egoService().items().skillDisplayName(
-                                        com.roy.royrpg.ego.EgoWeapon.byId(plugin.egoService().items().egoId(hintHand)).skillSecond())
+                        "second", hintDef != null ? plugin.egoService().items().skillDisplayName(hintDef.skillSecond())
                                 : SkillService.skillDisplayName(SkillService.skillId(category, SkillSlot.SECOND)),
+                        "key_first", "[좌]",
+                        "key_second", hintBow ? "[Shift+좌]" : "[우]",
                         "seconds", String.format("%.1f", plugin.rpgConfig().fChainWindowMillis() / 1000.0)));
             }
         }
@@ -384,8 +404,8 @@ public final class SkillInputDispatcher implements Listener {
             return;
         }
         if (right && action == Action.RIGHT_CLICK_BLOCK && plugin.rpgConfig().skillBlockInteractionGuard()
-                && isInteractableBlock(event.getClickedBlock())) {
-            // 상자·문·작업대 등 상호작용 블록은 바닐라 동작에 맡깁니다.
+                && isInteractionGuardedBlock(event.getClickedBlock())) {
+            // 상자·문·작업대·등록 대장장이 블록 등은 바닐라/블록 리스너에 맡깁니다.
             return;
         }
         boolean sneaking = player.isSneaking();
@@ -532,6 +552,14 @@ public final class SkillInputDispatcher implements Listener {
         } else if (switchPreset == InputPreset.SNEAK_JUMP) {
             plugin.skillSelection().toggle(player);
         }
+    }
+
+    /** 0.12.2: 상호작용 보호 블록 — 바닐라 상호작용 블록 + 등록된 대장장이 블록(setblock). */
+    private boolean isInteractionGuardedBlock(Block block) {
+        if (isInteractableBlock(block)) {
+            return true;
+        }
+        return block != null && plugin.egoNpcService() != null && plugin.egoNpcService().isEgoBlock(block);
     }
 
     /** 상자·문·작업대·버튼 등 바닐라 상호작용이 있는 블록인지 판정합니다. (deprecated API 미사용) */

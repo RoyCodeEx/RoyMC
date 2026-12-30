@@ -261,7 +261,8 @@ public final class EgoService {
                         at.getWorld().spawnParticle(Particle.DUST, at, 18, 0.4, 0.5, 0.4, 0.0,
                                 new Particle.DustOptions(Color.fromRGB(212, 175, 55), 1.0f));
                         at.getWorld().spawnParticle(Particle.CRIT, at, 10, 0.3, 0.4, 0.3, 0.1);
-                        at.getWorld().playSound(at, Sound.BLOCK_ANVIL_USE, 0.8f, 0.7f);
+                        at.getWorld().playSound(at, Sound.ENTITY_IRON_GOLEM_HURT, 0.6f, 0.6f);
+                        at.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 0.75f);
                     }
                     default -> {
                         at.getWorld().spawnParticle(Particle.FLAME, at, 18, 0.4, 0.5, 0.4, 0.02);
@@ -472,7 +473,7 @@ public final class EgoService {
                 case "dark" -> player.playSound(player.getLocation(), Sound.ENTITY_WITHER_HURT, 0.65f, 1.3f);
                 case "thunder" -> player.playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.6f, 1.3f);
                 case "frost" -> player.playSound(player.getLocation(), Sound.BLOCK_POWDER_SNOW_PLACE, 0.9f, 1.2f);
-                case "steel" -> player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.7f, 0.6f);
+                case "steel" -> player.playSound(player.getLocation(), Sound.ENTITY_IRON_GOLEM_HURT, 0.7f, 0.55f);
                 default -> player.playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.8f, 1.1f);
             }
         } catch (RuntimeException ignored) {

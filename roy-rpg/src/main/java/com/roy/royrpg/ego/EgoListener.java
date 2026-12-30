@@ -116,7 +116,7 @@ public final class EgoListener implements Listener {
             // 0.12.0 갓이터: 1타는 낮은 기본 피해(보너스 +1) → 나약함을 걸고, 이미 나약함이 걸린 대상(2타부터)은 +15% 추가 피해.
             double damage = event.getDamage() + Math.max(0.0, bonus);
             if (hasWeakness(living)) {
-                double multiplier = Math.max(1.0, cfg().egoWeaponDouble(egoId, "attack.weakness-bonus-multiplier", 1.15));
+                double multiplier = Math.max(1.0, cfg().egoWeaponDouble(egoId, "attack.weakness-bonus-multiplier", 1.10));
                 damage *= multiplier;
             }
             event.setDamage(damage);
@@ -274,15 +274,17 @@ public final class EgoListener implements Listener {
     }
 
     /**
-     * 0.11.0 진천 평타 — 묵직한 타격 사운드 + 주변 휩쓸기 피해.
+     * 0.11.0 진천 평타 — 묵직한 대검 타격음 + 주변 휩쓸기 피해.
+     * 0.12.2: 모루(ANVIL_LAND)·종소리 계열을 빼고 저음 대검 타격 조합(아이언 골렘 피격 저음 + 강타 + 낮은 폭발)으로 교체.
      * (공격력 보너스·방어 일부 무시는 onAttack에서 이미 적용됨)
      */
     private void applyJincheonAttackEffect(Player player, LivingEntity victim, String egoId, double hitDamage) {
         try {
             Location at = victim.getLocation().add(0, victim.getHeight() * 0.5, 0);
             if (at.getWorld() != null) {
-                at.getWorld().playSound(at, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.6f);
-                at.getWorld().playSound(at, Sound.BLOCK_ANVIL_LAND, 0.55f, 0.8f);
+                at.getWorld().playSound(at, Sound.ENTITY_IRON_GOLEM_HURT, 0.85f, 0.55f);
+                at.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.9f, 0.7f);
+                at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.3f, 0.6f);
                 at.getWorld().spawnParticle(Particle.SWEEP_ATTACK, at, 1, 0.05, 0.05, 0.05, 0.0);
                 at.getWorld().spawnParticle(Particle.CRIT, at, 8, 0.25, 0.3, 0.25, 0.1);
             }

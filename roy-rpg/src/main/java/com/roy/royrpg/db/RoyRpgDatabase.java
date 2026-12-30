@@ -205,6 +205,14 @@ public final class RoyRpgDatabase {
                 items BLOB NOT NULL,
                 updated_at INTEGER NOT NULL
             )
+            """,
+            // 0.12.2: 에고 설정 값 (대장장이 NPC 이름 등) — k/v 문자열 영구 저장
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_ego_settings (
+                k TEXT PRIMARY KEY,
+                v TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
             """
     }; 
 
@@ -1479,6 +1487,69 @@ public final class RoyRpgDatabase {
             });
         } catch (SQLException ex) {
             plugin.getLogger().log(Level.WARNING, "에고 무기 사망 보관 삭제 실패: " + playerId, ex);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 0.12.2 에고 설정 값 (royrpg_ego_settings — 대장장이 NPC 이름 등)
+    // ------------------------------------------------------------------
+
+    /** 에고 설정 값을 저장합니다 (없으면 삽입, 있으면 덩어쓰기). */
+    public void saveEgoSetting(String key, String value) {
+        if (key == null || key.isBlank() || value == null) {
+            return;
+        }
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO royrpg_ego_settings(k, v, updated_at) VALUES(?, ?, ?) "
+                                + "ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at")) {
+                    ps.setString(1, key);
+                    ps.setString(2, value);
+                    ps.setLong(3, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 설정 저장 실패: " + key, ex);
+        }
+    }
+
+    /** 에고 설정 값을 읽습니다 (없으면 null). */
+    public String loadEgoSetting(String key) {
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT v FROM royrpg_ego_settings WHERE k = ?")) {
+                    ps.setString(1, key);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getString("v") : null;
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 설정 조회 실패: " + key, ex);
+            return null;
+        }
+    }
+
+    /** 에고 설정 값을 삭제합니다. */
+    public void deleteEgoSetting(String key) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        try {
+            db().execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM royrpg_ego_settings WHERE k = ?")) {
+                    ps.setString(1, key);
+                    ps.executeUpdate();
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "에고 설정 삭제 실패: " + key, ex);
         }
     }
 

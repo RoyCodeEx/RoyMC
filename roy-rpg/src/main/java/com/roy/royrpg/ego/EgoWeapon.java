@@ -11,10 +11,10 @@ import org.bukkit.persistence.PersistentDataType;
  *
  * <ul>
  *   <li>{@code flame_sword} — [에고] 적염도 · 검 · NETHERITE_SWORD · 사거리 +2.0 · 화염 속성</li>
- *   <li>{@code thunder_axe} — [에고] 천뢰부 · 도끼 · NETHERITE_AXE · 사거리 +1.5 · 감전/체인 라이트닝/낙뢰 강타</li>
- *   <li>{@code frost_bow} — [에고] 빙월궁 · 활 · BOW · 화살 불필요 자체 무한 · 얼음 연발/얼음 장판</li>
- *   <li>{@code jincheon} — [에고] 진천 · 검 · NETHERITE_SWORD · 사거리 +3.0 · 보조손 봉인/느린 공속/파쇄 허용</li>
- *   <li>{@code god_eater} — [에고] 갓이터 · 검 · NETHERITE_SWORD · 사거리 +3.0 · 나약함/둔화 평타/부식의 참격/포식</li>
+ *   <li>{@code thunder_axe} — [에고] 천뢰부 · 도끼 · NETHERITE_AXE · 사거리 +1.5 · 감전/체인 라이트닝/낙뢰 강타 (0.12.2: 추가 피해 4.0 · 전용 강화 누적 +20)</li>
+ *   <li>{@code frost_bow} — [에고] 빙월궁 · 활 · BOW · 화살 불필요 자체 무한 · 얼음 연발(레이캐스트)/얼음 장판(Shift+좌클릭)</li>
+ *   <li>{@code jincheon} — [에고] 진천 · 검 · NETHERITE_SWORD · 사거리 +3.0 · 보조손 봉인/느린 공속(0.88회/초)/파쇄 허용 (0.12.2: 전용 강화 누적 +26)</li>
+ *   <li>{@code god_eater} — [에고] 갓이터 · 검 · NETHERITE_SWORD · 사거리 +2.0 · 나약함/둔화 평타/부식의 참격/포식 (0.12.2: +10% · 사거리 +2.0)</li>
  * </ul>
  *
  * <p>모든 무기는 {@code roymc:ego_id}·{@code roymc:ego_level}·{@code roymc:ego_uid}·
@@ -27,7 +27,7 @@ public enum EgoWeapon {
             "fire", "ego_sword_01", "flame_path", "flame_whirlwind", "sword", 2.0, 20),
     THUNDER_AXE("thunder_axe", WeaponCategory.AXE_MACE, "도끼", Material.NETHERITE_AXE,
             "<gradient:#38bdf8:#1d4ed8><bold>[에고] 천뢰부</bold></gradient>",
-            "thunder", "ego_thunder_axe_01", "chain_lightning", "thunder_strike", "weapon", 1.5, 20),
+            "thunder", "ego_thunder_axe_01", "chain_lightning", "thunder_strike", "weapon", 4.0, 20),
     FROST_BOW("frost_bow", WeaponCategory.BOW_CROSSBOW, "활", Material.BOW,
             "<gradient:#bae6fd:#3b82f6><bold>[에고] 빙월궁</bold></gradient>",
             "frost", "ego_frost_bow_01", "frost_burst", "frost_field", "weapon", 0.0, 20),
@@ -139,15 +139,32 @@ public enum EgoWeapon {
         return defaultRequiredLevel;
     }
 
-    /** 타격 사거리 보너스 기본값(블록) — 적염도 2.0 · 천뢰부 1.5 · 빙월궁 0.0 · 진천 3.0 · 갓이터 3.0. */
+    /** 타격 사거리 보너스 기본값(블록) — 적염도 2.0 · 천뢰부 1.5 · 빙월궁 0.0 · 진천 3.0 · 갓이터 2.0(0.12.2). */
     public double defaultReachBonus() {
         return switch (this) {
             case FLAME_SWORD -> 2.0;
             case THUNDER_AXE -> 1.5;
             case FROST_BOW -> 0.0;
             case JINCHEON -> 3.0;
-            case GOD_EATER -> 3.0;
+            case GOD_EATER -> 2.0;
         };
+    }
+
+    /**
+     * 0.12.2 전용 강화 단계별 공격력 증가분 기본값 (0→1, 1→2, 2→3, 3→4, 4→5).
+     * 진천 +2/+3/+5/+7/+9(누적 +26) · 천뢰부 +1/+2/+4/+5/+8(누적 +20) · 나머지 3종 +1/+2/+3/+4/+6(누적 +16).
+     */
+    public int[] defaultEnhanceStepBonuses() {
+        return switch (this) {
+            case JINCHEON -> new int[]{2, 3, 5, 7, 9};
+            case THUNDER_AXE -> new int[]{1, 2, 4, 5, 8};
+            default -> new int[]{1, 2, 3, 4, 6};
+        };
+    }
+
+    /** 0.12.2: 갓이터 나약함 대상 추가 피해 배율 기본값 (+10%). */
+    public double defaultWeaknessBonusMultiplier() {
+        return this == GOD_EATER ? 1.10 : 1.0;
     }
 
     public boolean isBow() {

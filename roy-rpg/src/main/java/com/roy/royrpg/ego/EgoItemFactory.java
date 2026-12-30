@@ -392,23 +392,26 @@ public final class EgoItemFactory {
         double radius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "radius", 3.0);
         double strikeDamage = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "damage", 8.0);
         int shockTicks = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_THUNDER_STRIKE, "slow-ticks", 20);
+        double bonusDamage = c.egoAttackBonusDamage(egoId);
         lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_CHAIN_LIGHTNING) + "</gold> <gray>— 최대 "
                 + maxTargets + "명 연쇄 · " + trimNumber(stepTicks * 0.05) + "초 간격 · 피해 " + trimNumber(chainDamage) + "</gray>");
         lore.add("<gold>[우클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_THUNDER_STRIKE) + "</gold> <gray>— 바라보는 곳에 벼락 (반경 "
                 + trimNumber(radius) + " · 피해 " + trimNumber(strikeDamage) + " · 둔화 " + trimNumber(shockTicks * 0.05) + "초)</gray>");
-        lore.add("<gray>일반 공격: 짧은 감전 (둔화 0.6초 + 추가 피해)</gray>");
+        lore.add("<gray>일반 공격: 짧은 감전 (둔화 " + trimNumber(c.egoWeaponInt(egoId, "attack.shock-ticks", 12) * 0.05)
+                + "초) · 추가 피해 +" + trimNumber(bonusDamage) + "</gray>");
     }
 
     private void appendFrostLore(List<String> lore, String egoId, RpgConfig c) {
         int volley = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "shots", 3);
         int interval = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "interval-ticks", 2);
+        double burstDamage = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "damage", 6.0);
         double fieldSec = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "duration-seconds", 3.5);
         double fieldRadius = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_FIELD, "radius", 3.0);
-        lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FROST_BURST) + "</gold> <gray>— 조준선 일직선 "
-                + volley + "연발 (" + trimNumber(interval * 0.05) + "초 간격)</gray>");
+        lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FROST_BURST) + "</gold> <gray>— 조준선 냉기 광선 "
+                + volley + "연발 (" + trimNumber(interval * 0.05) + "초 간격 · 피해 " + trimNumber(burstDamage) + " × " + volley + " · 둔화)</gray>");
         lore.add("<gold>[Shift+좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_FROST_FIELD) + "</gold> <gray>— 명중 지점에 "
-                + trimNumber(fieldSec) + "초 서리 장판 (반경 " + trimNumber(fieldRadius) + ")</gray>");
-        lore.add("<gray>일반 공격: 화살 불필요 · 얼음 화살 (서리 + 둔화)</gray>");
+                + trimNumber(fieldSec) + "초 서리 장판 (반경 " + trimNumber(fieldRadius) + " · 대폭 둔화)</gray>");
+        lore.add("<gray>일반 공격: 우클릭 시위 당기기(화살 불필요) · 얼음 화살 (서리 + 둔화)</gray>");
     }
 
     private void appendJincheonLore(List<String> lore, String egoId, RpgConfig c) {
@@ -434,7 +437,7 @@ public final class EgoItemFactory {
         double maxStored = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_DEVOUR, "max-stored-heal", 20.0);
         double weakSec = c.egoWeaponInt(egoId, "attack.weakness-ticks", 50) * 0.05;
         double slowSec = c.egoWeaponInt(egoId, "attack.slowness-ticks", 50) * 0.05;
-        double bonusPct = (Math.max(1.0, c.egoWeaponDouble(egoId, "attack.weakness-bonus-multiplier", 1.15)) - 1.0) * 100.0;
+        double bonusPct = (Math.max(1.0, c.egoWeaponDouble(egoId, "attack.weakness-bonus-multiplier", 1.10)) - 1.0) * 100.0;
         lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_CORROSIVE_SLASH) + "</gold> <gray>— 전방 "
                 + range + "블록 부채꼴 · 시듬 " + trimNumber(witherSec) + "초 · 피해 " + trimNumber(slashDamage) + "</gray>");
         lore.add("<gold>[우클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_DEVOUR) + "</gold> <gray>— 입힌 피해의 "
@@ -496,7 +499,7 @@ public final class EgoItemFactory {
     }
 
     /**
-     * 0.11.0 진천 전용 장비 속성: 느린 공속(-3.35 → 초당 0.65회) + 높은 기본 공격력(+11 → 기본 12).
+     * 0.11.0 진천 전용 장비 속성: 느린 공속(-3.12 → 초당 0.88회 · 0.12.2) + 높은 기본 공격력(+11 → 기본 12).
      * 다른 에고 무기는 기본 바닐라(재료) 속성을 그대로 씁니다.
      */
     private void applyWeaponAttributes(ItemMeta meta, String egoId) {
@@ -516,7 +519,7 @@ public final class EgoItemFactory {
             // 무시
         }
         double damageModifier = cfg().egoWeaponDouble(egoId, "attack.damage-modifier", 11.0);
-        double speedModifier = cfg().egoWeaponDouble(egoId, "attack.attack-speed-modifier", -3.35);
+        double speedModifier = cfg().egoWeaponDouble(egoId, "attack.attack-speed-modifier", -3.12);
         meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(
                 MODIFIER_JINCHEON_DAMAGE, damageModifier,
                 AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
@@ -546,7 +549,7 @@ public final class EgoItemFactory {
                     "<gray>강화 실패 시에도 1개가 소모되며, 단계는 내려가지 않습니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");
             default -> List.of(
-                    "<gray>대장장이에게 가져가면 <white>에고 무기 4종</white> 중 하나를 만듭니다.</gray>",
+                    "<gray>대장장이에게 가져가면 <white>에고 무기 5종</white> 중 하나를 만듭니다.</gray>",
                     "<gray>제작 비율: 재료 <yellow>" + costWeapon + "개</yellow> → 에고 무기 1자루</gray>",
                     "<gray>무한의 탑 10층 최초 돌파 보상으로 받습니다.</gray>",
                     "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type)</dark_gray>");

@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -149,7 +150,7 @@ public final class EgoNpcGui implements Listener {
         inventory.setItem(SLOT_INFO, ItemUtil.create(Material.BLAZE_POWDER, 1,
                 "<gold><bold>⚒ 대장장이</bold></gold>",
                 List.of("<gray>에고 무기 5종을 만들고, 파편을 모아 <white>각성석</white>으로 바꿔 줍니다.</gray>",
-                        "<dark_gray>적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터</dark_gray>",
+                        "<dark_gray>에고 무기 5종 제작 · 각성석 교환</dark_gray>",
                         SEPARATOR,
                         "<gray>보유 재료: <yellow>" + materials + "개</yellow></gray>",
                         "<gray>보유 파편: <light_purple>" + fragments + "개</light_purple></gray>",
@@ -178,9 +179,13 @@ public final class EgoNpcGui implements Listener {
             } else {
                 lore.add("<red>재료가 부족합니다.</red>");
             }
-            inventory.setItem(SLOT_CRAFT_WEAPONS[i], ItemUtil.create(icon, 1,
+            // 0.12.2: 제작 칸 아이콘에도 실제 에고 무기 item_model(tier0: roymc:ego_*)을 적용합니다.
+            // ( 전에는 ItemUtil.create(재료, 1, ...)만 써서 바닐라 네더라이트 그림이 나왔습니다 )
+            ItemStack craftIcon = ItemUtil.create(icon, 1,
                     "<gold><bold>⚔ " + weaponName + " 제작</bold></gold>",
-                    lore, canCraft && enabled, -1, false, Map.of()));
+                    lore, canCraft && enabled, -1, false, Map.of());
+            applyItemModel(craftIcon, cfg().egoItemModel(id, 0));
+            inventory.setItem(SLOT_CRAFT_WEAPONS[i], craftIcon);
         }
 
         boolean canExchange = fragments >= exchangeCost;
@@ -233,6 +238,20 @@ public final class EgoNpcGui implements Listener {
 
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>대장장이 창을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
+    }
+
+    /** 0.12.2: GUI 아이콘에 item_model 키를 적용합니다 (리소스팩 미적용 시에는 바닐라 그림 그대로). */
+    private static ItemStack applyItemModel(ItemStack stack, String modelKey) {
+        if (stack == null || modelKey == null || modelKey.isBlank()) {
+            return stack;
+        }
+        NamespacedKey key = NamespacedKey.fromString(modelKey.trim());
+        ItemMeta meta = stack.getItemMeta();
+        if (key != null && meta != null) {
+            meta.setItemModel(key);
+            stack.setItemMeta(meta);
+        }
+        return stack;
     }
 
     /** 아이템 원본 lore 끝에 OP 무료 테스트 안내를 덧붙입니다. (아이콘은 실제 지급 아이템과 같은 모양) */

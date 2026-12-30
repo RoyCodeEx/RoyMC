@@ -1,5 +1,15 @@
 # ============================================================
-#  RoyRPG 0.12.1 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.12.2 설정 (Paper 26.3 / Java 25)
+#  - 0.12.2 변경(기본값): 빙월궁·진천 피드백 + 에고 5종 밸런스 + 대장장이 NPC/블록 개편
+#      · 빙월궁 화살 0개 버그 수정: 빙월궁을 주손에 들고 있는 동안 PDC 태그 임시 화살 1개 사전 유지(발사 후 다음 틱 보충 · 다른 무기/실제 화살/사망/종료 시 즉시 회수 · 드롭/이동/줍기 차단)
+#      · 빙월궁 좌클릭 얼음 연발(frost-burst): 화살 엔티티 없이 조준선 레이캐스트 + 냉기 파티클 광선 3연발(피해 6.0 × 3 · 적중 시 소량 둔화 30틱) — range · hit-radius · slow-ticks/slow-amplifier 추가
+#      · 빙월궁 2번 스킬 얼음 장판은 Shift+좌클릭 — HUD·액션바·안내 문구 표기 정정({key_first}/{key_second}) · 장판 파티클 강화(이중 DUST 링 #E0F2FE/#38BDF8/#FFFFFF · SNOWFLAKE 소용돌이 · 상승 서리 기둥 · 착탄 폭발 파편)
+#      · 진천: 스킬명 충격파/천붕격 표기 정상화 · 모루/종소리 제거 → 저음 대검 사운드(아이언 골렘 피격 + 강타 + 낮은 폭발)
+#      · 밸런스: 진천 attack-speed-modifier -3.35 → -3.12(0.88회/초) + 전용 강화 누적 +26(2/3/5/7/9) · 천뢰부 bonus-damage 1.5 → 4.0 + 전용 강화 누적 +20(1/2/4/5/8) · 갓이터 weakness-bonus-multiplier 1.15 → 1.10 · reach-bonus 3.0 → 2.0
+#      · 대장장이 GUI 제작 칸 5개에 실제 item_model(tier0) 적용 · 강화 모루 공용 문구(적염도 하드코딩 제거)
+#      · 대장장이 NPC: 호버/우클릭해도 창을 열지 않고 서 있기만 · /royrpg ego setnpcname <이름> (MiniMessage·& 색상·공백 · DB royrpg_ego_settings 영구 저장)
+#      · 아무 블록 등록: /royrpg ego setblock | removeblock | blockinfo → 등록 블록 그냥 우클릭(Shift 불필요)으로 대장장이 GUI (바닐라 블록 동작 취소 · ego.block.enabled)
+#      · config-version 16 → 17 (0.12.1 config는 config-v0.12.1.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.12.1 변경(기본값): 일일 퀘스트 날짜 시드 상관 버그 수정 + 슬롯 2 하루 1회 무료 리롤
 #      · 시드: Objects.hash(uuid, questDay) → SHA-256(uuid:questDay:salt) 앞 8바이트 long (연속 날짜끼리 뽑기가 뭉치던 문제 수정 · 이미 DB에 저장된 오늘의 퀘스트는 그대로 유지)
 #      · 리롤: quests.daily.reroll-enabled(true) · reroll-limit(1) · reroll-op-bypass-limit(true — OP는 횟수 제한 무시)
@@ -109,7 +119,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 16
+config-version: 17
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -187,12 +197,12 @@ skills:
     toggle-off-pitch: 0.8
     cancel-pitch: 0.8
     # F 커맨드 체인 HUD/액션바 형식 (skills.hud.actionbar-enabled: true일 때 액션바로 표시)
-    #  공통 자리표시자: {first}(좌클릭 1번 스킬) {second}(우클릭 2번 스킬) {third} {category} {level} {unlock1} {unlock2} {seconds}
+    # 공통 자리표시자: {first}(좌클릭 1번 스킬) {second}(Shift+좌클릭 2번 스킬 — 빙월궁만 Shift+좌 · 나머지는 우클릭) {third} {category} {level} {unlock1} {unlock2} {seconds} {key_first} {key_second}
     #    - {first}/{second}: 스킬 이름 (미해금이면 "발도 Lv.12", 쿨타임이면 "검기 (3.2초)")
     #    - {seconds}: 대기 중 남은 시간(대기 중 HUD) 또는 window-ms 초(대기 전 안내)
     format-off: "<gray>✦ 스킬 모드 OFF</gray> <dark_gray>·</dark_gray> <gray>Shift+F 2번으로 켜기</gray>"
-    format-on: "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 → [좌] {first} / [우] {second}</gray>"
-    format-armed: "<yellow>▶</yellow> <white>[좌] {first}</white> <dark_gray>·</dark_gray> <white>[우] {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>"
+    format-on: "<aqua>✦ 스킬 모드 ON</aqua> <dark_gray>·</dark_gray> <gray>[F] 선택 → {key_first} {first} / {key_second} {second}</gray>"
+    format-armed: "<yellow>▶</yellow> <white>{key_first} {first}</white> <dark_gray>·</dark_gray> <white>{key_second} {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>"
   # 직접 타격 스킬(검기·발도·분쇄)의 PvP 허용 / 범위 넉백(대지 강타·회오리)의 PvP 허용
   pvp-allow-direct: true
   pvp-allow-aoe: false
@@ -1232,8 +1242,8 @@ ego:
         enabled: true
         interval-ticks: 10
       attack:
-        # 일반 공격 추가 피해 (강화 공격력 보너스와 합산)
-        bonus-damage: 1.5
+        # 일반 공격 추가 피해 (강화 공격력 보너스와 합산) — 0.12.2: 1.5 → 4.0 (0강 10 + 4.0 = 14.0 · 5강 14.0 + 20 = 34.0)
+        bonus-damage: 4.0
         # 짧은 감전 — 0.5~1초 SLOWNESS 둔화 (20틱 = 1초)
         shock-ticks: 12
         shock-amplifier: 0
@@ -1262,8 +1272,8 @@ ego:
           slow-amplifier: 0
       enhance:
         max-level: 5
-        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
-        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus) — 0.12.2 천뢰부 전용 표
+        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +7 · 4강 +12 · 5강 +20 (확률은 기존 90/75/55/35/20% 동일)
         table:
           "0":
             chance: 0.90
@@ -1273,13 +1283,13 @@ ego:
             attack-bonus: 2
           "2":
             chance: 0.55
-            attack-bonus: 3
+            attack-bonus: 4
           "3":
             chance: 0.35
-            attack-bonus: 4
+            attack-bonus: 5
           "4":
             chance: 0.20
-            attack-bonus: 6
+            attack-bonus: 8
         # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
         cooldown-reduction-per-level: 0.05
         # 강화 시도 1회당 소모하는 각성석 수
@@ -1312,15 +1322,22 @@ ego:
         slow-ticks: 40
         slow-amplifier: 0
       skills:
-        # 좌클릭 — 얼음 연발: 조준선 일직선(낙차 최소화 · gravity off) 2틱 간격 3연발
+        # 좌클릭 — 얼음 연발: 0.12.2 화살 엔티티 없이 조준선 레이캐스트 + 냉기 파티클 광선 3연발 (적중 시 소량 둔화)
+        #   · DUST #E0F2FE/#38BDF8/#FFFFFF + SNOWFLAKE · 화살 엔티티 0개
         frost-burst:
           cooldown-seconds: 8.0
           shots: 3
           interval-ticks: 2
-          arrow-speed: 2.6
+          # 조준선 레이캐스트 최대 거리(블록)
+          range: 24.0
+          # 레이캐스트 두께(엔티티 판정 여유)
+          hit-radius: 0.55
           damage: 6.0
-          gravity: false
+          # 적중 시 소량 둔화 (30틱 = 1.5초 · amplifier 0)
+          slow-ticks: 30
+          slow-amplifier: 0
         # Shift+좌클릭 — 얼음 장판: 조준선 일직선 장판 화살 → 명중(적/블록) 위치에 서리 장판 3.5초
+        #   · 0.12.2 파티클 강화: 이중 DUST 링(#E0F2FE/#38BDF8/#FFFFFF) + SNOWFLAKE 소용돌이 + 상승 서리 기둥 + 착탄 폭발 파편
         frost-field:
           cooldown-seconds: 15.0
           arrow-speed: 2.2
@@ -1377,9 +1394,9 @@ ego:
       attack:
         # 일반 공격 추가 피해 (강화 공격력 보너스와 합산)
         bonus-damage: 4.0
-        # 장비 공격력/공속 모디파이어 (플레이어 기본 1 + 11 = 기본 12 피해 · 4.0 - 3.35 = 초당 0.65회 느린 공속)
+        # 장비 공격력/공속 모디파이어 (플레이어 기본 1 + 11 = 기본 12 피해 · 0.12.2: 4.0 - 3.12 = 초당 0.88회 느린 공속)
         damage-modifier: 11.0
-        attack-speed-modifier: -3.35
+        attack-speed-modifier: -3.12
         # 피해 일부 방어무시 — 방어도(ARMOR) 감소분의 30%를 무시
         armor-ignore-ratio: 0.30
         # 휩쓸기 기본 탑재 — 맞은 대상 주변으로 피해 확산
@@ -1407,32 +1424,32 @@ ego:
           pull-vertical: 0.08
       enhance:
         max-level: 5
-        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
-        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus) — 0.12.2 진천 전용 표
+        # 누적 공격력: 0강 +0 · 1강 +2 · 2강 +5 · 3강 +10 · 4강 +17 · 5강 +26 (확률은 기존 90/75/55/35/20% 동일)
         table:
           "0":
             chance: 0.90
-            attack-bonus: 1
+            attack-bonus: 2
           "1":
             chance: 0.75
-            attack-bonus: 2
+            attack-bonus: 3
           "2":
             chance: 0.55
-            attack-bonus: 3
+            attack-bonus: 5
           "3":
             chance: 0.35
-            attack-bonus: 4
+            attack-bonus: 7
           "4":
             chance: 0.20
-            attack-bonus: 6
+            attack-bonus: 9
         # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
         cooldown-reduction-per-level: 0.05
         # 강화 시도 1회당 소모하는 각성석 수
         stone-cost: 1
     # ------------------------------------------------------------------
-    # 0.12.0 갓이터 (god_eater · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +3.0)
+    # 0.12.0 갓이터 (god_eater · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +2.0 — 0.12.2: 3.0 → 2.0 · 나약함 +10%)
     #   - 기본 공격력: 네더라이트 검 8 + bonus-damage 1.0 = 9.0 (적염도 10.0보다 1 낮음 · 강화 증가량은 기존 90/75/55/35/20% · +1/+2/+3/+4/+6과 동일)
-    #   - 평타: 나약함 + 둔화 2.5초 · 나약함 대상 +15% · 좌클릭=부식의 참격 / 우클릭=포식
+    #   - 평타: 나약함 + 둔화 2.5초 · 나약함 대상 +10% · 좌클릭=부식의 참격 / 우클릭=포식
     # ------------------------------------------------------------------
     god_eater:
       enabled: true
@@ -1443,7 +1460,7 @@ ego:
         tier0: "roymc:ego_god_eater_01"
         tier1: "roymc:ego_god_eater_01_t1"
         tier2: "roymc:ego_god_eater_01_t2"
-      reach-bonus: 3.0
+      reach-bonus: 2.0
       aura:
         enabled: true
         interval-ticks: 10
@@ -1456,8 +1473,8 @@ ego:
         # 평타 둔화(SLOWNESS) — 50틱 = 2.5초
         slowness-ticks: 50
         slowness-amplifier: 0
-        # 이미 나약함이 걸린 대상을 갓이터로 때릴 때 피해 배율 (+15% 추가 피해)
-        weakness-bonus-multiplier: 1.15
+        # 이미 나약함이 걸린 대상을 갓이터로 때릴 때 피해 배율 (0.12.2: +15% → +10% 추가 피해)
+        weakness-bonus-multiplier: 1.10
         # 플레이어 대상(PvP)에도 평타 효과·포식 누적을 적용할지
         affect-players: false
       skills:
@@ -1522,11 +1539,13 @@ ego:
     enabled: true
     # Citizens 없이 RoyRPG가 직접 소환하는 무적·무음 고정 NPC
     type: "VILLAGER"
+    # 기본 이름 — 0.12.2부터 /royrpg ego setnpcname <이름> 으로 바꾸면 DB(royrpg_ego_settings)에 영구 저장됩니다.
     name: "<gold><bold>⚒ 대장장이</bold></gold>"
-    # 0.10.3: true(기본)면 Shift(웅크리기)를 누른 상태에서 우클릭해야 대장장이 GUI를 엽니다.
-    #   - 커서만 올려도 오는 호버 이벤트(PlayerInteractAtEntityEvent)로 GUI가 열리는 현상을 막습니다.
-    #   - false면 예전처럼 Shift 없이 우클릭해도 열립니다. (키가 없어도 기본값 true)
-    require-sneak: true
+    # 0.12.2: 대장장이 NPC는 호버/우클릭해도 창을 열지 않고 서 있기만 합니다.
+    #   대장장이 창은 아래 ego.block 으로 등록한 블록을 그냥 우클릭(Shift 불필요)해서 엽니다.
+  block:
+    # 0.12.2: /royrpg ego setblock 으로 등록한 블록(종류 제한 없음)을 우클릭하면 바닐라 블록 동작 대신 대장장이 GUI를 엽니다.
+    enabled: true
   anvil:
     # /royrpg ego setanvil 로 등록한 모루 우클릭 시 바닐라 모루 대신 에고 강화 전용 GUI를 엽니다
     enabled: true
@@ -1551,8 +1570,8 @@ messages:
   skill-chain-on: "<aqua>✦ 스킬 모드 <bold>ON</bold></aqua> <gray>— F → 좌클릭(1번 스킬) · 우클릭(2번 스킬) · F는 보류</gray>"
   skill-chain-off: "<gray>✦ 스킬 모드 <bold>OFF</bold></gray> <gray>— Shift+F 2번으로 켜기 · F는 손 바꾸기 그대로</gray>"
   skill-chain-shift-hint: "<yellow>Shift+F 한 번 더</yellow> <gray>→ 스킬 모드</gray> <white>{next}</white> <gray>전환</gray>"
-  skill-chain-deferred: "<gray>F→F 스킬은 아직 보류 중입니다.</gray> <gray>→ <white>좌클릭 {first}</white> · <white>우클릭 {second}</white></gray>"
-  skill-chain-armed-hint: "<yellow>▶</yellow> <white>[좌] {first}</white> <dark_gray>·</dark_gray> <white>[우] {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>"
+  skill-chain-deferred: "<gray>F→F 스킬은 아직 보류 중입니다.</gray> <gray>→ <white>{key_first} {first}</white> · <white>{key_second} {second}</white></gray>"
+  skill-chain-armed-hint: "<yellow>▶</yellow> <white>{key_first} {first}</white> <dark_gray>·</dark_gray> <white>{key_second} {second}</white> <dark_gray>·</dark_gray> <gray>[F] 보류 ({seconds}초)</gray>"
   skill-chain-direct-mode: "<gray>현재 입력 모드는 <white>direct</white>입니다. <white>skills.input-mode: \"f_chain\"</white>일 때 사용할 수 있습니다.</gray>"
   skill-no-ammo: "<red>사용할 화살이 없습니다.</red>"
   skill-no-crossbow-arrow: "<red>석궁에 장전된 화살이 없습니다.</red>"
@@ -1751,7 +1770,7 @@ messages:
   tower-reset-done: "<green>{player}의 무한의 탑 기록(도전 횟수·체크포인트·최고 층수·코인 캡·최초 돌파)을 초기화했습니다.</green>"
   tower-fragment-drop: "<gold>✦ 각성석 파편 {amount}개가 떨어졌습니다!</gold> <gray>{player} 님이 획득했습니다.</gray>"
   # ---- 0.10.0 화염 에고 무기 ----
-  ego-usage-admin: "<yellow>/royrpg ego <setnpc|removenpc|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|material|fragment|stone> [수량] [강화단계]|status></yellow>"
+  ego-usage-admin: "<yellow>/royrpg ego <setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status></yellow>"
   ego-disabled: "<gray>에고 무기 기능이 비활성화되어 있습니다.</gray>"
   ego-bound: "<gold>✦ {item}</gold> 이(가) <white>{player}</white> 님에게 귀속되었습니다. <gray>(미귀속 상태에서 처음 사용)</gray>"
   ego-denied-not-owner: "<red>이것은 <white>{owner}</white> 님의 에고 무기입니다.</red> <gray>다른 플레이어는 사용할 수 없습니다.</gray>"
@@ -1789,7 +1808,15 @@ messages:
   ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]</yellow>"
   ego-npc-set: "<green>대장장이 NPC를 이 위치에 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
   ego-npc-removed: "<gray>등록된 대장장이 NPC를 제거했습니다.</gray>"
-  ego-npc-sneak-hint: "<yellow>Shift + 우클릭</yellow> <gray>으로 대장장이를 엽니다</gray>"
+  ego-npc-name-set: "<green>대장장이 NPC 이름을 <white>{name}</white>(으)로 설정했습니다.</green> <gray>(영구 저장 · 서버 재시작 후에도 유지)</gray>"
+  ego-npc-name-usage: "<yellow>/royrpg ego setnpcname <이름></yellow> <gray>(MiniMessage 색상·& 색상 코드·공백 지원 · 예: /royrpg ego setnpcname <gold>대장장이</gold>)</gray>"
+  ego-block-set: "<green>바라보는 블록을 대장장이 블록으로 등록했습니다.</green> <gray>({world} {x}, {y}, {z} · {block})</gray> <yellow>이제 그 블록을 그냥 우클릭하면 대장장이 창이 열립니다.</yellow>"
+  ego-block-no-target: "<red>바라보는 블록이 없습니다.</red> <gray>(6칸 이내의 블록을 바라보고 다시 시도하세요)</gray>"
+  ego-block-removed: "<gray>등록된 대장장이 블록을 해제했습니다.</gray>"
+  ego-block-not-set: "<gray>등록된 대장장이 블록이 없습니다.</gray> <yellow>/royrpg ego setblock</yellow>"
+  ego-block-info: "<gray>대장장이 블록: <white>{location}</white> · 종류 <white>{block}</white></gray> <gray>(그냥 우클릭하면 열립니다)</gray>"
+  ego-status-npc-name: "<gray>대장장이 NPC 이름: <white>{name}</white></gray>"
+  ego-status-block: "<gray>대장장이 블록: <white>{block}</white></gray>"
   ego-npc-not-set: "<gray>등록된 대장장이 NPC가 없습니다.</gray>"
   ego-anvil-set: "<green>강화 모루를 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
   ego-anvil-not-anvil: "<red>바라보는 블록이 모루(ANVIL/CHIPPED_ANVIL/DAMAGED_ANVIL)가 아닙니다.</red>"

@@ -177,6 +177,32 @@ public final class SkillHudService {
         String skillName = SkillService.skillDisplayName(skillId);
         int level = plugin.weaponProficiency().level(id, category);
         int unlockSelected = cfg.skillUnlockLevel(slot.index() + 1);
+        // 0.12.2: 에고 무기를 들고 있으면 direct 모드 HUD도 그 무기의 스킬 이름·쿨타임을 표시합니다.
+        com.roy.royrpg.ego.EgoWeapon egoDef = heldEgoWeapon(player, cfg);
+        boolean egoHeld = egoDef != null;
+        if (egoHeld) {
+            String firstKey = egoDef.skillFirst();
+            String secondKey = egoDef.skillSecond();
+            String selectedKey = slot == SkillSlot.FIRST ? firstKey : secondKey;
+            String otherKey = slot == SkillSlot.FIRST ? secondKey : firstKey;
+            skillId = selectedKey;
+            skillName = plugin.egoService().items().skillDisplayName(selectedKey);
+            String otherNameEgo = plugin.egoService().items().skillDisplayName(otherKey);
+            boolean cooling = plugin.skillCooldowns().isCooling(player, selectedKey);
+            Map<String, String> phEgo = new HashMap<>();
+            phEgo.put("skill", skillName);
+            phEgo.put("other", otherNameEgo);
+            phEgo.put("category", category.displayName());
+            phEgo.put("slot", String.valueOf(slot.index() + 1));
+            phEgo.put("other_slot", String.valueOf((slot == SkillSlot.FIRST ? SkillSlot.SECOND : SkillSlot.FIRST).index() + 1));
+            phEgo.put("seconds", String.format("%.1f", plugin.skillCooldowns().remainingSeconds(player, selectedKey)));
+            phEgo.put("key", cfg.skillSwitchPreset(category).displayName());
+            phEgo.put("level", String.valueOf(level));
+            phEgo.put("unlock", String.valueOf(unlockSelected));
+            phEgo.put("key_first", "[좌]");
+            phEgo.put("key_second", egoDef.isBow() ? "[Shift+좌]" : "[우]");
+            return fill(applyBowKeyLabels(cooling ? cfg.skillHudFormatCooldown() : cfg.skillHudFormatReady(), egoDef.isBow()), phEgo);
+        }
 
         if (!player.isOp() && level < unlockSelected) {
             return fill(cfg.skillHudFormatLocked(), Map.of(
@@ -215,6 +241,10 @@ public final class SkillHudService {
         UUID id = player.getUniqueId();
         Map<String, String> ph = new HashMap<>();
         ph.put("category", category.displayName());
+        com.roy.royrpg.ego.EgoWeapon egoDef = heldEgoWeapon(player, cfg);
+        boolean bow = egoDef != null && egoDef.isBow();
+        ph.put("key_first", "[좌]");
+        ph.put("key_second", bow ? "[Shift+좌]" : "[우]");
         if (!plugin.skillChain().isEnabled(id)) {
             return fill(cfg.fChainFormatOff(), ph);
         }
@@ -229,10 +259,38 @@ public final class SkillHudService {
         if (plugin.skillChain().isArmed(id, now)) {
             long remaining = plugin.skillChain().armedRemainingMillis(player, now);
             ph.put("seconds", String.format("%.1f", Math.max(0.0, remaining / 1000.0)));
-            return fill(cfg.fChainFormatArmed(), ph);
+            return fill(applyBowKeyLabels(cfg.fChainFormatArmed(), bow), ph);
         }
         ph.put("seconds", String.format("%.1f", cfg.fChainWindowMillis() / 1000.0));
-        return fill(cfg.fChainFormatOn(), ph);
+        return fill(applyBowKeyLabels(cfg.fChainFormatOn(), bow), ph);
+    }
+
+    /**
+     * 0.12.2: 빙월궁은 우클릭 스킬이 없고 2번 스킬이 {@code Shift+좌클릭}이므로,
+     * HUD·안내 문구의 {@code [우]} / {@code 우클릭} 표기를 구식 템플릿에서도 정확히 바로잡습니다.
+     * (새 기본 템플릿은 {@code {key_first}}/{@code {key_second}} 자리표시자를 씁니다)
+     */
+    public static String applyBowKeyLabels(String template, boolean bow) {
+        if (template == null || !bow) {
+            return template;
+        }
+        return template.replace("[우]", "[Shift+좌]").replace("우클릭", "Shift+좌클릭");
+    }
+
+    /** 0.12.2: 주손에 든 에고 무기(활성 상태)의 정의, 없으면 null. */
+    private com.roy.royrpg.ego.EgoWeapon heldEgoWeapon(Player player, RpgConfig cfg) {
+        if (player == null || plugin.egoService() == null || player.getInventory() == null) {
+            return null;
+        }
+        org.bukkit.inventory.ItemStack hand = player.getInventory().getItemInMainHand();
+        if (!plugin.egoService().items().isEgoWeapon(hand)) {
+            return null;
+        }
+        String egoId = plugin.egoService().items().egoId(hand);
+        if (egoId == null || !cfg.egoWeaponEnabled(egoId)) {
+            return null;
+        }
+        return com.roy.royrpg.ego.EgoWeapon.byId(egoId);
     }
 
     /** 대기 HUD용 스킬 이름. 미해금이면 {@code 이름 Lv.N}, 쿨타임 중이면 {@code 이름 (3.2초)}. */
