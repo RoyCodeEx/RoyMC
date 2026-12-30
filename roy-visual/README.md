@@ -1,17 +1,17 @@
-# roy-visual — RoyVisual 0.1.1 (Paper 26.3 / Java 25)
+# roy-visual — RoyVisual 0.2.0 (Paper 26.3 / Java 25)
 
-`RoyMC` 모노레포의 3차 모듈입니다. **계절 파티클**과 RoyRPG가 발행하는 **Frontier Wave 연출**, **무한의 탑 연출**을 담당합니다.
+`RoyMC` 모노레포의 3차 모듈입니다. **계절 파티클**과 RoyRPG가 발행하는 **Frontier Wave 연출**, **무한의 탑 연출**, **에고 스킬·강화 연출**을 담당합니다.
 연출은 타이틀·파티클·사운드만 실행하며 게임 상태(웨이브·탑 진행)는 판단하지 않습니다.
 
 | 항목 | 내용 |
 |---|---|
 | 모듈 이름 | `roy-visual` (Gradle 프로젝트 `:roy-visual`) |
 | 플러그인 이름 (`plugin.yml` `name`) | **RoyVisual** |
-| 현재 버전 | **0.1.1** (`roy-visual/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
+| 현재 버전 | **0.2.0** (`roy-visual/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
 | 의존 | `compileOnly(project(":roy-core"))`, `compileOnly(project(":roy-rpg"))`, `plugin.yml`의 `depend: [RoyCore]` + `softdepend: [RoyRPG]` |
-| 서버 설치 | `plugins/`에 `RoyCore-1.6.0.jar` · `RoyRPG-0.11.0.jar` · `RoyVisual-0.1.1.jar`를 함께 |
+| 서버 설치 | `plugins/`에 `RoyCore-1.7.1.jar` · `RoyRPG-0.12.1.jar` · `RoyVisual-0.2.0.jar`를 함께 |
 
-RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG가 있으면 Wave/Tower 연출 리스너가 함께 등록됩니다.
+RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG가 있으면 Wave/Tower/Ego 연출 리스너가 함께 등록됩니다.
 
 ---
 
@@ -35,6 +35,11 @@ RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG
 - 부활: 대상 `부활!` 타이틀 + 토템 소리 + `TOTEM_OF_UNDYING`, 부활시킨 사람(대상과 다를 때)은 종소리 + `HEART`.
 - 종료: 결과별 타이틀·사운드, `신기록!`이면 `FIREWORK`.
 
+### 에고 스킬·강화 연출 (RoyRPG `RoyEgo{Skill,Enhance}Event`, 0.2.0)
+- 스킬(`RoyEgoSkillEvent`): 시전자 위치 `origin + (0,1,0)`에 에고별 파티클 1회 버스트 — `flame_sword`=`FLAME` · `thunder_axe`=`ELECTRIC_SPARK` · `frost_bow`=`SNOWFLAKE` · `god_eater`=`SMOKE` · `jincheon` 포함 그 외=`CRIT`.
+- 강화(`RoyEgoEnhanceEvent`): `isSuccess()`가 `true`면 `FIREWORK`, `false`면 `SMOKE`를 플레이어 위치 `+1.5`에 1회 버스트.
+- 두 연출 모두 개인 토글(`on|low|off`)을 따르고, 파티클은 해당 플레이어에게만 표시됩니다.
+
 ### 개인 토글 (유지)
 - `/royvisual particles <on|low|off>` — 플레이어 PDC `royvisual:season_particles`에 저장(기본값 1).
   - `on`(1): 강화된 count 그대로. `low`(2): count의 1/2. `off`(0): 연출(타이틀·사운드·파티클) 0.
@@ -42,7 +47,36 @@ RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG
 
 ---
 
-## 2. 0.1.1 — Tower/Wave 파티클 3배 강화
+## 2. 0.2.0 — 에고 스킬·강화 연출
+
+`EgoVisualListener`가 RoyRPG의 에고 이벤트 2종을 받아 발동 순간 1회성 버스트를 추가합니다. RoyRPG의 기존 상시 오라(`EgoAuraService`)·스킬 자체 파티클(`EgoSkillService`)과 겹치지 않게 짧은 버스트만 얹습니다. `RoyVisualPlugin.onEnable()`의 RoyRPG 활성 블록에서 `new EgoVisualListener(this::effectToggle)`로 등록합니다(`RoyRPG` 미설치 단독 로드에서는 등록하지 않음).
+
+### 스킬 (`RoyEgoSkillEvent`)
+
+| 에고 무기 (`getEgoId()`) | 파티클 | on(1) count | low(2) count | off(0) |
+|---|---|---:|---:|---:|
+| `flame_sword` (적염도) | `FLAME` | 60 + 강화단계×15 | 20 + 강화단계×15 | 0 |
+| `thunder_axe` (천뢰부) | `ELECTRIC_SPARK` | 60 + 강화단계×15 | 20 + 강화단계×15 | 0 |
+| `frost_bow` (빙월궁) | `SNOWFLAKE` | 60 + 강화단계×15 | 20 + 강화단계×15 | 0 |
+| `god_eater` (갓이터) | `SMOKE` | 60 + 강화단계×15 | 20 + 강화단계×15 | 0 |
+| `jincheon` (진천)·그 외 | `CRIT` | 60 + 강화단계×15 | 20 + 강화단계×15 | 0 |
+
+- 위치는 `getOrigin() + (0, 1, 0)`(시전자 위치), offset 1.2 · 0.8 · 1.2, extra 0.06.
+- `getSkillKey()` 10종(`flame_path` · `flame_whirlwind` · `chain_lightning` · `thunder_strike` · `frost_burst` · `frost_field` · `shockwave` · `cheonbung` · `corrosive_slash` · `devour`) 모두 같은 분기를 탑니다(파티클은 `getEgoId()` 기준).
+- `getLevel()`(강화 단계 0~5)이 높을수록 count가 커집니다.
+
+### 강화 (`RoyEgoEnhanceEvent`)
+
+| 결과 | 파티클 | on(1) | low(2) | off(0) |
+|---|---|---:|---:|---:|
+| 성공 (`isSuccess() == true`) | `FIREWORK` | 120 | 40 | 0 |
+| 실패 (`isSuccess() == false`) | `SMOKE` | 120 | 40 | 0 |
+
+- 위치는 플레이어 위치 `+ (0, 1.5, 0)`, offset 1.0 · 1.0 · 1.0, extra 0.08.
+
+---
+
+## 2-1. 0.1.1 — Tower/Wave 파티클 3배 강화
 
 `TowerVisualListener`·`WaveVisualListener`에 `PARTICLE_MULTIPLIER = 3`을 두고 모든 `spawnParticle` count를 3배로 올렸습니다. 개인 토글 가드(끄기 0, 줄이기 1/2)는 그대로입니다.
 
@@ -97,12 +131,13 @@ Tower/Wave 파티클 count는 설정 파일이 아니라 리스너의 `PARTICLE_
 ./gradlew clean build           # 3개 모듈 전체 (roy-core + roy-rpg + roy-visual)
 ```
 
-→ `roy-visual/build/libs/RoyVisual-0.1.1.jar`가 생성됩니다. Paper 26.3 서버 `plugins/`에 `RoyCore-1.6.0.jar` · `RoyRPG-0.11.0.jar`와 함께 넣고 서버를 재시작하세요. jar는 저장소에 커밋하지 않습니다(zip 미생성).
+→ `roy-visual/build/libs/RoyVisual-0.2.0.jar`가 생성됩니다. Paper 26.3 서버 `plugins/`에 `RoyCore-1.7.1.jar` · `RoyRPG-0.12.1.jar`와 함께 넣고 서버를 재시작하세요. jar는 저장소에 커밋하지 않습니다(zip 미생성).
 
 ---
 
 ## 5. 변경 이력
 
+- **0.2.0 (2026-12-30)** — 에고 스킬·강화 연출 추가(`EgoVisualListener`, `RoyEgoSkillEvent`·`RoyEgoEnhanceEvent`, 개인 토글 on/low/off). `roy-core/` · `roy-rpg/` · `resourcepack/` 무변경. 자동 검증: Paper 26.3 build 278 T015Test **73/73 ALL PASS**, 예외 0건.
 - **0.1.1 (2026-12-29)** — Tower/Wave 연출 파티클 count 3배 강화(`PARTICLE_MULTIPLIER = 3`, 개인 토글 유지). `roy-core/` · `roy-rpg/` · `resourcepack/` 무변경. 자동 검증: Paper 26.3 build 278 T014Test **67/67 ALL PASS**, 예외 0건.
 - **Tower 연출 (2026-12-28, 0.1.0 유지)** — `RoyTower{Start,Floor,Revive,End}Event` 4종 타이틀·파티클·사운드, 개인 토글. Start 타이틀 제거(첫 `Floor` 타이틀에 덮이던 문제 수정).
 - **Wave 연출 (2026-12-27, 0.1.0 유지)** — `RoyWave{Start,Step,Boss,End}Event` 4종 타이틀·파티클·사운드, 개인 토글. 클리어 Step 중복 타이틀 수정.
