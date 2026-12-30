@@ -75,4 +75,29 @@ public final class RoyCoreKeys {
     public NamespacedKey vaultDisplay() {
         return get("vault_display");
     }
+
+    /** 1.7.0: 구역 지정 막대 표식 (roycore:zone_wand). */
+    public NamespacedKey zoneWand() {
+        return get("zone_wand");
+    }
+
+    /** 1.7.0: 구역 방문권 표식 (roycore:zone_ticket = "1"). */
+    public NamespacedKey zoneTicket() {
+        return get("zone_ticket");
+    }
+
+    /** 1.7.0: 방문권이 가리키는 구역 id (roycore:zone_ticket_zone). */
+    public NamespacedKey zoneTicketZone() {
+        return get("zone_ticket_zone");
+    }
+
+    /** 1.7.0: 방문권 발급자(구역 주인) UUID (roycore:zone_ticket_issuer). */
+    public NamespacedKey zoneTicketIssuer() {
+        return get("zone_ticket_issuer");
+    }
+
+    /** 1.7.0: 방문권 고유 id — DB 1회용 기록과 대조 (roycore:zone_ticket_uid). */
+    public NamespacedKey zoneTicketUid() {
+        return get("zone_ticket_uid");
+    }
 }

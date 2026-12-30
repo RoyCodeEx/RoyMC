@@ -186,6 +186,76 @@ public final class DatabaseManager {
                 contents_blob BLOB,
                 updated_at INTEGER NOT NULL DEFAULT 0
             )
+            """,
+            // 1.7.0: 개인 구역 (월드별 1인 1구역 기본 · (owner_uuid, world, slot) 1:N 구조 · Y 무제한 X·Z 사각형)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_zones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_uuid TEXT NOT NULL,
+                owner_name TEXT NOT NULL,
+                world TEXT NOT NULL,
+                slot INTEGER NOT NULL DEFAULT 0,
+                min_x INTEGER NOT NULL,
+                min_z INTEGER NOT NULL,
+                max_x INTEGER NOT NULL,
+                max_z INTEGER NOT NULL,
+                unlocked_size INTEGER NOT NULL DEFAULT 16,
+                entrance_world TEXT,
+                entrance_x REAL,
+                entrance_y REAL,
+                entrance_z REAL,
+                entrance_yaw REAL,
+                entrance_pitch REAL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                UNIQUE(owner_uuid, world, slot)
+            )
+            """,
+            // 1.7.0: 구역 멤버별 영구 권한 (문 열기 / 상자 열기 각각 ON/OFF)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_zone_members (
+                zone_id INTEGER NOT NULL,
+                player_uuid TEXT NOT NULL,
+                player_name TEXT,
+                can_open_doors INTEGER NOT NULL DEFAULT 0,
+                can_open_chests INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (zone_id, player_uuid),
+                FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
+            )
+            """,
+            // 1.7.0: 1회 소모형 임시 방문권 발행/사용 기록 (일일 발행 한도 집계 · ticket_uid 1회용)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_zone_tickets (
+                ticket_uid TEXT PRIMARY KEY,
+                zone_id INTEGER NOT NULL,
+                issuer_uuid TEXT NOT NULL,
+                issued_at INTEGER NOT NULL,
+                issued_to TEXT,
+                redeemed_at INTEGER,
+                redeemed_by TEXT,
+                FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_roycore_zone_tickets_issuer ON roycore_zone_tickets(issuer_uuid, issued_at)",
+            // 1.7.0: 방문권으로 열린 임시 '문 열기' 권한 (구역·플레이어별 만료 시각 · DB 저장으로 재시작 안전)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_zone_visits (
+                zone_id INTEGER NOT NULL,
+                player_uuid TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                ticket_uid TEXT,
+                PRIMARY KEY (zone_id, player_uuid),
+                FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
+            )
+            """,
+            // 1.7.0: OP GUI로 조절하는 개인 구역 설정값 (config.yml 기본값보다 우선)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_zone_settings (
+                setting_key TEXT PRIMARY KEY,
+                value INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
             """
     };
 

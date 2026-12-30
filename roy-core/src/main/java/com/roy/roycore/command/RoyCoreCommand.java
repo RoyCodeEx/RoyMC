@@ -7,6 +7,8 @@ import com.roy.roycore.shop.ShopNpcService;
 import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownService;
 import com.roy.roycore.vault.VaultService;
+import com.roy.roycore.zone.Zone;
+import com.roy.roycore.zone.ZoneService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -42,6 +44,8 @@ import org.bukkit.inventory.ItemStack;
  * /roycore tower unregister | info              탑 게시판 등록 해제 / 상태
  * /roycore shop setnpc | removenpc | info       출석 상점 고정 NPC 등록/해제/상태 (1.5.1 · OP)
  * /roycore vault register | unregister | info | cleardisplays  공용 개인 금고 등록/해제/목록/유령 표시 정리 (1.6.0 · OP)
+ * /roycore zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info]  개인 구역 (1.7.0 · roycore.zone.use)
+ * /roycore zone admin                          OP 구역 관리자 설정 GUI
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
  * /roycore reload | info
@@ -56,8 +60,17 @@ public final class RoyCoreCommand implements TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        // 1.7.0: /roycore zone 은 일반 플레이어도 사용 (roycore.zone.use · admin 서브커맨드만 roycore.admin)
+        if (args.length > 0 && args[0].equalsIgnoreCase("zone")) {
+            handleZone(sender, args);
+            return true;
+        }
         if (!sender.hasPermission("roycore.admin")) {
-            plugin.configManager().send(sender, "no-permission", Map.of());
+            if (args.length == 0 && sender.hasPermission("roycore.zone.use")) {
+                sendZoneHelp(sender);
+            } else {
+                plugin.configManager().send(sender, "no-permission", Map.of());
+            }
             return true;
         }
         if (args.length == 0) {
@@ -79,6 +92,129 @@ public final class RoyCoreCommand implements TabExecutor {
             default -> sendHelp(sender);
         }
         return true;
+    }
+
+    // ------------------------------------------------------------------
+    // zone (1.7.0 개인 구역 보호 — roycore.zone.use · admin 서브커맨드만 roycore.admin)
+    // ------------------------------------------------------------------
+
+    private void handleZone(CommandSender sender, String[] args) {
+        ZoneService zones = plugin.getZoneService();
+        if (zones == null) {
+            plugin.configManager().send(sender, "zone-db-error", Map.of());
+            return;
+        }
+        if (args.length < 2) {
+            if (!(sender instanceof Player player)) {
+                plugin.configManager().send(sender, "zone-usage", Map.of());
+                return;
+            }
+            if (!player.hasPermission("roycore.zone.use")) {
+                plugin.configManager().send(player, "no-permission", Map.of());
+                return;
+            }
+            plugin.getZoneGui().openMain(player);
+            return;
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if (action.equals("admin")) {
+            if (!sender.hasPermission("roycore.admin")) {
+                plugin.configManager().send(sender, "no-permission", Map.of());
+                return;
+            }
+            if (!(sender instanceof Player player)) {
+                plugin.configManager().send(sender, "no-player", Map.of());
+                return;
+            }
+            plugin.getZoneGui().openAdmin(player);
+            return;
+        }
+        if (!sender.hasPermission("roycore.zone.use")) {
+            plugin.configManager().send(sender, "no-permission", Map.of());
+            return;
+        }
+        if (action.equals("help")) {
+            sendZoneHelp(sender);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            plugin.configManager().send(sender, "no-player", Map.of());
+            return;
+        }
+        switch (action) {
+            case "wand" -> zones.giveWand(player);
+            case "pos1", "pos2" -> {
+                Block target = player.getTargetBlockExact(6);
+                if (target == null) {
+                    target = player.getLocation().getBlock();
+                }
+                zones.selectPos(player, target, action.equals("pos1") ? 1 : 2);
+            }
+            case "preview" -> zones.preview(player);
+            case "clear" -> zones.clearSelection(player);
+            case "create" -> zones.create(player);
+            case "expand" -> zones.expand(player);
+            case "setentrance" -> zones.setEntrance(player);
+            case "move" -> zones.move(player);
+            case "delete" -> {
+                if (args.length >= 3 && args[2].equalsIgnoreCase("confirm")) {
+                    zones.deleteOwned(player);
+                } else {
+                    plugin.configManager().send(player, "zone-delete-confirm-cli", Map.of());
+                }
+            }
+            case "ticket" -> {
+                Zone zone = zones.zoneOwnedInWorld(player, player.getWorld());
+                if (zone == null) {
+                    zones.sendResult(player, ZoneService.Result.of(ZoneService.Code.NOT_FOUND));
+                    return;
+                }
+                Player target = null;
+                if (args.length >= 3) {
+                    target = Bukkit.getPlayerExact(args[2]);
+                    if (target == null) {
+                        plugin.configManager().send(player, "player-not-found", Map.of("player", args[2]));
+                        return;
+                    }
+                }
+                zones.issueTicket(player, zone, target);
+            }
+            case "members" -> {
+                Zone zone = zones.zoneOwnedInWorld(player, player.getWorld());
+                if (zone == null) {
+                    zones.sendResult(player, ZoneService.Result.of(ZoneService.Code.NOT_FOUND));
+                    return;
+                }
+                plugin.getZoneGui().openMembers(player, zone.id());
+            }
+            case "visitors" -> {
+                Zone zone = zones.zoneOwnedInWorld(player, player.getWorld());
+                if (zone == null) {
+                    zones.sendResult(player, ZoneService.Result.of(ZoneService.Code.NOT_FOUND));
+                    return;
+                }
+                plugin.getZoneGui().openVisitors(player, zone.id());
+            }
+            case "info" -> {
+                Zone zone = zones.zoneOwnedInWorld(player, player.getWorld());
+                if (zone == null) {
+                    zones.sendResult(player, ZoneService.Result.of(ZoneService.Code.NOT_FOUND));
+                    return;
+                }
+                plugin.configManager().send(player, "zone-info", zones.infoPlaceholders(zone));
+            }
+            default -> plugin.configManager().send(sender, "zone-usage", Map.of());
+        }
+    }
+
+    private void sendZoneHelp(CommandSender sender) {
+        plugin.configManager().send(sender, "zone-usage", Map.of());
+        for (int i = 1; i <= 10; i++) {
+            plugin.configManager().send(sender, "zone-help-" + i, Map.of());
+        }
+        if (sender.hasPermission("roycore.admin")) {
+            plugin.configManager().send(sender, "roycore-help-12", Map.of());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -702,7 +838,16 @@ public final class RoyCoreCommand implements TabExecutor {
         plugin.configManager().send(sender, "info-tower-board", Map.of("tower", towerBoardInfoText()));
         plugin.configManager().send(sender, "info-shop-npc", Map.of("shopnpc", shopNpcInfoText()));
         plugin.configManager().send(sender, "info-vault", Map.of("vault", vaultInfoText()));
+        plugin.configManager().send(sender, "info-zones", Map.of("zones", zoneInfoText()));
         plugin.configManager().send(sender, "info-database", Map.of("database", databaseText));
+    }
+
+    private String zoneInfoText() {
+        ZoneService zones = plugin.getZoneService();
+        if (zones == null || zones.zoneCount() == 0) {
+            return "없음";
+        }
+        return zones.zoneCount() + "곳";
     }
 
     private String townInfoText() {
@@ -751,6 +896,7 @@ public final class RoyCoreCommand implements TabExecutor {
             plugin.configManager().send(sender, "roycore-help-9", Map.of());
             plugin.configManager().send(sender, "roycore-help-10", Map.of());
             plugin.configManager().send(sender, "roycore-help-11", Map.of());
+            plugin.configManager().send(sender, "roycore-help-12", Map.of());
         }
     }
 
@@ -783,11 +929,21 @@ public final class RoyCoreCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            List<String> options = new ArrayList<>();
+            if (sender.hasPermission("roycore.zone.use")) {
+                options.add("zone");
+            }
+            if (sender.hasPermission("roycore.admin")) {
+                options.addAll(List.of("portal", "give", "reset", "town", "tower", "shop", "vault", "setspawn", "reload", "info"));
+            }
+            return filter(options, args[0]);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("zone") && sender.hasPermission("roycore.zone.use")) {
+            return zoneTabComplete(sender, args);
+        }
         if (!sender.hasPermission("roycore.admin")) {
             return List.of();
-        }
-        if (args.length == 1) {
-            return filter(List.of("portal", "give", "reset", "town", "tower", "shop", "vault", "setspawn", "reload", "info"), args[0]);
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("town") || args[0].equalsIgnoreCase("tower"))) {
             return filter(List.of("register", "unregister", "info"), args[1]);
@@ -840,6 +996,27 @@ public final class RoyCoreCommand implements TabExecutor {
                 if (kind.equals("townportal") || kind.equals("town_portal")) {
                     return filter(List.of("--force"), args[3]);
                 }
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> zoneTabComplete(CommandSender sender, String[] args) {
+        if (args.length == 2) {
+            List<String> subs = new ArrayList<>(List.of("help", "wand", "pos1", "pos2", "preview", "clear", "create",
+                    "expand", "setentrance", "move", "delete", "ticket", "members", "visitors", "info"));
+            if (sender.hasPermission("roycore.admin")) {
+                subs.add("admin");
+            }
+            return filter(subs, args[1]);
+        }
+        if (args.length == 3) {
+            String action = args[1].toLowerCase(Locale.ROOT);
+            if (action.equals("ticket")) {
+                return filter(onlinePlayerNames(), args[2]);
+            }
+            if (action.equals("delete")) {
+                return filter(List.of("confirm"), args[2]);
             }
         }
         return List.of();

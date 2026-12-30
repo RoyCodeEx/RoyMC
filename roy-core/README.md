@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 공용 개인 금고 코어 플러그인 (v1.6.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호 코어 플러그인 (v1.7.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,37 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0. 1.6.0 변경 요약 (1.5.2 → 1.6.0 — 공용 개인 금고 + 상점 NPC Shift+우클릭)
+## 0. 1.7.0 변경 요약 (1.6.0 → 1.7.0 — 개인 구역 보호 Personal Zone / Claim)
+
+`config-version: 11 → 12` — 1.6.0 `config.yml`은 **`config-v1.6.0.bak.yml`**로 자동 백업 후 1.7.0 기본 파일로 교체됩니다(DB 유지). DB에 `roycore_zones` · `roycore_zone_members` · `roycore_zone_tickets` · `roycore_zone_visits` · `roycore_zone_settings` 5개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다. `softdepend: [WorldGuard]`(선택적 리플렉션 · WorldGuard 없이도 정상 동작).
+
+| 항목 | 내용 |
+|---|---|
+| 적용 월드 · 개수 | `zones.worlds` 기본 `["Homestead", "Frontier"]`(Haven·탑·던전 제외) · 월드별 1인 1구역(`zones.per-world-limit: 1`, DB는 `(owner_uuid, world, slot)` 1:N 구조) · 스폰 반경 `zones.spawn-protect-radius: 24` 안 생성 금지 · WorldGuard 설치 시 일반 보호 영역과 X·Z 겹침 차단(`__global__` 제외 · `"기존 보호 구역(WorldGuard)과 겹칩니다"`) |
+| 구역 형태 · 생성 | 2점 지정(`/roycore zone wand` 지정 막대 좌클릭=1번 · 우클릭=2번 또는 `pos1`/`pos2`) → 선택한 2점의 중앙 기준 `base-size: 16` 정사각형 · **Y 무제한 X·Z 사각형 기둥** · 지정/미리보기 시 `END_ROD` 파티클 경계 기둥(`zones.preview.height: 10`, `step: 2`) · 플레이어 간 X·Z 겹침 금지 |
+| 크기 확장 | 기본 `base-size: 16`, `expand-step: 4`, `expand-cost: 10` 출석 코인, `max-size: 64` · 4면이 바깥으로 확장(다른 구역·스폰·WorldGuard와 겹치면 차감 없이 차단) · OP는 무료 테스트 · 확장으로 입구가 구역 안에 들어가면 자동 초기화 |
+| 이전 · 삭제 | 이전은 확장한 `unlocked_size` 유지, 선택 2점의 중앙 기준 재배치, 겹침·스폰·WorldGuard 재검증, 입구가 새 구역과 겹치면 초기화 · 삭제는 GUI 확인 단계(CLI는 `/roycore zone delete confirm`) · 설치한 블록은 그대로 |
+| 기본 보호 | 외부인(비소유자·비멤버·비OP): 블록 파괴·설치 불가, 상자·통·셜커박스·화로·호퍼·양조기·작업대·침대·액자·갑옷 거치대·상자 카트 등 상호작용 차단, 문·울타리 문 차단, 양동이·비료·경작지 밟기·압력판 차단 |
+| 간접 파괴 방어 | 폭발(`EntityExplodeEvent`/`BlockExplodeEvent`, `zones.protect-explosions: true`) 내부 블록만 제거 · 피스톤(`BlockPistonExtendEvent`/`BlockPistonRetractEvent`) 경계 교차 취소 · 액체 유입(`BlockFromToEvent`) · 불 착화/번짐/연소(`BlockIgniteEvent`/`BlockSpreadEvent`/`BlockBurnEvent`) · 호퍼 아이템 유출(`InventoryMoveItemEvent`, 호퍼·호퍼 카트) |
+| 경계 진입 자동 텔포 | 권한 없는 외부인이 구역 X·Z 진입 시 입구로 자동 텔포 + `"○○님의 구역입니다"` — `PlayerMoveEvent`(블록 X·Z가 바뀔 때만 검사) · `PlayerTeleportEvent`(엔더진주 등) · `PlayerJoinEvent` · **`VehicleMoveEvent`**(보트·말·마인카트 승객은 탑승 해제 후 텔포). 입구 미설정/불안전 시 구역 바로 밖 안전지대 → 월드 스폰 폴백 · **강제 텔포 1초 쿨타임 + 동일 안내 메시지 2초 쿨타임 별도** |
+| 입구 검증 | 저장 시 구역 외부 + 다른 구역 외부 + 안전지대(발밑 고체·머리 2칸 공기) 필수, 위반 시 사유별 거부 |
+| 구역 GUI | `/roycore zone` → 내 구역 GUI: 입구 지정 · 크기 확장 · 멤버·권한 · 방문권 발행 · 방문자 현황/강제 퇴장 · 이전(확인) · 삭제(확인). 멤버별 **문 열기 / 상자 열기** 각각 ON/OFF(영구) · 멤버는 권한과 무관하게 입장 가능 |
+| 1회 소모형 임시 방문권 | 주인이 GUI에서 무료 발행(주인별 1일 KST `ticket-daily-limit: 5`장) · 아이템 PDC `roycore:zone_ticket` · `zone_ticket_zone`(zone_id) · `zone_ticket_issuer`(issuer_uuid) · `zone_ticket_uid`(ticket_uid) · 우클릭 시 **1장 소모 + `ticket-duration-minutes: 60`분 동안 입장 + 문 열기만**(일반 문·울타리 문·트랩도어 `ticket-trapdoor-allowed: true`) · 상자·설비·건축·레버·액자 등 차단 · 다른 구역·중복 사용 불가(DB 1회용 기록) · 보유만으로는 권한 없음 |
+| 만료 · 재접속 | 5초 주기 스케줄러(`zones.expire-check-period-ticks: 100`) + DB 저장으로 재시작 안전 · 만료 시각 도래/`PlayerJoinEvent` 시 **플레이어가 실제로 해당 구역 안(같은 월드)에 있을 때만** 입구로 텔포, 밖/다른 월드면 권한만 조용히 회수 |
+| OP 예외 · OP GUI | OP(`isOp()`)/`roycore.admin`은 진입·파괴·설치·상호작용 제한 예외 · `/roycore zone admin` GUI에서 기본 크기·확장 크기·확장 코인·최대 크기·일일 방문권 한도·방문권 유지 시간·스폰 보호 반경 조절(DB 저장, config보다 우선) + 전체 구역 목록/강제 삭제 + 설정 초기화 |
+| 성능 | 구역이 걸친 **모든 `(chunkX, chunkZ)`**에 등록하는 2D 청크 인덱스 캐시(`zoneAt` O(1) 후 사각형 판정) — 생성·확장·이전·삭제 시 즉시 교체 |
+| 명령어 | `/roycore zone [help\|wand\|pos1\|pos2\|preview\|clear\|create\|expand\|setentrance\|ticket [플레이어]\|move\|delete confirm\|members\|visitors\|info\|admin]` · 일반 플레이어 `roycore.zone.use`(기본 true) · `admin`만 `roycore.admin` · 탭 완성 · `/roycore info`에 `개인 구역: N곳` |
+| 공개 API | `RoyCorePlugin.getZoneService()` → `ZoneService`(`zoneAt` · `zoneOwnedInWorld` · `create/expand/move/setEntrance/deleteOwned` · `issueTicket/redeemTicket` · `canEnter/canInteract/canInteractEntity` · `baseSize/expandStep/expandCost/maxSize/ticketDailyLimit/ticketDurationMinutes/spawnProtectRadius` · `adjustSetting/resetSettings` · `drawPreview`) · `RoyCorePlugin.getZoneGui()` · `RoyCoreKeys.zoneWand()/zoneTicket()/zoneTicketZone()/zoneTicketIssuer()/zoneTicketUid()` |
+| 자동 검증 | Paper 26.3 build 278: 신규 서버 **234/234 PASS** · WorldGuard 소프트 연동(가짜 WG 플러그인으로 차단/`__global__` 제외/제거 안전) **238/238 PASS** · 1.6.0 config(`config-version: 11`)+DB 승계 **21/21 PASS** · 3모듈(RoyCore 1.7.0+RoyRPG 0.11.0+RoyVisual 0.1.1) 동시 기동 **234/234 PASS**, 예외 0건 |
+
+> **업그레이드 참고 (1.6.0 → 1.7.0)**
+> - 기존 `plugins/RoyCore/config.yml`(`config-version: 11`)은 **`config-v1.6.0.bak.yml`**로 백업되고 1.7.0 기본 config(`config-version: 12`, `zones.*` 섹션 포함)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮기세요.
+> - DB에는 `roycore_zones` 등 5개 테이블만 추가되며 기존 출석부·개인 금고·포탈·마을·탑 데이터는 그대로입니다.
+> - 첫 사용: `/roycore zone` → 지정 막대 받기 → 좌클릭 1번·우클릭 2번 꼭짓점 → 구역 생성. OP 설정은 `/roycore zone admin`.
+
+---
+
+## 0-1. 1.6.0 변경 요약 (1.5.2 → 1.6.0 — 공용 개인 금고 + 상점 NPC Shift+우클릭)
 
 **RoyRPG 0.10.3**과 함께 배포합니다. `config-version: 11` 유지(기존 1.5.2 `config.yml`은 백업·교체 없이 그대로 사용 — 새 키는 없어도 기본값으로 동작) · DB에 `roycore_vault_blocks` · `roycore_vault_data` 2개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다.
 
@@ -434,19 +464,29 @@ export JAVA_HOME=/path/to/jdk-25
 | **`/roycore vault unregister`** | **1.6.0** 보고 있는 등록 금고 해제 + 표시 제거(보관 데이터 유지) | `roycore.admin` |
 | **`/roycore vault info`** | **1.6.0** 등록 금고 목록·좌표·개수 | `roycore.admin` |
 | **`/roycore vault cleardisplays`** | **1.6.0** 유령/중복 `roycore:vault_display` 표시 정리(다른 플러그인 Display 제외) | `roycore.admin` |
+| **`/roycore zone`** | **1.7.0** 내 구역 GUI 열기(없으면 구역 만들기 화면) | `roycore.zone.use` |
+| **`/roycore zone wand`** | **1.7.0** 구역 지정 막대 지급(좌클릭=1번 · 우클릭=2번 꼭짓점) | `roycore.zone.use` |
+| **`/roycore zone pos1\|pos2\|preview\|clear`** | **1.7.0** 꼭짓점 지정(보는 블록 6블록 이내, 없으면 발밑 블록) · 미리보기 · 선택 초기화 | `roycore.zone.use` |
+| **`/roycore zone create\|expand\|move`** | **1.7.0** 선택 2점(중앙 기준)으로 생성 · 출석 코인 확장 · 확장 크기 유지 이전 | `roycore.zone.use` |
+| **`/roycore zone setentrance`** | **1.7.0** 현재 위치를 입구로 지정(구역 밖·타인 구역 밖·안전지대) | `roycore.zone.use` |
+| **`/roycore zone ticket [플레이어]`** | **1.7.0** 1회용 방문권 발행(대상 생략 시 내 인벤토리 · 1일 한도) | `roycore.zone.use` |
+| **`/roycore zone delete confirm`** | **1.7.0** 구역 삭제(확인 단계 · 멤버·방문권·방문 기록 삭제 · 블록 유지) | `roycore.zone.use` |
+| **`/roycore zone members\|visitors\|info\|help`** | **1.7.0** 멤버 GUI · 방문자 현황/강제 퇴장 GUI · 상태 · 도움말 | `roycore.zone.use` |
+| **`/roycore zone admin`** | **1.7.0** OP 구역 관리자 설정 GUI(기본 크기·확장 크기·확장 코인·최대 크기·일일 방문권 한도·유지 시간·스폰 반경 · 전체 구역 목록/강제 삭제 · 초기화) | `roycore.admin` |
 | `/roycore setspawn` | (호환 별칭) `portal setdest`와 동일 + 안내 문구 | `roycore.admin` |
 | `/roycore portal give <플레이어> [수량]` | (호환 별칭) 귀환 주문서 지급 | `roycore.admin` |
 | `/roycore reload` | `config.yml` 다시 불러오기(활성 마을 포탈은 닫힘) | `roycore.admin` |
 | `/roycore info` | 목적지·마을 중심·활성 포탈 수·복귀 영역·DB 상태 확인 | `roycore.admin` |
 | `/portal back` | 마지막 출발 위치로 복귀. **1.4.0**: 본 월드 3개(`Haven`·`Homestead`·`Frontier`)에서는 일반 유저 **차단**(귀환 주문서·마을 포탈 사용 안내), 분리 월드(`Arcade`·`Atelier` 등)에서만 허용, `roycore.admin`은 `portal.command-return-admin-bypass: true`(기본)로 통과 | `roycore.portal.use` |
 
-기본 권한: `roycore.admin`, `roycore.attendance.admin` = OP / `roycore.portal.use`, `roycore.attendance.use`, `roycore.attendance.shop` = 모든 플레이어(true).
+기본 권한: `roycore.admin`, `roycore.attendance.admin` = OP / `roycore.portal.use`, `roycore.attendance.use`, `roycore.attendance.shop`, `roycore.zone.use` = 모든 플레이어(true).
 
 ---
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **11** (1.5.1에서 11로 올림 · 1.6.0 유지) — 11 미만의 구버전 파일은 자동 백업 후 교체됩니다(10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지). 1.6.0은 11 유지로 기존 1.5.2 설정을 백업 없이 그대로 쓰며, 새 키(`shop.npc.require-sneak`, `vault.*`, 새 메시지)는 없어도 기본값으로 동작합니다.
+- `config-version`: **12** (1.7.0에서 12로 올림) — 12 미만의 구버전 파일은 자동 백업 후 교체됩니다(11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
+- `zones.*` **(1.7.0 신규)**: `worlds: [Homestead, Frontier]`, `spawn-protect-radius: 24`, `per-world-limit: 1`, `base-size: 16`, `expand-step: 4`, `expand-cost: 10`, `max-size: 64`, `ticket-daily-limit: 5`, `ticket-duration-minutes: 60`, `ticket-trapdoor-allowed: true`, `protect-explosions: true`, `worldguard-check: true`, `teleport-cooldown-ms: 1000`, `message-cooldown-ms: 2000`, `expire-check-period-ticks: 100`, `preview.height: 10`, `preview.step: 2` — 단, OP GUI(`/roycore zone admin`)로 바꾼 값은 `roycore_zone_settings` 테이블에 저장되어 이 config 값보다 우선합니다.
 - `vault.*` **(1.6.0 신규)**: `inventory-title`, `display.height`(1.35), `display.line1`, `display.line2` — 선택 키(없어도 기본값 동작)
 - `shop.npc.*` **(1.5.1 / 1.6.0)**: `enabled`, `type`, `name`, **`require-sneak: true`**(1.6.0 — Shift 없이 우클릭 시 미오픈 + `skipped=no_sneak` + 액션바 힌트 1.5초 쿨다운)
 - `worlds.*` **(1.4.0 신규)**: `haven: "Haven"`, `homestead: "Homestead"`, `frontier: "Frontier"`, `core-gameplay: ["Haven","Homestead","Frontier"]`, `disabled: ["Arcade","Atelier"]`(한 줄 추가로 분리 월드 즉시 제외), `haven-block-protect: true`(Haven 일반 유저 블록 설치/파괴 차단 · `roycore.admin` 바이패스)
@@ -499,6 +539,11 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 | `roycore_portal_scroll_map` | **(1.2.1 신규)** 귀환 주문서 `FILLED_MAP` 고정 `map-id` (한 행, `id = 1`). 재시작 후 같은 그림 복원용 |
 | `roycore_vault_blocks` | **(1.6.0 신규)** 공용 개인 금고 블록 — `(world, x, y, z)` PK, `registered_by`, `registered_at` (여러 곳 등록 가능) |
 | `roycore_vault_data` | **(1.6.0 신규)** 플레이어별 54칸 보관함 — `player_uuid` PK, `contents_blob`(`ItemStack.serializeItemsAsBytes`), `updated_at` |
+| `roycore_zones` | **(1.7.0 신규)** 개인 구역 — `id` PK AUTOINCREMENT, `owner_uuid`, `owner_name`, `world`, `slot`(월드별 1:N), `min_x/min_z/max_x/max_z`(X·Z 사각형 · Y 무제한), `unlocked_size`, `entrance_world/x/y/z/yaw/pitch`(NULL=미설정), `created_at`, `updated_at`, `UNIQUE(owner_uuid, world, slot)` |
+| `roycore_zone_members` | **(1.7.0 신규)** 구역 멤버 — `(zone_id, player_uuid)` PK, `player_name`, `can_open_doors`, `can_open_chests`, `updated_at` (FK zone_id → roycore_zones ON DELETE CASCADE) |
+| `roycore_zone_tickets` | **(1.7.0 신규)** 방문권 발행/사용 기록 — `ticket_uid` PK, `zone_id`, `issuer_uuid`, `issued_at`, `issued_to`, `redeemed_at`, `redeemed_by` (일일 한도 집계 + 1회용 판정) |
+| `roycore_zone_visits` | **(1.7.0 신규)** 방문권으로 열린 임시 문 열기 권한 — `(zone_id, player_uuid)` PK, `expires_at`, `ticket_uid` (재시작 안전) |
+| `roycore_zone_settings` | **(1.7.0 신규)** OP GUI 설정 오버라이드 — `setting_key` PK, `value`, `updated_at` (`base_size`, `expand_step`, `expand_cost`, `max_size`, `ticket_daily_limit`, `ticket_duration_minutes`, `spawn_protect_radius`) |
 | `roycore_town` | **(1.4.0 신규)** 마을 등록 — `id` PK(기본 마을 `1`, 향후 확장 가능), `world`, `board_x/board_y/board_z`(등록된 게시판 독서대 좌표 = 마을 중심), `radius`(기본 32), `registered_by`, `registered_at`(`0`이면 미등록/비활성) |
 
 - 두 달력 테이블은 `CREATE TABLE IF NOT EXISTS`로 추가되므로 1.1.0 DB에 그대로 붙습니다. 기존 테이블·행은 수정하지 않습니다.
@@ -597,6 +642,17 @@ ItemStack[] contents = vault.loadContents(uuid); // 54칸 복원
 vault.saveContents(uuid, contents);
 VaultService.ClearResult clr = vault.clearDisplays(); // ghost / duplicate / kept
 NamespacedKey vaultDisplayKey = core.getKeys().vaultDisplay(); // roycore:vault_display
+
+// (1.7.0) 개인 구역 보호
+ZoneService zoneService = core.getZoneService();
+Zone zone = zoneService.zoneAt(world, blockX, blockZ);        // 청크 인덱스 캐시 O(1) 조회
+boolean inside = zoneService.canEnter(zone, player);          // 소유자·OP·멤버·활성 방문권
+boolean canUse = zoneService.canInteract(zone, player, block); // 문 계열 / 상자·설비 화이트리스트
+ZoneService.Result res = zoneService.expand(player);          // create/move/setEntrance/deleteOwned 동일 패턴
+zoneService.adjustSetting(ZoneService.SettingKey.EXPAND_COST, 5); // OP GUI 설정(DB 저장)
+int pts = zoneService.drawPreview(world, minX, minZ, maxX, maxZ, baseY); // 경계 기둥 파티클
+RoyCoreKeys keys = core.getKeys();
+NamespacedKey ticketKey = keys.zoneTicket(); // roycore:zone_ticket(+ _zone / _issuer / _uid)
 ```
 
 - 1.2.0에서도 1.1.0 public 시그니처(`getBalance`, `addCoins`, `trySpendCoins`, `grantItemSafely`, `grantItemsSafely`, `countPendingItems`, `claimPendingRewards`, `withdrawCoins`, `createCoinItem`, `isAttendanceCoin`, `depositHeldCoin(Player, ItemStack)`, `AttendanceShop.registerHandler/registerGuard`, `PortalService`, `PortalItemFactory` 등)는 그대로 유지됩니다.

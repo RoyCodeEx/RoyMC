@@ -1,14 +1,15 @@
 name: RoyCore
 version: '${version}'
 main: com.roy.roycore.RoyCorePlugin
-description: 'Paper 26.3 RoyCore 1.6.0 - shared personal vault: OP registers any block (/roycore vault register|unregister|info|cleardisplays), right-clicking a registered block opens the player''s own 54-slot virtual storage (ender-chest style SQLite roycore_vault_data via ItemStack.serializeItemsAsBytes / deserializeItemsFromBytes; roycore_vault_blocks; TextDisplay marker with PDC roycore:vault_display; ghost/duplicate cleanup on startup+5s and cleardisplays; block break/explosion protection) + shop NPC Shift+right-click requirement (shop.npc.require-sneak default true, config-version 11 kept, actionbar hint 1.5s cooldown, skipped=no_sneak). Prior 1.5.2 - shop NPC interact 500ms reopen debounce + [NPC-DEBUG] shop one-line console diagnostics (config debug.npc-interact-log default true); 1.5.1 - attendance shop 7 centered slots 10-16, OP free test purchase, fixed attendance shop NPC (/roycore shop setnpc|removenpc|info), Tower board lectern (/roycore tower), town registration (lectern board), 1.5s return scroll channel, world mapping (Haven/Homestead/Frontier), return scroll, town portal, lobby return region, attendance calendar, admin player reset, shared SQLite/PDC API'
+description: 'Paper 26.3 RoyCore 1.7.0 - personal zone protection (/roycore zone · /roycore zone admin): per-world 1:1 claim (roycore_zones 1:N slot schema · roycore_zone_members/visits/tickets/settings · 2D chunk-index cache), 2-point wand selection with Y-unlimited X/Z rectangle + particle pillar preview, spawn-protect radius, fixed base size + attendance-coin expansion (OP GUI tuning), entrance outside-zone/safe validation with safe-spot -> world spawn fallback, boundary entry auto-teleport (PlayerMove only on block X/Z change, PlayerTeleport incl. ender pearl, PlayerJoin, VehicleMove with dismount) with separate 1s teleport cooldown and 2s message cooldown, block break/place/interact (door/fence gate/trapdoor whitelist for tickets) protection, indirect defense (explosions, piston boundary crossing, liquid inflow, fire ignite/spread/burn, hopper item leakage), single-use PDC ticket (zone_id+issuer_uuid+ticket_uid · daily issue limit · 60min door-only · expiry/join teleport only when actually inside the zone · DB-persisted), member door/chest toggles, visitor force-kick, WorldGuard softdepend reflection overlap check excluding __global__, OP/admin bypass, config-version 12 (11 -> config-v1.6.0.bak.yml). Prior 1.6.0 - shared personal vault: OP registers any block (/roycore vault register|unregister|info|cleardisplays), right-clicking a registered block opens the player''s own 54-slot virtual storage (roycore_vault_data via ItemStack.serializeItemsAsBytes; roycore_vault_blocks; TextDisplay marker; block break/explosion protection) + shop NPC Shift+right-click requirement (1.5.2 shop NPC interact 500ms debounce + [NPC-DEBUG]; 1.5.1 attendance shop NPC + OP free test purchase; Tower/town lectern boards; world mapping; return scroll; town portal; lobby return region; attendance calendar; shared SQLite/PDC API)'
 author: Roy
 api-version: '26.3'
+softdepend: [WorldGuard]
 
 commands:
   roycore:
-    description: RoyCore 관리자 명령어
-    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|shop <setnpc|removenpc|info>|vault <register|unregister|info|cleardisplays>|reload|info>
+    description: RoyCore 관리자·구역 명령어
+    usage: /roycore <portal setdest|portal settownspot|portal setreturn <pos1|pos2|clear|status>|portal list|portal closeall|give <scroll|townportal> <player> [amount]|reset <player> [attendance|coins|all]|town <register [radius]|unregister|info>|tower <register|unregister|info>|shop <setnpc|removenpc|info>|vault <register|unregister|info|cleardisplays>|zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info|admin]|reload|info>
   portal:
     description: RoyCore 포탈 보조 명령어
     usage: /portal back
@@ -18,13 +19,17 @@ commands:
 
 permissions:
   roycore.admin:
-    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, shop setnpc/removenpc/info, vault register/unregister/info/cleardisplays, reload, info)
+    description: RoyCore 관리자 (portal setdest/settownspot/setreturn/list/closeall, give, reset, town register/unregister/info, tower register/unregister/info, shop setnpc/removenpc/info, vault register/unregister/info/cleardisplays, zone admin, reload, info)
     default: op
     children:
       roycore.portal.use: true
       roycore.attendance.use: true
       roycore.attendance.shop: true
       roycore.attendance.admin: true
+      roycore.zone.use: true
+  roycore.zone.use:
+    description: 개인 구역 GUI·명령어(/roycore zone) 사용 — 구역 생성·확장·입구·방문권·멤버 관리
+    default: true
   roycore.portal.use:
     description: 귀환 주문서·마을 포탈·복귀 영역 이용 및 /portal back
     default: true

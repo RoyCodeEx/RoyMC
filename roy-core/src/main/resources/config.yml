@@ -1,15 +1,19 @@
 # ============================================================
-#  RoyCore 1.6.0 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.7.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 11 (1.0.0~1.5.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 12 (1.0.0~1.6.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
 #    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml / 1.4.1(config-version 8) → config-v1.4.1.bak.yml
 #    · 1.4.2(config-version 9) → config-v1.4.2.bak.yml / 1.5.0(config-version 10) → config-v1.5.0.bak.yml
+#    · 1.6.0(config-version 11) → config-v1.6.0.bak.yml (1.7.0에서 12로 올림)
+#  - 1.7.0 변경: 개인 구역 보호(/roycore zone · /roycore zone admin) — zones.* 설정 + zone-* 메시지 추가
+#    · roycore_zones / roycore_zone_members / roycore_zone_tickets / roycore_zone_visits / roycore_zone_settings 테이블
+#    · 기존 DB 데이터·기능(출석부·상점 NPC·개인 금고·포탈·파티)은 그대로 유지됩니다
 #  - 1.6.0 변경: 공용 개인 금고(/roycore vault register|unregister|info|cleardisplays · roycore_vault_blocks/roycore_vault_data · 54칸 개인 창고 · TextDisplay 표시)
 #    · 상점 NPC Shift+우클릭 조건(shop.npc.require-sneak 기본 true · 키가 없어도 기본값 true · config-version 11 유지)
 #    · 새 메시지 vault-* · shop-npc-sneak-hint · info-vault · roycore-help-11
@@ -32,7 +36,7 @@
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 11
+config-version: 12
 
 # ------------------------------------------------------------
 # 디버그 로그 (1.5.2)
@@ -609,6 +613,47 @@ vault:
     line2: "<gray>우클릭 · 54칸 개인 보관함</gray>"
 
 # ------------------------------------------------------------
+# 개인 구역 보호 (1.7.0 · roycore_zones / roycore_zone_* 테이블)
+#  - /roycore zone 으로 내 구역 GUI를 열고, /roycore zone admin 으로 OP 설정 GUI를 엽니다.
+#  - Y 좌표는 무시하고 X·Z 사각형 기둥으로 보호합니다. 월드별 1인 1구역(기본) · DB는 (owner, world, slot) 1:N 구조.
+#  - 아래 OP GUI 설정값(기본 크기·확장 크기·확장 코인·최대 크기·일일 방문권 한도·유지 시간·스폰 보호 반경)은
+#    게임 안 OP GUI에서 바꾸면 DB(roycore_zone_settings)에 저장되어 이 config 값보다 우선합니다.
+# ------------------------------------------------------------
+zones:
+  # 구역을 만들 수 있는 월드 (로비 Haven · 탑 · 던전 제외)
+  worlds:
+    - "Homestead"
+    - "Frontier"
+  # 월드 스폰에서 이 반경(블록, 원형 거리) 안에는 구역을 만들 수 없습니다.
+  spawn-protect-radius: 24
+  # 월드당 1인이 소유할 수 있는 구역 수 (DB는 slot으로 1:N 확장 가능 · 추후 출석 코인 추가 구매 대비)
+  per-world-limit: 1
+  # 구역 기본 크기 (정사각형 한 변 · 선택한 2점의 중앙 기준)
+  base-size: 16
+  # 출석 코인으로 한 번 확장할 때 커지는 크기(한 변) · 비용 · 최대 크기
+  expand-step: 4
+  expand-cost: 10
+  max-size: 64
+  # 1회 소모형 임시 방문권: 주인별 1일(KST) 발행 상한 · 사용 시 문 열기만 허용되는 시간(분)
+  ticket-daily-limit: 5
+  ticket-duration-minutes: 60
+  # 방문권(문만)으로 트랩도어도 열 수 있게 할지 (울타리 문·일반 문은 항상 허용)
+  ticket-trapdoor-allowed: true
+  # 폭발(TNT·크리퍼)로부터 구역 내부 블록 보호 (기본 ON)
+  protect-explosions: true
+  # WorldGuard가 설치돼 있으면 일반 보호 영역과 겹칠 때 생성을 차단합니다 (__global__ 제외 · 소프트 의존)
+  worldguard-check: true
+  # 강제 텔포 쿨타임(ms)과 동일 안내 메시지 쿨타임(ms) — 서로 분리 적용
+  teleport-cooldown-ms: 1000
+  message-cooldown-ms: 2000
+  # 방문권 만료 점검 주기(틱 · 100틱 = 5초)
+  expire-check-period-ticks: 100
+  # 지정/미리보기 파티클 경계 기둥 설정 (기준 높이에서 위로 height칸 · step블록 간격)
+  preview:
+    height: 10
+    step: 2
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # {placeholder}는 코드에서 치환됩니다.
 # ------------------------------------------------------------
@@ -749,6 +794,75 @@ messages:
   vault-cleardisplays-none: "<green>정리할 개인 금고 표시 엔티티가 없습니다.</green> <gray>(유지 {kept}개)</gray>"
   vault-block-protected: "<red>등록된 개인 금고 블록은 부술 수 없습니다.</red> <gray>(관리자: <white>/roycore vault unregister</white> 후 해제)</gray>"
   info-vault: "<gray>개인 금고: <white>{vault}</white></gray>"
+
+  # ---- 1.7.0 개인 구역 보호 (/roycore zone) ----
+  roycore-help-12: "<yellow>/roycore zone [create|wand|pos1|pos2|move|expand|setentrance|ticket|delete|admin]</yellow> <dark_gray>-</dark_gray> <gray>개인 구역 보호 (내 구역 GUI는 /roycore zone)</gray>"
+  info-zones: "<gray>개인 구역: <white>{zones}</white></gray>"
+  zone-usage: "<yellow>/roycore zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|admin]</yellow>"
+  zone-help-1: "<yellow>/roycore zone</yellow> <dark_gray>-</dark_gray> <gray>내 구역 GUI 열기 (없으면 구역 만들기 화면)</gray>"
+  zone-help-2: "<yellow>/roycore zone wand</yellow> <dark_gray>-</dark_gray> <gray>지정 막대 받기 (좌클릭 1번 · 우클릭 2번 꼭짓점)</gray>"
+  zone-help-3: "<yellow>/roycore zone create</yellow> <dark_gray>-</dark_gray> <gray>선택한 2점(중앙 기준 기본 크기)으로 구역 생성</gray>"
+  zone-help-4: "<yellow>/roycore zone setentrance</yellow> <dark_gray>-</dark_gray> <gray>현재 위치를 입구로 지정 (구역 밖·안전지대)</gray>"
+  zone-help-5: "<yellow>/roycore zone expand</yellow> <dark_gray>-</dark_gray> <gray>출석 코인으로 크기 확장</gray>"
+  zone-help-6: "<yellow>/roycore zone ticket [플레이어]</yellow> <dark_gray>-</dark_gray> <gray>1회용 방문권 발행 (1일 한도)</gray>"
+  zone-help-7: "<yellow>/roycore zone move</yellow> <dark_gray>-</dark_gray> <gray>선택한 자리로 구역 이전 (확장 크기 유지)</gray>"
+  zone-help-8: "<yellow>/roycore zone delete confirm</yellow> <dark_gray>-</dark_gray> <gray>구역 삭제 (확인 단계)</gray>"
+  zone-help-9: "<yellow>/roycore zone admin</yellow> <dark_gray>-</dark_gray> <gray>OP 관리자 설정 GUI (기본값·한도·전체 구역 강제 삭제)</gray>"
+  zone-help-10: "<yellow>/roycore zone pos1 | pos2 | preview | info | members | visitors | help</yellow>"
+  zone-created: "<green>개인 구역을 만들었습니다!</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"
+  zone-world-not-allowed: "<red>이 월드({world})에서는 구역을 만들 수 없습니다.</red> <gray>가능한 월드: {worlds}</gray>"
+  zone-selection-missing: "<red>먼저 1번·2번 꼭짓점을 지정하세요.</red> <gray>/roycore zone wand 로 지정 막대를 받을 수 있습니다.</gray>"
+  zone-selection-world-mismatch: "<red>꼭짓점 선택이 현재 월드와 다릅니다. 같은 월드에서 다시 지정하세요.</red>"
+  zone-selection-too-large: "<red>선택 영역이 너무 큽니다.</red> <gray>(선택 X {xLen}칸 × Z {zLen}칸 · 최대 {size}칸) 꼭짓점을 더 가깝게 지정하세요.</gray>"
+  zone-limit-reached: "<red>이 월드에 이미 구역이 있습니다.</red> <gray>(월드당 최대 {limit}개 · 기존 구역을 이전하거나 삭제하세요)</gray>"
+  zone-overlap-zone: "<red>다른 플레이어의 구역과 겹칩니다.</red> <gray>({owner}님의 구역)</gray>"
+  zone-near-spawn: "<red>월드 스폰과 너무 가깝습니다.</red> <gray>(거리 {distance}블록 · 최소 {radius}블록 떨어져야 합니다)</gray>"
+  zone-worldguard-overlap: "<red>기존 보호 구역(WorldGuard)과 겹칩니다.</red> <gray>({region})</gray>"
+  zone-max-size-reached: "<red>이미 최대 크기({max}×{max})입니다.</red>"
+  zone-expand-insufficient: "<red>출석 코인이 부족합니다.</red> <gray>(필요 {cost} 코인 · 보유 {balance} 코인)</gray>"
+  zone-not-found: "<gray>이 월드에 소유한 구역이 없습니다.</gray> <yellow>/roycore zone</yellow>"
+  zone-not-owner: "<red>이 구역의 소유자만 할 수 있습니다.</red>"
+  zone-invalid-target: "<red>대상이 올바르지 않습니다.</red>"
+  zone-entrance-set: "<green>입구를 지정했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  zone-entrance-inside-own: "<red>구역 안은 입구로 지정할 수 없습니다.</red> <gray>구역 밖에 서서 지정하세요.</gray>"
+  zone-entrance-inside-other: "<red>다른 플레이어의 구역({owner}) 안은 입구로 지정할 수 없습니다.</red>"
+  zone-entrance-unsafe: "<red>안전하지 않은 위치입니다.</red> <gray>발밑이 고체 블록이고 머리 위 2칸이 비어 있는 곳에서 지정하세요.</gray>"
+  zone-entrance-wrong-world: "<red>입구는 구역과 같은 월드에서만 지정할 수 있습니다.</red>"
+  zone-moved: "<green>구역을 선택한 자리로 이전했습니다.</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"
+  zone-expanded: "<green>구역을 {size}×{size}로 확장했습니다.</green> <gray>({costText})</gray>"
+  zone-entrance-cleared: "<yellow>기존 입구가 새 구역과 겹치거나 안전하지 않아 초기화되었습니다. 입구를 다시 지정하세요.</yellow>"
+  zone-deleted: "<green>구역을 삭제했습니다.</green> <gray>({world} {size} · 설치한 블록은 그대로 남습니다)</gray>"
+  zone-delete-confirm-cli: "<yellow>구역을 삭제하려면 <white>/roycore zone delete confirm</white>을 입력하세요.</yellow>"
+  zone-pos-set: "<green>{pos}번 꼭짓점을 지정했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
+  zone-pos-both-ready: "<aqua>두 꼭짓점이 지정되었습니다. 미리보기 영역: X {minX}~{maxX} · Z {minZ}~{maxZ} ({size}×{size})</aqua> <gray>— /roycore zone create 로 생성</gray>"
+  zone-pos-too-large-hint: "<yellow>선택 영역이 기준 크기({size}칸)를 넘습니다.</yellow> <gray>선택: X {xLen}칸 × Z {zLen}칸</gray>"
+  zone-wand-given: "<green>구역 지정 막대를 받았습니다.</green> <gray>좌클릭=1번 꼭짓점 · 우클릭=2번 꼭짓점 · Y는 무시되고 X·Z만 사용됩니다.</gray>"
+  zone-preview-done: "<aqua>미리보기 파티클을 표시했습니다.</aqua> <gray>(X {minX}~{maxX} · Z {minZ}~{maxZ})</gray>"
+  zone-selection-cleared: "<gray>꼭짓점 선택을 초기화했습니다.</gray>"
+  zone-entry-denied: "<red>{owner}님의 구역입니다.</red> <gray>입구로 이동했습니다.</gray>"
+  zone-visit-expired: "<red>{owner}님의 구역 방문 시간이 끝났습니다.</red> <gray>입구로 이동했습니다.</gray>"
+  zone-build-denied: "<red>{owner}님의 구역에서는 블록을 설치하거나 부술 수 없습니다.</red>"
+  zone-interact-denied: "<red>{owner}님의 구역입니다.</red> <gray>이 상호작용은 허용되지 않았습니다.</gray>"
+  zone-member-added: "<green>{player}님을 멤버로 추가했습니다.</green> <gray>문 열기 / 상자 열기 권한을 켜 보세요.</gray>"
+  zone-member-removed: "<gray>{player}님을 멤버에서 제거했습니다.</gray>"
+  zone-member-door-toggled: "<green>{player}님의 문 열기 권한: <white>{state}</white></green>"
+  zone-member-chest-toggled: "<green>{player}님의 상자 열기 권한: <white>{state}</white></green>"
+  zone-ticket-issued: "<green>방문권을 발행했습니다.</green> <gray>(대상: {target} · 오늘 {issued}/{limit}장 · 1회용 {minutes}분)</gray>"
+  zone-ticket-received: "<gold>구역 방문권을 받았습니다.</gold> <gray>({owner}님의 구역 · 우클릭으로 사용)</gray>"
+  zone-ticket-daily-limit: "<red>오늘 방문권 발행 한도({limit}장)를 모두 사용했습니다.</red>"
+  zone-ticket-used: "<green>{owner}님의 구역 문이 {minutes}분간 열립니다.</green> <gray>(방문권 1장 소모 · 입장 + 문 열기만)</gray>"
+  zone-ticket-notify-owner: "<aqua>{player}님이 방문권을 사용했습니다.</aqua> <gray>({minutes}분간 문 열기 허용)</gray>"
+  zone-ticket-invalid: "<red>유효하지 않은 방문권입니다.</red>"
+  zone-ticket-already-used: "<red>이미 사용한 방문권입니다.</red>"
+  zone-ticket-zone-gone: "<red>대상 구역이 사라져 방문권을 사용할 수 없습니다.</red>"
+  zone-ticket-own-zone: "<gray>이미 본인 구역입니다.</gray>"
+  zone-kick-success: "<green>{player}님을 구역 밖으로 내보냈습니다.</green> <gray>(방문 권한 회수)</gray>"
+  zone-kicked-target: "<yellow>{owner}님에 의해 구역 밖으로 이동되었습니다.</yellow>"
+  zone-admin-setting-changed: "<green>{setting} 설정을 {value}(으)로 변경했습니다.</green>"
+  zone-admin-settings-reset: "<green>구역 설정을 config 기본값으로 초기화했습니다.</green>"
+  zone-admin-force-deleted: "<green>{owner}님의 구역({world})을 강제 삭제했습니다.</green>"
+  zone-info: "<gray>내 구역: <white>{world} X {minX}~{maxX} · Z {minZ}~{maxZ} ({size}×{size})</white> · 입구 <white>{entrance}</white> · 멤버 <white>{members}명</white></gray>"
+  zone-db-error: "<red>구역 데이터 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
   command-return-blocked: "<red>이 월드에서는 명령어로 마을에 이동할 수 없습니다.</red> <gray>귀환 주문서 또는 마을 포탈을 사용해 주세요.</gray>"
   haven-block-protected: "<red>Haven 월드에서는 블록을 설치하거나 부술 수 없습니다.</red>"
   reset-usage: "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"

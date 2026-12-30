@@ -18,12 +18,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.7.0에서 12로 올림 (개인 구역 보호 zones.* · roycore_zones/roycore_zone_* 테이블 · zone-* 메시지, config-version 11 → 12).
+     * 1.6.0·1.5.2는 11 유지 (새 키를 코드 기본값으로만 동작).
      * 1.5.1에서 11로 올림 (출석 상점 고정 NPC /roycore shop setnpc|removenpc|info · shop.npc.* · 상점 OP 무료 구매 메시지, config-version 10 → 11).
-     * 1.5.0에서 10으로 올림 (출석 상점 7칸 슬롯 10~16 — tower_ticket 12/30 · tower_revive_ticket 14/20 추가, scroll 11 · golden_apple 15 재배치, 탑 게시판 config·메시지, config-version 9 → 10).
-     * 1.4.2에서 9로 올림 (출석 상점 Wave 소환 아이템 도전장의 뿔피리 — 슬롯 13 · 50코인 · action royrpg:wave_horn, config-version 8 → 9).
-     * 1.4.1에서 8로 올림 (상점 아이템 중앙 정렬 슬롯 10/12/14/16 + 귀환 주문서 채널링 1.5초, config-version 7 → 8).
      */
-    public static final int CURRENT_CONFIG_VERSION = 11;
+    public static final int CURRENT_CONFIG_VERSION = 12;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -158,6 +157,74 @@ public final class ConfigManager {
             Map.entry("vault-cleardisplays-none", "<green>정리할 개인 금고 표시 엔티티가 없습니다.</green> <gray>(유지 {kept}개)</gray>"),
             Map.entry("vault-block-protected", "<red>등록된 개인 금고 블록은 부술 수 없습니다.</red> <gray>(관리자: <white>/roycore vault unregister</white> 후 해제)</gray>"),
             Map.entry("info-vault", "<gray>개인 금고: <white>{vault}</white></gray>"),
+            // ---- 1.7.0 개인 구역 보호 (/roycore zone) ----
+            Map.entry("roycore-help-12", "<yellow>/roycore zone [create|wand|pos1|pos2|move|expand|setentrance|ticket|delete|admin]</yellow> <dark_gray>-</dark_gray> <gray>개인 구역 보호 (내 구역 GUI는 /roycore zone)</gray>"),
+            Map.entry("info-zones", "<gray>개인 구역: <white>{zones}</white></gray>"),
+            Map.entry("zone-usage", "<yellow>/roycore zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|admin]</yellow>"),
+            Map.entry("zone-help-1", "<yellow>/roycore zone</yellow> <dark_gray>-</dark_gray> <gray>내 구역 GUI 열기 (없으면 구역 만들기 화면)</gray>"),
+            Map.entry("zone-help-2", "<yellow>/roycore zone wand</yellow> <dark_gray>-</dark_gray> <gray>지정 막대 받기 (좌클릭 1번 · 우클릭 2번 꼭짓점)</gray>"),
+            Map.entry("zone-help-3", "<yellow>/roycore zone create</yellow> <dark_gray>-</dark_gray> <gray>선택한 2점(중앙 기준 기본 크기)으로 구역 생성</gray>"),
+            Map.entry("zone-help-4", "<yellow>/roycore zone setentrance</yellow> <dark_gray>-</dark_gray> <gray>현재 위치를 입구로 지정 (구역 밖·안전지대)</gray>"),
+            Map.entry("zone-help-5", "<yellow>/roycore zone expand</yellow> <dark_gray>-</dark_gray> <gray>출석 코인으로 크기 확장</gray>"),
+            Map.entry("zone-help-6", "<yellow>/roycore zone ticket [플레이어]</yellow> <dark_gray>-</dark_gray> <gray>1회용 방문권 발행 (1일 한도)</gray>"),
+            Map.entry("zone-help-7", "<yellow>/roycore zone move</yellow> <dark_gray>-</dark_gray> <gray>선택한 자리로 구역 이전 (확장 크기 유지)</gray>"),
+            Map.entry("zone-help-8", "<yellow>/roycore zone delete confirm</yellow> <dark_gray>-</dark_gray> <gray>구역 삭제 (확인 단계)</gray>"),
+            Map.entry("zone-help-9", "<yellow>/roycore zone admin</yellow> <dark_gray>-</dark_gray> <gray>OP 관리자 설정 GUI (기본값·한도·전체 구역 강제 삭제)</gray>"),
+            Map.entry("zone-help-10", "<yellow>/roycore zone pos1 | pos2 | preview | info | members | visitors | help</yellow>"),
+            Map.entry("zone-created", "<green>개인 구역을 만들었습니다!</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"),
+            Map.entry("zone-world-not-allowed", "<red>이 월드({world})에서는 구역을 만들 수 없습니다.</red> <gray>가능한 월드: {worlds}</gray>"),
+            Map.entry("zone-selection-missing", "<red>먼저 1번·2번 꼭짓점을 지정하세요.</red> <gray>/roycore zone wand 로 지정 막대를 받을 수 있습니다.</gray>"),
+            Map.entry("zone-selection-world-mismatch", "<red>꼭짓점 선택이 현재 월드와 다릅니다. 같은 월드에서 다시 지정하세요.</red>"),
+            Map.entry("zone-selection-too-large", "<red>선택 영역이 너무 큽니다.</red> <gray>(선택 X {xLen}칸 × Z {zLen}칸 · 최대 {size}칸) 꼭짓점을 더 가깝게 지정하세요.</gray>"),
+            Map.entry("zone-limit-reached", "<red>이 월드에 이미 구역이 있습니다.</red> <gray>(월드당 최대 {limit}개 · 기존 구역을 이전하거나 삭제하세요)</gray>"),
+            Map.entry("zone-overlap-zone", "<red>다른 플레이어의 구역과 겹칩니다.</red> <gray>({owner}님의 구역)</gray>"),
+            Map.entry("zone-near-spawn", "<red>월드 스폰과 너무 가깝습니다.</red> <gray>(거리 {distance}블록 · 최소 {radius}블록 떨어져야 합니다)</gray>"),
+            Map.entry("zone-worldguard-overlap", "<red>기존 보호 구역(WorldGuard)과 겹칩니다.</red> <gray>({region})</gray>"),
+            Map.entry("zone-max-size-reached", "<red>이미 최대 크기({max}×{max})입니다.</red>"),
+            Map.entry("zone-expand-insufficient", "<red>출석 코인이 부족합니다.</red> <gray>(필요 {cost} 코인 · 보유 {balance} 코인)</gray>"),
+            Map.entry("zone-not-found", "<gray>이 월드에 소유한 구역이 없습니다.</gray> <yellow>/roycore zone</yellow>"),
+            Map.entry("zone-not-owner", "<red>이 구역의 소유자만 할 수 있습니다.</red>"),
+            Map.entry("zone-invalid-target", "<red>대상이 올바르지 않습니다.</red>"),
+            Map.entry("zone-entrance-set", "<green>입구를 지정했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"),
+            Map.entry("zone-entrance-inside-own", "<red>구역 안은 입구로 지정할 수 없습니다.</red> <gray>구역 밖에 서서 지정하세요.</gray>"),
+            Map.entry("zone-entrance-inside-other", "<red>다른 플레이어의 구역({owner}) 안은 입구로 지정할 수 없습니다.</red>"),
+            Map.entry("zone-entrance-unsafe", "<red>안전하지 않은 위치입니다.</red> <gray>발밑이 고체 블록이고 머리 위 2칸이 비어 있는 곳에서 지정하세요.</gray>"),
+            Map.entry("zone-entrance-wrong-world", "<red>입구는 구역과 같은 월드에서만 지정할 수 있습니다.</red>"),
+            Map.entry("zone-moved", "<green>구역을 선택한 자리로 이전했습니다.</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"),
+            Map.entry("zone-expanded", "<green>구역을 {size}×{size}로 확장했습니다.</green> <gray>({costText})</gray>"),
+            Map.entry("zone-entrance-cleared", "<yellow>기존 입구가 새 구역과 겹치거나 안전하지 않아 초기화되었습니다. 입구를 다시 지정하세요.</yellow>"),
+            Map.entry("zone-deleted", "<green>구역을 삭제했습니다.</green> <gray>({world} {size} · 설치한 블록은 그대로 남습니다)</gray>"),
+            Map.entry("zone-delete-confirm-cli", "<yellow>구역을 삭제하려면 <white>/roycore zone delete confirm</white>을 입력하세요.</yellow>"),
+            Map.entry("zone-pos-set", "<green>{pos}번 꼭짓점을 지정했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"),
+            Map.entry("zone-pos-both-ready", "<aqua>두 꼭짓점이 지정되었습니다. 미리보기 영역: X {minX}~{maxX} · Z {minZ}~{maxZ} ({size}×{size})</aqua> <gray>— /roycore zone create 로 생성</gray>"),
+            Map.entry("zone-pos-too-large-hint", "<yellow>선택 영역이 기준 크기({size}칸)를 넘습니다.</yellow> <gray>선택: X {xLen}칸 × Z {zLen}칸</gray>"),
+            Map.entry("zone-wand-given", "<green>구역 지정 막대를 받았습니다.</green> <gray>좌클릭=1번 꼭짓점 · 우클릭=2번 꼭짓점 · Y는 무시되고 X·Z만 사용됩니다.</gray>"),
+            Map.entry("zone-preview-done", "<aqua>미리보기 파티클을 표시했습니다.</aqua> <gray>(X {minX}~{maxX} · Z {minZ}~{maxZ})</gray>"),
+            Map.entry("zone-selection-cleared", "<gray>꼭짓점 선택을 초기화했습니다.</gray>"),
+            Map.entry("zone-entry-denied", "<red>{owner}님의 구역입니다.</red> <gray>입구로 이동했습니다.</gray>"),
+            Map.entry("zone-visit-expired", "<red>{owner}님의 구역 방문 시간이 끝났습니다.</red> <gray>입구로 이동했습니다.</gray>"),
+            Map.entry("zone-build-denied", "<red>{owner}님의 구역에서는 블록을 설치하거나 부술 수 없습니다.</red>"),
+            Map.entry("zone-interact-denied", "<red>{owner}님의 구역입니다.</red> <gray>이 상호작용은 허용되지 않았습니다.</gray>"),
+            Map.entry("zone-member-added", "<green>{player}님을 멤버로 추가했습니다.</green> <gray>문 열기 / 상자 열기 권한을 켜 보세요.</gray>"),
+            Map.entry("zone-member-removed", "<gray>{player}님을 멤버에서 제거했습니다.</gray>"),
+            Map.entry("zone-member-door-toggled", "<green>{player}님의 문 열기 권한: <white>{state}</white></green>"),
+            Map.entry("zone-member-chest-toggled", "<green>{player}님의 상자 열기 권한: <white>{state}</white></green>"),
+            Map.entry("zone-ticket-issued", "<green>방문권을 발행했습니다.</green> <gray>(대상: {target} · 오늘 {issued}/{limit}장 · 1회용 {minutes}분)</gray>"),
+            Map.entry("zone-ticket-received", "<gold>구역 방문권을 받았습니다.</gold> <gray>({owner}님의 구역 · 우클릭으로 사용)</gray>"),
+            Map.entry("zone-ticket-daily-limit", "<red>오늘 방문권 발행 한도({limit}장)를 모두 사용했습니다.</red>"),
+            Map.entry("zone-ticket-used", "<green>{owner}님의 구역 문이 {minutes}분간 열립니다.</green> <gray>(방문권 1장 소모 · 입장 + 문 열기만)</gray>"),
+            Map.entry("zone-ticket-notify-owner", "<aqua>{player}님이 방문권을 사용했습니다.</aqua> <gray>({minutes}분간 문 열기 허용)</gray>"),
+            Map.entry("zone-ticket-invalid", "<red>유효하지 않은 방문권입니다.</red>"),
+            Map.entry("zone-ticket-already-used", "<red>이미 사용한 방문권입니다.</red>"),
+            Map.entry("zone-ticket-zone-gone", "<red>대상 구역이 사라져 방문권을 사용할 수 없습니다.</red>"),
+            Map.entry("zone-ticket-own-zone", "<gray>이미 본인 구역입니다.</gray>"),
+            Map.entry("zone-kick-success", "<green>{player}님을 구역 밖으로 내보냈습니다.</green> <gray>(방문 권한 회수)</gray>"),
+            Map.entry("zone-kicked-target", "<yellow>{owner}님에 의해 구역 밖으로 이동되었습니다.</yellow>"),
+            Map.entry("zone-admin-setting-changed", "<green>{setting} 설정을 {value}(으)로 변경했습니다.</green>"),
+            Map.entry("zone-admin-settings-reset", "<green>구역 설정을 config 기본값으로 초기화했습니다.</green>"),
+            Map.entry("zone-admin-force-deleted", "<green>{owner}님의 구역({world})을 강제 삭제했습니다.</green>"),
+            Map.entry("zone-info", "<gray>내 구역: <white>{world} X {minX}~{maxX} · Z {minZ}~{maxZ} ({size}×{size})</white> · 입구 <white>{entrance}</white> · 멤버 <white>{members}명</white></gray>"),
+            Map.entry("zone-db-error", "<red>구역 데이터 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
             Map.entry("command-return-blocked", "<red>이 월드에서는 명령어로 마을에 이동할 수 없습니다.</red> <gray>귀환 주문서 또는 마을 포탈을 사용해 주세요.</gray>"),
             Map.entry("haven-block-protected", "<red>Haven 월드에서는 블록을 설치하거나 부술 수 없습니다.</red>"),
             Map.entry("reset-usage", "<yellow>/roycore reset <플레이어> [attendance|coins|all]</yellow>"),
@@ -235,13 +302,14 @@ public final class ConfigManager {
                 : version == 8 ? "config-v1.4.1.bak.yml"
                 : version == 9 ? "config-v1.4.2.bak.yml"
                 : version == 10 ? "config-v1.5.0.bak.yml"
+                : version == 11 ? "config-v1.6.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.5.2 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore 1.7.0 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

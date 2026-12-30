@@ -22,6 +22,9 @@ import com.roy.roycore.town.TownService;
 import com.roy.roycore.vault.VaultService;
 import com.roy.roycore.util.RoyCoreKeys;
 import com.roy.roycore.world.WorldProtectionListener;
+import com.roy.roycore.zone.ZoneGui;
+import com.roy.roycore.zone.ZoneListener;
+import com.roy.roycore.zone.ZoneService;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +62,9 @@ public final class RoyCorePlugin extends JavaPlugin {
     private ShopNpcService shopNpcService;
     private VaultService vaultService;
     private WorldProtectionListener worldProtectionListener;
+    private ZoneService zoneService;
+    private ZoneListener zoneListener;
+    private ZoneGui zoneGui;
 
     public static RoyCorePlugin getInstance() {
         RoyCorePlugin current = instance;
@@ -126,6 +132,11 @@ public final class RoyCorePlugin extends JavaPlugin {
         vaultService = new VaultService(this);
         vaultService.load();
         worldProtectionListener = new WorldProtectionListener(this);
+        // 1.7.0: 개인 구역 보호 (roycore_zones · roycore_zone_* 테이블 · 2D 청크 인덱스 캐시)
+        zoneService = new ZoneService(this);
+        zoneService.load();
+        zoneListener = new ZoneListener(this, zoneService);
+        zoneGui = new ZoneGui(this, zoneService);
 
         registerCommand("roycore", new RoyCoreCommand(this));
         registerCommand("portal", new PortalCommand(this));
@@ -141,12 +152,16 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(shopNpcService, this);
         getServer().getPluginManager().registerEvents(vaultService, this);
         getServer().getPluginManager().registerEvents(worldProtectionListener, this);
+        getServer().getPluginManager().registerEvents(zoneListener, this);
+        getServer().getPluginManager().registerEvents(zoneGui, this);
 
         portalItemFactory.registerRecipes();
         // 1.5.1: 기동 1초 뒤 상점 NPC 확인 + 이후 5초마다 점검
         shopNpcService.start();
         // 1.6.0: 기동 1초 뒤 개인 금고 표시 확인 + 이후 5초마다 유령/중복 정리
         vaultService.start();
+        // 1.7.0: 방문권 만료 점검 스케줄러 (기본 5초 주기)
+        zoneService.start();
         getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피(조합 가능: 주문서="
                 + portalItemFactory.isScrollCraftEnabled() + ", 마을 포탈=" + portalItemFactory.isTownPortalCraftEnabled()
                 + "), 활성 마을 포탈 "
@@ -155,6 +170,7 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + ", 탑 게시판=" + (towerService.isRegistered() ? "등록됨" : "미등록")
                 + ", 상점 NPC=" + (shopNpcService.hasNpc() ? "등록됨" : "미등록")
                 + ", 개인 금고=" + vaultService.count() + "곳"
+                + ", 개인 구역=" + zoneService.zoneCount() + "곳"
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -176,6 +192,12 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (vaultService != null) {
             vaultService.shutdown();
+        }
+        if (zoneGui != null) {
+            zoneGui.closeAll();
+        }
+        if (zoneService != null) {
+            zoneService.shutdown();
         }
         if (portalService != null) {
             portalService.shutdown();
@@ -207,6 +229,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (shopNpcService != null) {
             shopNpcService.load();
+        }
+        if (zoneService != null) {
+            zoneService.reloadSettings();
         }
         portalItemFactory.registerRecipes();
     }
@@ -324,6 +349,16 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.6.0: 공용 개인 금고 서비스 (/roycore vault register|unregister|info|cleardisplays). */
     public VaultService getVaultService() {
         return vaultService;
+    }
+
+    /** 1.7.0: 개인 구역 보호 서비스 (/roycore zone …). */
+    public ZoneService getZoneService() {
+        return zoneService;
+    }
+
+    /** 1.7.0: 개인 구역 GUI (/roycore zone · /roycore zone admin). */
+    public ZoneGui getZoneGui() {
+        return zoneGui;
     }
 
     // ------------------------------------------------------------------
