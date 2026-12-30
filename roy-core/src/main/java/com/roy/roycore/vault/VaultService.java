@@ -21,10 +21,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
@@ -43,6 +45,9 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * 1.6.0 공용 개인 금고 — 등록한 블록을 누가 우클릭하든 <b>본인 전용 54칸 가상 창고</b>가 열립니다.
@@ -59,15 +64,14 @@ import org.bukkit.scheduler.BukkitTask;
  *       호버(커서만 올림)로는 {@code PlayerInteractEvent}가 오지 않으므로 오발이 0%입니다.</li>
  *   <li>저장: {@code InventoryCloseEvent}에서 즉시 DB 저장 · {@code onDisable} 시 열려 있는 금고 모두 저장 후 닫기.</li>
  *   <li>보호: {@code BlockBreakEvent} / {@code EntityExplodeEvent} / {@code BlockExplodeEvent}에서 등록 금고 보호.</li>
- *   <li>표시: 금고 블록 위 +1.35 높이에 {@code TextDisplay} 1개(PDC {@code roycore:vault_display} — 값은
- *       {@code world|x|y|z|MATERIAL}). 기동 1초 뒤 + 5초마다 로드된 청크 기준으로 유령/중복을 정리합니다.
+ *   <li>표시(1.6.0): 금고 블록 위 +1.35 높이에 {@code TextDisplay} 1개(PDC {@code roycore:vault_display} — 값은
+ *       {@code world|x|y|z|MATERIAL}).</li>
+ *   <li>표시(1.7.1): 금고 블록 <b>중앙</b>에 리소스팩 3D 모델 {@code roymc:personal_vault_01}을 띄우는
+ *       {@code ItemDisplay} 1개({@code ItemDisplayTransform.FIXED} · 블록을 1.01배로 덮음 · PDC 값에 {@code |item}
+ *       접미사). 금고 1곳당 TextDisplay 1개 + ItemDisplay 1개를 1쌍으로 관리합니다.</li>
+ *   <li>정리: 기동 1초 뒤 + 5초마다 로드된 청크 기준으로 두 종류 모두 유령/중복을 정리합니다.
  *       다른 플러그인(GravesX 등)의 Display는 이 PDC 태그가 없으므로 절대 건드리지 않습니다.</li>
  * </ul>
- *
- * <p><b>향후 확장 메모(ItemDisplay 3D 모델):</b> 리소스팩에 {@code roymc:personal_vault_01} ItemDisplay 모델이 준비되면
- * {@link #spawnDisplay(VaultBlock, World)}에서 TextDisplay와 같은 위치({@link #displayLocation(VaultBlock, World)})에
- * {@code world.spawn(loc, ItemDisplay.class, ...)}를 하나 더 소환하고 같은 PDC 태그(값에 {@code |item} 접미사)로
- * 정리 대상에 포함하면 됩니다. 현재는 구조만 열어 두고 TextDisplay만 소환합니다.</p>
  */
 public final class VaultService implements Listener {
     /** 54칸 (더블 상자 크기). */
@@ -78,6 +82,16 @@ public final class VaultService implements Listener {
     public static final long FIRST_CHECK_DELAY_TICKS = 20L;
     /** 주기 표시 점검 간격(틱) — 5초. */
     public static final long DISPLAY_CHECK_PERIOD_TICKS = 100L;
+    /** 1.7.1: 개인 금고 3D 모델 item_model 키 (리소스팩 roymc:personal_vault_01). */
+    public static final String ITEM_MODEL_KEY = "roymc:personal_vault_01";
+    /** 1.7.1: 금고 3D 모델이 블록(1×1×1)을 덮는 최종 배율 — 약 1.01배. */
+    public static final float ITEM_VISUAL_SCALE = 1.01F;
+    /** 바닐라 block/block 모델 display.fixed.scale = 0.5 — FIXED 변환에서 모델 크기에 곱해집니다. */
+    public static final float VANILLA_FIXED_SCALE = 0.5F;
+    /** ItemDisplay transformation.scale — 0.5 × 2.02 = 1.01 (블록을 1.01배로 덮는 실제 크기). */
+    public static final float ITEM_TRANSFORM_SCALE = ITEM_VISUAL_SCALE / VANILLA_FIXED_SCALE;
+    /** PDC 값에서 TextDisplay와 ItemDisplay를 구분하는 접미사 (world|x|y|z|MATERIAL|item). */
+    public static final String ITEM_TAG_MARKER = "item";
 
     public enum RegisterResult { SUCCESS, ALREADY, FAILED }
 
@@ -151,6 +165,20 @@ public final class VaultService implements Listener {
 
     private static String tagValue(VaultBlock vb, String material) {
         return vb.world() + "|" + vb.x() + "|" + vb.y() + "|" + vb.z() + "|" + (material == null ? "" : material);
+    }
+
+    /** 1.7.1: ItemDisplay용 PDC 값 — 기존 5조각에 {@code |item} 접미사를 붙입니다. */
+    static String itemTagValue(VaultBlock vb, String material) {
+        return tagValue(vb, material) + "|" + ITEM_TAG_MARKER;
+    }
+
+    /** PDC 원문에서 재질 조각(5번째)을 읽습니다. {@code |item} 접미사가 있어도 재질만 떨어집니다. */
+    private static String materialPart(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String[] parts = raw.split("\\|", 6);
+        return parts.length >= 5 ? parts[4] : "";
     }
 
     private double displayHeight() {
@@ -312,16 +340,21 @@ public final class VaultService implements Listener {
     }
 
     // ------------------------------------------------------------------
-    // 표시(TextDisplay) 관리
+    // 표시(TextDisplay + ItemDisplay) 관리
     // ------------------------------------------------------------------
 
     private Location displayLocation(VaultBlock vb, World world) {
         return new Location(world, vb.x() + 0.5, vb.y() + displayHeight(), vb.z() + 0.5);
     }
 
-    /** 이 엔티티가 RoyCore 개인 금고 표시인지 (roycore:vault_display PDC 태그). 다른 플러그인 Display는 false. */
+    /** 1.7.1: ItemDisplay는 금고 블록 중앙에 둡니다 (TextDisplay는 displayHeight 위). */
+    private Location itemDisplayLocation(VaultBlock vb, World world) {
+        return new Location(world, vb.x() + 0.5, vb.y() + 0.5, vb.z() + 0.5);
+    }
+
+    /** 이 엔티티가 RoyCore 개인 금고 표시인지 (roycore:vault_display PDC 태그 · TextDisplay/ItemDisplay 모두). 다른 플러그인 Display는 false. */
     public boolean isVaultDisplay(Entity entity) {
-        if (!(entity instanceof TextDisplay)) {
+        if (!(entity instanceof TextDisplay) && !(entity instanceof ItemDisplay)) {
             return false;
         }
         try {
@@ -340,7 +373,7 @@ public final class VaultService implements Listener {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        String[] parts = raw.split("\\|", 5);
+        String[] parts = raw.split("\\|", 6);
         if (parts.length < 4) {
             return null;
         }
@@ -355,12 +388,23 @@ public final class VaultService implements Listener {
     }
 
     private String displayMaterial(Entity entity) {
-        String raw = entity.getPersistentDataContainer().get(plugin.getKeys().vaultDisplay(), PersistentDataType.STRING);
-        if (raw == null) {
-            return "";
+        return materialPart(entity.getPersistentDataContainer().get(plugin.getKeys().vaultDisplay(), PersistentDataType.STRING));
+    }
+
+    /** 해당 월드의 roycore:vault_display PDC 태그가 붙은 금고 표시(TextDisplay + ItemDisplay) 목록. */
+    private List<Entity> taggedDisplays(World world) {
+        List<Entity> list = new ArrayList<>();
+        for (TextDisplay td : world.getEntitiesByClass(TextDisplay.class)) {
+            if (isVaultDisplay(td)) {
+                list.add(td);
+            }
         }
-        String[] parts = raw.split("\\|", 5);
-        return parts.length >= 5 ? parts[4] : "";
+        for (ItemDisplay id : world.getEntitiesByClass(ItemDisplay.class)) {
+            if (isVaultDisplay(id)) {
+                list.add(id);
+            }
+        }
+        return list;
     }
 
     /** 표시가 가리키는 자리의 블록이 아직 표시에 기록된 재질과 같은지. (깨졌으면 false) */
@@ -377,7 +421,7 @@ public final class VaultService implements Listener {
         return recorded == null || recorded.isBlank() || recorded.equals(actual.name());
     }
 
-    /** 금고 1곳 위치에 TextDisplay 1개를 소환합니다. (향후 ItemDisplay 3D 모델도 같은 위치에 추가) */
+    /** 금고 1곳 위(displayHeight)에 TextDisplay 1개(이름표)를 소환합니다. */
     public TextDisplay spawnDisplay(VaultBlock vb, World world) {
         Material material = world.getBlockAt(vb.x(), vb.y(), vb.z()).getType();
         Location loc = displayLocation(vb, world);
@@ -394,12 +438,47 @@ public final class VaultService implements Listener {
         });
     }
 
+    /**
+     * 1.7.1: 금고 블록 중앙에 리소스팩 3D 모델({@code roymc:personal_vault_01}) ItemDisplay 1개를 소환합니다.
+     *
+     * <p>모델은 바닐라 {@code block/block}을 상속해 {@code display.fixed.scale = 0.5}를 갖기 때문에
+     * 엔티티 변환 스케일은 {@link #ITEM_TRANSFORM_SCALE}(= 1.01 / 0.5 = 2.02)로 두어야
+     * 실제 화면 크기가 블록의 {@link #ITEM_VISUAL_SCALE}(1.01배)가 됩니다.
+     * 회전 0 · 이동 0 · 블록 중앙 정위치라 1×1 정육면체가 금고 블록을 빈틈없이 덮습니다.</p>
+     */
+    public ItemDisplay spawnItemDisplay(VaultBlock vb, World world) {
+        Material material = world.getBlockAt(vb.x(), vb.y(), vb.z()).getType();
+        Location center = itemDisplayLocation(vb, world);
+        ItemStack model = new ItemStack(Material.REINFORCED_DEEPSLATE);
+        model.editMeta(meta -> {
+            NamespacedKey key = NamespacedKey.fromString(ITEM_MODEL_KEY);
+            if (key != null) {
+                meta.setItemModel(key);
+            }
+        });
+        return world.spawn(center, ItemDisplay.class, id -> {
+            id.setItemStack(model);
+            id.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            id.setTransformation(new Transformation(
+                    new Vector3f(0.0F, 0.0F, 0.0F),
+                    new Quaternionf(),
+                    new Vector3f(ITEM_TRANSFORM_SCALE, ITEM_TRANSFORM_SCALE, ITEM_TRANSFORM_SCALE),
+                    new Quaternionf()));
+            id.setPersistent(true);
+            id.setGravity(false);
+            id.setInvulnerable(true);
+            id.setSilent(true);
+            id.getPersistentDataContainer().set(plugin.getKeys().vaultDisplay(), PersistentDataType.STRING,
+                    itemTagValue(vb, material.name()));
+        });
+    }
+
     private void removeDisplaysFor(String key) {
         for (World world : Bukkit.getWorlds()) {
-            for (TextDisplay td : new ArrayList<>(world.getEntitiesByClass(TextDisplay.class))) {
+            for (Entity display : taggedDisplays(world)) {
                 try {
-                    if (key.equals(displayTargetKey(td))) {
-                        td.remove();
+                    if (key.equals(displayTargetKey(display))) {
+                        display.remove();
                     }
                 } catch (RuntimeException ignored) {
                     // 이미 제거된 엔티티
@@ -408,36 +487,52 @@ public final class VaultService implements Listener {
         }
     }
 
-    /** 금고 1곳의 표시 상태를 맞춥니다: 0개 → 1개 생성, 2개 이상 → 1개만 유지. 블록이 깨졌으면 표시만 정리. */
+    /** 금고 1곳의 표시 상태를 맞춥니다: TextDisplay·ItemDisplay 각각 0개 → 1개 생성, 2개 이상 → 1개만 유지. 블록이 깨졌으면 표시만 정리. */
     private void reconcileVaultDisplays(VaultBlock vb, World world) {
         if (!world.isChunkLoaded(vb.x() >> 4, vb.z() >> 4)) {
             return;
         }
-        List<TextDisplay> found = new ArrayList<>();
-        for (TextDisplay td : world.getEntitiesByClass(TextDisplay.class)) {
-            if (vb.key().equals(displayTargetKey(td))) {
-                found.add(td);
-            }
-        }
         Material actual = world.getBlockAt(vb.x(), vb.y(), vb.z()).getType();
         if (actual.isAir()) {
             // 블록이 사라진 자리 — 표시만 유령으로 제거(등록 행은 관리자가 unregister로 정리)
-            for (TextDisplay td : found) {
-                td.remove();
+            for (Entity display : taggedDisplays(world)) {
+                try {
+                    if (vb.key().equals(displayTargetKey(display))) {
+                        display.remove();
+                    }
+                } catch (RuntimeException ignored) {
+                    // 이미 제거됨
+                }
             }
             return;
         }
+        reconcileType(vb, world, actual, TextDisplay.class, false);
+        reconcileType(vb, world, actual, ItemDisplay.class, true);
+    }
+
+    /** 한 종류(TextDisplay 또는 ItemDisplay)의 표시를 정합 상태(1개 유지 · 재질 변경은 유령 제거)로 맞춥니다. */
+    private <T extends Entity> void reconcileType(VaultBlock vb, World world, Material actual, Class<T> type, boolean item) {
+        List<T> found = new ArrayList<>();
+        for (T display : world.getEntitiesByClass(type)) {
+            if (vb.key().equals(displayTargetKey(display))) {
+                found.add(display);
+            }
+        }
         // 재질이 바뀐 표시는 유령으로 보고 제거
-        found.removeIf(td -> {
-            String recorded = displayMaterial(td);
+        found.removeIf(display -> {
+            String recorded = displayMaterial(display);
             if (!recorded.isBlank() && !recorded.equals(actual.name())) {
-                td.remove();
+                display.remove();
                 return true;
             }
             return false;
         });
         if (found.isEmpty()) {
-            spawnDisplay(vb, world);
+            if (item) {
+                spawnItemDisplay(vb, world);
+            } else {
+                spawnDisplay(vb, world);
+            }
             return;
         }
         for (int i = 1; i < found.size(); i++) {
@@ -458,14 +553,14 @@ public final class VaultService implements Listener {
     public void reconcile() {
         Set<String> registered = new HashSet<>(vaults.keySet());
         for (World world : Bukkit.getWorlds()) {
-            for (TextDisplay td : new ArrayList<>(world.getEntitiesByClass(TextDisplay.class))) {
+            for (Entity display : taggedDisplays(world)) {
                 try {
-                    String key = displayTargetKey(td);
+                    String key = displayTargetKey(display);
                     if (key == null) {
-                        continue; // 다른 플러그인/일반 TextDisplay는 절대 건드리지 않음
+                        continue; // 다른 플러그인/일반 TextDisplay·ItemDisplay는 절대 건드리지 않음
                     }
                     if (!registered.contains(key)) {
-                        td.remove(); // 등록 목록에 없는 좌표의 유령 표시
+                        display.remove(); // 등록 목록에 없는 좌표의 유령 표시
                     }
                 } catch (RuntimeException ignored) {
                     // 엔티티가 이미 제거됨
@@ -486,30 +581,32 @@ public final class VaultService implements Listener {
     }
 
     /**
-     * 전 월드(로드된 청크)의 {@code roycore:vault_display} 표시를 검사해
-     * ① DB에 등록되지 않았거나 ② 블록이 깨진 자리의 유령 표시 ③ 같은 자리의 중복 표시를 제거합니다.
-     * 이 PDC 태그가 없는 TextDisplay(GravesX 흉내 등)는 건드리지 않습니다.
+     * 전 월드(로드된 청크)의 {@code roycore:vault_display} 표시(TextDisplay·ItemDisplay)를 검사해
+     * ① DB에 등록되지 않았거나 ② 블록이 깨진 자리의 유령 표시 ③ 같은 자리·같은 종류의 중복 표시를 제거합니다.
+     * 이 PDC 태그가 없는 Display(GravesX 흉내 등)는 건드리지 않습니다.
      */
     public ClearResult clearDisplays() {
         int ghost = 0;
         int duplicate = 0;
         int kept = 0;
-        Set<String> seen = new HashSet<>();
+        Set<String> seenText = new HashSet<>();
+        Set<String> seenItem = new HashSet<>();
         for (World world : Bukkit.getWorlds()) {
-            for (TextDisplay td : new ArrayList<>(world.getEntitiesByClass(TextDisplay.class))) {
+            for (Entity display : taggedDisplays(world)) {
                 try {
-                    String key = displayTargetKey(td);
+                    String key = displayTargetKey(display);
                     if (key == null) {
                         continue;
                     }
                     VaultBlock vb = vaults.get(key);
-                    if (vb == null || !world.getName().equals(vb.world()) || !blockMatchesDisplay(td, vb)) {
-                        td.remove();
+                    if (vb == null || !world.getName().equals(vb.world()) || !blockMatchesDisplay(display, vb)) {
+                        display.remove();
                         ghost++;
                         continue;
                     }
+                    Set<String> seen = display instanceof ItemDisplay ? seenItem : seenText;
                     if (!seen.add(key)) {
-                        td.remove();
+                        display.remove();
                         duplicate++;
                         continue;
                     }

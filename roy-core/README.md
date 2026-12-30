@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호 코어 플러그인 (v1.7.0)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호 코어 플러그인 (v1.7.1)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -7,7 +7,26 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0. 1.7.0 변경 요약 (1.6.0 → 1.7.0 — 개인 구역 보호 Personal Zone / Claim)
+## 0. 1.7.1 변경 요약 (1.7.0 → 1.7.1 — 개인 금고 ItemDisplay 3D 모델)
+
+`config-version: 12` 유지 — 기존 1.7.0 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 키 없음 · 금고 표시 좌표·배율은 코드 상수). DB 스키마 변경 없음. **roy-rpg/roy-visual/resourcepack 변경 없음.**
+
+| 항목 | 내용 |
+|---|---|
+| ItemDisplay 3D 모델 | `/roycore vault register`(어떤 블록이든 · 기본 `REINFORCED_DEEPSLATE`) 시 기존 `TextDisplay`(+1.35 이름표)에 더해 **금고 블록 중앙(`x+0.5, y+0.5, z+0.5`)에 `ItemDisplay` 1개**를 함께 소환합니다. `ItemStack(REINFORCED_DEEPSLATE)`에 `item_model = roymc:personal_vault_01`(`ItemMeta.setItemModel`), `ItemDisplayTransform.FIXED`, 변환 `translation 0 · rotation 0 · scale 2.02`, 영구·무중력·무적·무음. |
+| 크기(1.01배) 근거 | 리소스팩 모델 `roymc:block/personal_vault_01`은 `minecraft:block/cube_all` 상속이라 바닐라 `block/block`의 `display.fixed.scale = 0.5`가 적용됩니다. 따라서 엔티티 변환 스케일은 `1.01 / 0.5 = 2.02` → 화면 크기 `0.5 × 2.02 = 1.01배`로 1×1×1 정육면체가 금고 블록을 빈틈없이 덮습니다(`VaultService.ITEM_VISUAL_SCALE=1.01`, `VANILLA_FIXED_SCALE=0.5`, `ITEM_TRANSFORM_SCALE=2.02`). |
+| PDC 태그 | 기존 키 `roycore:vault_display` 그대로. TextDisplay 값은 `world\|x\|y\|z\|MATERIAL`(불변), ItemDisplay 값은 `world\|x\|y\|z\|MATERIAL\|item` 접미사로 구분합니다. 다른 플러그인(GravesX 등)의 Display는 이 태그가 없어 불간섭. |
+| 정리·재생성 | 기동 1초 뒤 + 5초 주기 점검 · `unregister` · `/roycore vault cleardisplays`가 TextDisplay·ItemDisplay를 **종류별로 따로** 0개→1개 생성 · 2개 이상→1개만 유지 · 등록 외 좌표/깨진 블록/재질 변경 유령 제거. 1.7.0에서 올라온 금고(TextDisplay만 있음)는 첫 점검 때 ItemDisplay를 자동 보충하고, 서버 재시작·청크 언로드→리로드 후에는 저장된 엔티티를 그대로 유지합니다(중복 생성 없음). |
+| 공개 API | `VaultService.spawnItemDisplay(VaultBlock, World)` · `VaultService.isVaultDisplay(Entity)`(TextDisplay·ItemDisplay 모두 true) · 상수 `ITEM_MODEL_KEY`/`ITEM_VISUAL_SCALE`/`VANILLA_FIXED_SCALE`/`ITEM_TRANSFORM_SCALE`/`ITEM_TAG_MARKER` |
+| 자동 검증 | Paper 26.3 build 278: 신규 서버 **59/59 PASS**(등록·속성·중복 방지·외부 Display 불간섭·1.7.0 승계 보충·`unregister`·`cleardisplays` 명령어·청크 언로드→리로드) + 같은 서버 재시작 **9/9 PASS**(영속성·기동 점검 중복 없음·5초 주기 자가 치유) = **68/68 PASS**, 예외 0건, 컴파일 경고·에러 0건 |
+
+> **업그레이드 참고 (1.7.0 → 1.7.1)**
+> - jar만 교체하고 서버를 재시작하면 됩니다. `config.yml`(config-version 12)·DB·등록된 금고·보관 데이터는 그대로이며, 첫 주기 점검(기동 1초 뒤)이 기존 금고에 `ItemDisplay`를 자동으로 붙입니다.
+> - 클라이언트가 리소스팩(`resourcepack-v2.0.0` 이상, `roymc:personal_vault_01` 포함)을 적용해야 3D 금고 모델이 보입니다. 리소스팩을 거절하면 `roymc:personal_vault_01`을 찾지 못해 보라/검정 누락 모델이 금고 블록을 덮습니다(금고 기능·보관 데이터는 정상).
+
+---
+
+## 0-1. 1.7.0 변경 요약 (1.6.0 → 1.7.0 — 개인 구역 보호 Personal Zone / Claim)
 
 `config-version: 11 → 12` — 1.6.0 `config.yml`은 **`config-v1.6.0.bak.yml`**로 자동 백업 후 1.7.0 기본 파일로 교체됩니다(DB 유지). DB에 `roycore_zones` · `roycore_zone_members` · `roycore_zone_tickets` · `roycore_zone_visits` · `roycore_zone_settings` 5개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다. `softdepend: [WorldGuard]`(선택적 리플렉션 · WorldGuard 없이도 정상 동작).
 
@@ -37,7 +56,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 ---
 
-## 0-1. 1.6.0 변경 요약 (1.5.2 → 1.6.0 — 공용 개인 금고 + 상점 NPC Shift+우클릭)
+## 0-2. 1.6.0 변경 요약 (1.5.2 → 1.6.0 — 공용 개인 금고 + 상점 NPC Shift+우클릭)
 
 **RoyRPG 0.10.3**과 함께 배포합니다. `config-version: 11` 유지(기존 1.5.2 `config.yml`은 백업·교체 없이 그대로 사용 — 새 키는 없어도 기본값으로 동작) · DB에 `roycore_vault_blocks` · `roycore_vault_data` 2개 테이블이 `CREATE TABLE IF NOT EXISTS`로 추가됩니다.
 
@@ -460,10 +479,10 @@ export JAVA_HOME=/path/to/jdk-25
 | **`/roycore town register [반경]`** | **1.4.0** 보고 있는 독서대(`LECTERN`)를 마을 게시판으로 등록(기본 반경 32, 최대 256) | `roycore.admin` |
 | **`/roycore town unregister`** | **1.4.0** 마을 등록 해제(`registered_at=0` → 미등록/비활성) | `roycore.admin` |
 | **`/roycore town info`** | **1.4.0** 마을 게시판 좌표·반경·등록자 확인 | `roycore.admin` |
-| **`/roycore vault register`** | **1.6.0** 보고 있는 블록(6블록 이내)을 공용 개인 금고로 등록 + `TextDisplay` 1개 생성 | `roycore.admin` |
-| **`/roycore vault unregister`** | **1.6.0** 보고 있는 등록 금고 해제 + 표시 제거(보관 데이터 유지) | `roycore.admin` |
+| **`/roycore vault register`** | **1.6.0** 보고 있는 블록(6블록 이내)을 공용 개인 금고로 등록 + `TextDisplay` 1개 생성 · **1.7.1** `ItemDisplay`(`roymc:personal_vault_01`, 블록 중앙) 1개 함께 생성 | `roycore.admin` |
+| **`/roycore vault unregister`** | **1.6.0** 보고 있는 등록 금고 해제 + 표시(`TextDisplay`+`ItemDisplay`) 제거(보관 데이터 유지) | `roycore.admin` |
 | **`/roycore vault info`** | **1.6.0** 등록 금고 목록·좌표·개수 | `roycore.admin` |
-| **`/roycore vault cleardisplays`** | **1.6.0** 유령/중복 `roycore:vault_display` 표시 정리(다른 플러그인 Display 제외) | `roycore.admin` |
+| **`/roycore vault cleardisplays`** | **1.6.0** 유령/중복 `roycore:vault_display` 표시 정리(다른 플러그인 Display 제외 · **1.7.1** TextDisplay·ItemDisplay 각각 1개 유지, 유지 개수는 두 종류 합계) | `roycore.admin` |
 | **`/roycore zone`** | **1.7.0** 내 구역 GUI 열기(없으면 구역 만들기 화면) | `roycore.zone.use` |
 | **`/roycore zone wand`** | **1.7.0** 구역 지정 막대 지급(좌클릭=1번 · 우클릭=2번 꼭짓점) | `roycore.zone.use` |
 | **`/roycore zone pos1\|pos2\|preview\|clear`** | **1.7.0** 꼭짓점 지정(보는 블록 6블록 이내, 없으면 발밑 블록) · 미리보기 · 선택 초기화 | `roycore.zone.use` |
@@ -485,9 +504,9 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **12** (1.7.0에서 12로 올림) — 12 미만의 구버전 파일은 자동 백업 후 교체됩니다(11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
+- `config-version`: **12** (1.7.0에서 12로 올림 · 1.7.1 유지) — 12 미만의 구버전 파일은 자동 백업 후 교체됩니다(11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
 - `zones.*` **(1.7.0 신규)**: `worlds: [Homestead, Frontier]`, `spawn-protect-radius: 24`, `per-world-limit: 1`, `base-size: 16`, `expand-step: 4`, `expand-cost: 10`, `max-size: 64`, `ticket-daily-limit: 5`, `ticket-duration-minutes: 60`, `ticket-trapdoor-allowed: true`, `protect-explosions: true`, `worldguard-check: true`, `teleport-cooldown-ms: 1000`, `message-cooldown-ms: 2000`, `expire-check-period-ticks: 100`, `preview.height: 10`, `preview.step: 2` — 단, OP GUI(`/roycore zone admin`)로 바꾼 값은 `roycore_zone_settings` 테이블에 저장되어 이 config 값보다 우선합니다.
-- `vault.*` **(1.6.0 신규)**: `inventory-title`, `display.height`(1.35), `display.line1`, `display.line2` — 선택 키(없어도 기본값 동작)
+- `vault.*` **(1.6.0 신규)**: `inventory-title`, `display.height`(1.35), `display.line1`, `display.line2` — 선택 키(없어도 기본값 동작) · 1.7.1 금고 3D 모델(`roymc:personal_vault_01`, FIXED, 변환 스케일 2.02, 블록 중앙)은 config 키 없이 코드 상수
 - `shop.npc.*` **(1.5.1 / 1.6.0)**: `enabled`, `type`, `name`, **`require-sneak: true`**(1.6.0 — Shift 없이 우클릭 시 미오픈 + `skipped=no_sneak` + 액션바 힌트 1.5초 쿨다운)
 - `worlds.*` **(1.4.0 신규)**: `haven: "Haven"`, `homestead: "Homestead"`, `frontier: "Frontier"`, `core-gameplay: ["Haven","Homestead","Frontier"]`, `disabled: ["Arcade","Atelier"]`(한 줄 추가로 분리 월드 즉시 제외), `haven-block-protect: true`(Haven 일반 유저 블록 설치/파괴 차단 · `roycore.admin` 바이패스)
 - `town.*` **(1.4.0 신규)**: `default-radius: 32`, `max-radius: 256` — 게시판 좌표는 `roycore_town` 테이블(명령어로 등록)
@@ -641,7 +660,8 @@ vault.isVault(block);                            // 등록 금고 블록인지
 ItemStack[] contents = vault.loadContents(uuid); // 54칸 복원
 vault.saveContents(uuid, contents);
 VaultService.ClearResult clr = vault.clearDisplays(); // ghost / duplicate / kept
-NamespacedKey vaultDisplayKey = core.getKeys().vaultDisplay(); // roycore:vault_display
+NamespacedKey vaultDisplayKey = core.getKeys().vaultDisplay(); // roycore:vault_display (TextDisplay=world|x|y|z|MATERIAL · ItemDisplay=...|item)
+vault.spawnItemDisplay(vault.vaults().iterator().next(), Bukkit.getWorlds().get(0)); // 1.7.1 ItemDisplay(roymc:personal_vault_01) 소환
 
 // (1.7.0) 개인 구역 보호
 ZoneService zoneService = core.getZoneService();

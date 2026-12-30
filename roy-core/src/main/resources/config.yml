@@ -602,6 +602,7 @@ shop:
 #  - OP가 /roycore vault register 로 등록한 블록을 누가 우클릭하든 본인 전용 54칸 가상 창고가 열립니다.
 #  - 보관 내용은 엔더상자처럼 플레이어 UUID별 SQLite에 저장됩니다 (블록은 "여는 문").
 #  - 금고 블록 위 +height 높이에 TextDisplay 1개(roycore:vault_display PDC)가 표시됩니다.
+#  - 1.7.1: 금고 블록 중앙에 리소스팩 3D 모델(roymc:personal_vault_01) ItemDisplay 1개가 함께 표시됩니다(고정 좌표 · config 키 없음).
 # ------------------------------------------------------------
 vault:
   # 창고 GUI 제목
