@@ -12,7 +12,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 | 1차 코어 | `roy-core` | **RoyCore** (`RoyCore-1.7.2.jar`) | **1.7.2** | 공통 PDC·SQLite API, 출석 달력·상점, 포탈, 마을·탑 게시판, 개인 금고, 개인 구역 보호, 장식 NPC·아무 블록 상점 |
 | 2차 RPG | `roy-rpg` | **RoyRPG** (`RoyRPG-0.12.2.jar`) | **0.12.2** | 무기 스킬·특수 인챈트 20종, 보조직업 5종, `/roy` 허브, 일일 퀘스트, 파티, Frontier 난이도·정예·현상수배, Wave, 무한의 탑, 에고 무기 5종 |
 | 3차 연출 | `roy-visual` | **RoyVisual** (`RoyVisual-0.2.0.jar`) | **0.2.0** | 계절 파티클, Wave·Tower·에고 스킬/강화 연출, 개인 토글(`on|low|off`) |
-| 리소스팩 | `resourcepack/` | 리소스팩 (`resourcepack-v2.1.1` 태그) | **v2.1.1** | 에고 무기 5종 64×64 텍스처, 빙월궁 pulling 3단계, 개인 금고 모델 등 |
+| 리소스팩 | `resourcepack/` | 리소스팩 (`resourcepack-v2.2.0` 태그) | **v2.2.0** | 에고 무기 5종 64×64 텍스처(바닐라 표준 45° 구도 정규화), 빙월궁 pulling 3단계, 바닐라 공식 `display`, 개인 금고 모델 등 |
 
 > **버전 갱신 규칙**: 새 버전을 낼 때 이 `README.md`에서는 위 버전 숫자만 1줄 바꾸고, 상세 변경 이력은 [`CHANGELOG.md`](CHANGELOG.md) 맨 위에 추가합니다.
 
@@ -40,7 +40,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ### 서버 설치
 1. Paper 26.3 서버의 `plugins/`에 세 jar(`RoyCore-1.7.2.jar` · `RoyRPG-0.12.2.jar` · `RoyVisual-0.2.0.jar`)를 함께 넣습니다.
-2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.1.1`).
+2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.2.0`).
 3. 서버를 재시작합니다. 첫 실행 후 `plugins/RoyCore/config.yml` · `plugins/RoyRPG/config.yml` · `plugins/RoyVisual/config.yml`이 생성됩니다.
 4. RoyCore 마을 포탈 목적지 등 초기 좌표는 서버에서 `/roycore portal setdest` 등으로 지정합니다.
 
@@ -56,7 +56,7 @@ RoyMC/
 ├─ build.sh / build.bat       # 한 번에 빌드 (build.bat은 dist\ 복사)
 ├─ README.md                  # 이 문서 (현재 버전·빠른 시작·명령어 요약)
 ├─ CHANGELOG.md               # 전체 버전별 변경 이력 (최신순)
-├─ resourcepack/              # 리소스팩 소스 (v2.1.1)
+├─ resourcepack/              # 리소스팩 소스 (v2.2.0)
 ├─ roy-core/                  # RoyCore 1.7.2 — 상세: roy-core/README.md · roy-core/CHANGELOG.md
 ├─ roy-rpg/                   # RoyRPG 0.12.2 — 상세: roy-rpg/README.md · roy-rpg/CHANGELOG.md
 └─ roy-visual/                # RoyVisual 0.2.0 — 상세: roy-visual/README.md · roy-visual/CHANGELOG.md
