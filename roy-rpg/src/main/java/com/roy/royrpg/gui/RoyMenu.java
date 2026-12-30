@@ -175,7 +175,6 @@ public final class RoyMenu implements Listener, TabExecutor {
     public static final int SLOT_TOGGLE_SPECIAL = 17;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
-    private static final String MSG_NO_PERM = "<red>권한이 없습니다.</red>";
 
     private final RoyRPGPlugin plugin;
 
@@ -555,7 +554,6 @@ public final class RoyMenu implements Listener, TabExecutor {
         List<String> headLore = new ArrayList<>();
         if (targetId != null) {
             WeaponProficiencyService wp = plugin.weaponProficiency();
-            int wLevel = Math.min(wp.level(targetId, WeaponCategory.SWORD), wp.level(targetId, WeaponCategory.AXE_MACE));
             headLore.add("<gray>무기 숙련도(최저 계열) <white>Lv." + wp.level(targetId, WeaponCategory.SWORD) + "</white> / "
                     + "<white>Lv." + wp.level(targetId, WeaponCategory.AXE_MACE) + "</white> / "
                     + "<white>Lv." + wp.level(targetId, WeaponCategory.BOW_CROSSBOW) + "</white> / "

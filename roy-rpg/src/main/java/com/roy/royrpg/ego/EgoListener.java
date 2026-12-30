@@ -149,6 +149,11 @@ public final class EgoListener implements Listener {
         }
     }
 
+    /** 대상 몸통 중앙(파티클·사운드 기준점). */
+    private static Location effectCenter(LivingEntity living) {
+        return living.getLocation().add(0, living.getHeight() * 0.5, 0);
+    }
+
     /**
      * 0.12.0 갓이터 평타 — 나약함(WEAKNESS) + 둔화(SLOWNESS) 부여 + 어둠 파티클·사운드.
      * (추가 피해 · 나약함 대상 +15% 보너스는 onAttack에서 이미 적용됨)
@@ -169,7 +174,7 @@ public final class EgoListener implements Listener {
             // 무시
         }
         try {
-            Location at = living.getLocation().add(0, living.getHeight() * 0.5, 0);
+            Location at = effectCenter(living);
             if (at.getWorld() != null) {
                 at.getWorld().spawnParticle(Particle.SMOKE, at, 12, 0.32, 0.4, 0.32, 0.02);
                 at.getWorld().spawnParticle(Particle.WITCH, at, 6, 0.3, 0.35, 0.3, 0.0);
@@ -238,7 +243,7 @@ public final class EgoListener implements Listener {
             living.setFireTicks(fireTicks);
         }
         try {
-            Location at = living.getLocation().add(0, living.getHeight() * 0.5, 0);
+            Location at = effectCenter(living);
             if (at.getWorld() != null) {
                 at.getWorld().spawnParticle(Particle.FLAME, at, 10, 0.3, 0.35, 0.3, 0.03);
                 at.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, at, 4, 0.25, 0.3, 0.25, 0.01);
@@ -262,7 +267,7 @@ public final class EgoListener implements Listener {
             }
         }
         try {
-            Location at = living.getLocation().add(0, living.getHeight() * 0.5, 0);
+            Location at = effectCenter(living);
             if (at.getWorld() != null) {
                 at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 14, 0.3, 0.35, 0.3, 0.08);
                 at.getWorld().spawnParticle(Particle.END_ROD, at, 3, 0.2, 0.25, 0.2, 0.01);
@@ -280,7 +285,7 @@ public final class EgoListener implements Listener {
      */
     private void applyJincheonAttackEffect(Player player, LivingEntity victim, String egoId, double hitDamage) {
         try {
-            Location at = victim.getLocation().add(0, victim.getHeight() * 0.5, 0);
+            Location at = effectCenter(victim);
             if (at.getWorld() != null) {
                 at.getWorld().playSound(at, Sound.ENTITY_IRON_GOLEM_HURT, 0.85f, 0.55f);
                 at.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.9f, 0.7f);

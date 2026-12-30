@@ -8,7 +8,6 @@ import com.roy.royrpg.util.Msg;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -269,10 +268,5 @@ public final class TowerBoardGui implements Listener {
             case SLOT_CLOSE -> "close";
             default -> "other";
         };
-    }
-
-    @SuppressWarnings("unused")
-    private static String lower(String raw) {
-        return raw == null ? "" : raw.toLowerCase(Locale.ROOT);
     }
 }

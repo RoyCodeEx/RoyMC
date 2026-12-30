@@ -697,7 +697,7 @@ public final class RoyRpgCommand implements TabExecutor {
         }
         Msg.send(sender, plugin, "ego-status-npc", Map.of("npc", npcText));
         Msg.send(sender, plugin, "ego-status-npc-name", Map.of(
-                "name", Msg.plain(npc.parseNpcName(npc.npcNameRaw()))));
+                "name", Msg.plain(EgoNpcService.parseNpcName(npc.npcNameRaw()))));
         String anvilText = locationText(npc.anvilLocation());
         if (anvilText == null) {
             anvilText = Msg.plain(Msg.raw(plugin, "ego-status-not-set", Map.of()));

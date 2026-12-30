@@ -2,7 +2,6 @@ package com.roy.roycore.command;
 
 import com.roy.roycore.RoyCorePlugin;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;

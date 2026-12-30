@@ -37,8 +37,6 @@ import org.bukkit.scheduler.BukkitTask;
  * removed in 1.1.0. Only the SQLite return-point tables are shared with the old flow.</p>
  */
 public final class PortalService {
-    private static final int MAX_CHANNEL_TICKS = 20 * 60; // 안전장치: 최대 60초
-
     /** Inclusive block cuboid for the fixed lobby return portal region. */
     public record ReturnRegion(String worldName, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         public boolean contains(int x, int y, int z) {

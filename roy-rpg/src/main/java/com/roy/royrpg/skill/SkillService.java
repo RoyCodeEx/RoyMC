@@ -71,8 +71,6 @@ public final class SkillService {
     }
 
     private static final Color DUST_BIND = Color.fromRGB(170, 60, 255);
-    private static final Color DUST_FROST = Color.fromRGB(140, 220, 255);
-    private static final Color DUST_MARK = Color.fromRGB(255, 205, 70);
 
     private final RoyRPGPlugin plugin;
 
@@ -567,7 +565,6 @@ public final class SkillService {
         double speed = plugin.rpgConfig().skillDouble("bow-backshot", "arrow-speed", 2.2);
         double damage = plugin.rpgConfig().skillDouble("bow-backshot", "damage", 8.0);
         EnumSet<SpecialEnchant> enchants = plugin.enchantBooks().enchantsOn(weapon);
-        boolean isCrossbow = crossbow;
         ItemStack weaponCopy = weapon.clone();
         Arrow arrow = player.launchProjectile(Arrow.class, dir.clone().multiply(speed), a -> {
             a.setShooter(player);

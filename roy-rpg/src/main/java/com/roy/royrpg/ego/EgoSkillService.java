@@ -9,7 +9,6 @@ import com.roy.royrpg.skill.SkillEffects;
 import com.roy.royrpg.util.Msg;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -298,7 +297,7 @@ public final class EgoSkillService {
         int intervalTicks = Math.max(1, Math.min(100, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "tick-interval-ticks", 10)));
         double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "damage-per-tick", 1.5));
         int fireTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "fire-ticks", 40));
-        boolean allowPvp = cfg().getBoolean("skills.pvp-allow-aoe", false);
+        boolean allowPvp = allowPvp();
 
         Location origin = player.getLocation().clone();
         Vector dir = origin.getDirection().clone().setY(0);
@@ -437,7 +436,7 @@ public final class EgoSkillService {
         int intervalTicks = Math.max(1, Math.min(100, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "tick-interval-ticks", 10)));
         double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "damage-per-tick", 2.0));
         int fireTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "fire-ticks", 40));
-        boolean allowPvp = cfg().getBoolean("skills.pvp-allow-aoe", false);
+        boolean allowPvp = allowPvp();
         int totalTicks = Math.max(1, (int) Math.round(durationSeconds * 20.0));
         if (!ego.items().isEgoSword(hand)) {
             return false;

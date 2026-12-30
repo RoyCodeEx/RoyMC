@@ -50,13 +50,13 @@ public class RoyVisualPlugin extends JavaPlugin {
         getLogger().info("RoyVisual 계절 파티클 활성화");
     }
 
-    /** 월드 시간 기준 현재 계절. 강제 지정이 있으면 그쪽 우선. */
     /** 개인 연출 토글: 0 끄기, 1 켜기, 2 줄이기 */
     public int effectToggle(Player player) {
         return player.getPersistentDataContainer()
                 .getOrDefault(toggleKey, PersistentDataType.INTEGER, 1);
     }
 
+    /** 월드 시간 기준 현재 계절. 강제 지정이 있으면 그쪽 우선. */
     Season currentSeason(World world) {
         if (forcedSeason != null) return forcedSeason;
         long daysPerSeason = Math.max(1, getConfig().getLong("season.days-per-season", 14));
@@ -75,8 +75,7 @@ public class RoyVisualPlugin extends JavaPlugin {
             World world = player.getWorld();
             if (!worlds.contains(world.getName())) continue;
 
-            int toggle = player.getPersistentDataContainer()
-                    .getOrDefault(toggleKey, PersistentDataType.INTEGER, 1);
+            int toggle = effectToggle(player);
             if (toggle == 0) continue;
             int count = (toggle == 2) ? Math.max(1, perSecond / 2) : perSecond;
 
