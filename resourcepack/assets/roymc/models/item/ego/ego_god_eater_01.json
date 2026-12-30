@@ -1,0 +1,76 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "roymc:item/ego/ego_god_eater_01"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -90,
+        103.76
+      ],
+      "translation": [
+        -8.15,
+        3.47,
+        2.85
+      ],
+      "scale": [
+        1.16,
+        1.16,
+        1.16
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        -103.76
+      ],
+      "translation": [
+        10.41,
+        3.47,
+        2.85
+      ],
+      "scale": [
+        1.16,
+        1.16,
+        1.16
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        -90,
+        133.76
+      ],
+      "translation": [
+        -11.6,
+        5.54,
+        0.92
+      ],
+      "scale": [
+        1.45,
+        1.45,
+        1.45
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        -133.76
+      ],
+      "translation": [
+        11.6,
+        5.54,
+        0.92
+      ],
+      "scale": [
+        1.45,
+        1.45,
+        1.45
+      ]
+    }
+  }
+}
