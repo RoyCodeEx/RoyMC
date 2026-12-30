@@ -14,7 +14,8 @@ public final class CombatState {
         FLAME_PATH("flame_path"), FLAME_WHIRLWIND("flame_whirlwind"),
         CHAIN_LIGHTNING("chain_lightning"), THUNDER_STRIKE("thunder_strike"),
         FROST_BURST("frost_burst"), FROST_FIELD("frost_field"),
-        SHOCKWAVE("shockwave"), CHEONBUNG("cheonbung"), JINCHEON_SWEEP("jincheon_sweep");
+        SHOCKWAVE("shockwave"), CHEONBUNG("cheonbung"), JINCHEON_SWEEP("jincheon_sweep"),
+        CORROSIVE_SLASH("corrosive_slash");
 
         private final String id;
 

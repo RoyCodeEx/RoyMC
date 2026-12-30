@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.11.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.12.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.5.0**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -7,6 +7,21 @@
 > 대신 `Shift` 필수 발동 · 사전 검증(Dry-run) · 청크 TTL 캐시 · `ProtectionGuard` · 내구도 보호로 방어합니다.
 
 ---
+
+## 0-00. 0.12.0 패치 요약 (0.11.0 → 0.12.0 — 5번째 에고 무기 [에고] 갓이터 · 대장장이 GUI 5종 · config-version 15)
+
+**RoyCore 1.6.0 · RoyVisual 0.1.1은 변경 없이 그대로** 함께 배포합니다 (수정 모듈: `roy-rpg/` 전용).
+
+| 항목 | 내용 |
+|---|---|
+| 🗡 갓이터 `god_eater` | `NETHERITE_SWORD` · 검(`SWORD`) Lv.20 · **사거리 +3.0**(`ENTITY_INTERACTION_RANGE` MAINHAND ADD_NUMBER · 적염도 `+2.0` 그대로) · `item_model` 3단계 `roymc:ego_god_eater_01`/`_t1`/`_t2`(리소스팩 미적용 시 바닐라 네더라이트 검 폴백) · `ego_type=weapon`. **기본 공격력**: 네더라이트 검 8 + `attack.bonus-damage 1.0` = **9.0** (적염도 8 + 2.0 = 10.0보다 1 낮음) · 강화 0→5강 표는 기존과 동일(+1/+2/+3/+4/+6 = 누적 +16 · 90/75/55/35/20% · 쿨감 -5%/강). |
+| 평타 — 나약함/둔화 | 적중 시 대상에게 **`WEAKNESS` + `SLOWNESS` 2.5초**(`attack.weakness-ticks`/`slowness-ticks` 50틱 · amplifier 0) + 어둠 파티클(`SMOKE`+`WITCH`+보라 `DUST`)·사운드. **이미 나약함이 걸린 대상은 +15% 추가 피해**(`attack.weakness-bonus-multiplier: 1.15`) — 1타는 나약함이 없어 낮은 기본 피해, 2타부터 적용. |
+| 좌클릭 `corrosive_slash` 부식의 참격 | **전방 5칸 부채꼴**(`range: 5.0` · `arc-degrees: 100.0` · 벽에 가린 대상 제외) 베기 · 적중한 모든 적에게 **`WITHER` 4.5초**(`wither-ticks: 90`) + 소량 피해(`damage: 4.0`) + 어둠/위더 파티클·사운드 · 쿨타임 **6초**(5강 4.5초). |
+| 우클릭 `devour` 포식 | 갓이터로 **입힌 최종 피해의 15%**(`skills.devour.lifesteal-ratio: 0.15`)를 아이템 PDC(**`roymc:ego_devour_stored`**, DOUBLE)에 누적 — 평타 + 부식의 참격 포함, 다른 무기·다른 스킬·PvP 피해 제외 · 상한 **20.0 HP**(`max-stored-heal: 20.0`) · 우클릭 시 쌓인 만큼 즉시 회복(최대 체력 초과분 버림) + **게이지 초기화** + 쿨타임 **8초**(5강 6.0초) + 흡수 파티클/사운드 · **0이면 사용 불가 안내 + 쿨타임 미소모**. **액션바 HUD에 `포식 게이지: 8.5 / 20.0`** 표시(`messages.ego-god-eater-gauge`) · 강화/귀속/표시 갱신(`refreshWeapon`)·재접속에도 게이지 PDC 보존, 다른 갓이터로 스왑하면 그 아이템의 게이지만 사용. |
+| 대장장이 NPC GUI (54칸 유지) | 제작 5칸 **`9/11/13/15/17`**(적염도·천뢰부·빙월궁·진천·갓이터) · OP 테스트 무기 5칸 **`36/38/40/42/44`** · 기존 각성석 교환 20 · 탑 입장권 24 · OP 재료 28/30/32 · 닫기 53 유지. |
+| 명령어 | `/royrpg ego give <닉> god_eater\|godeater\|갓이터 [수량] [강화]` + 탭 완성(0~5) · `ego status` 5종 표시. **강화 모루 제목 `🔨 강화 모루 · 에고 무기 강화`·기존 4종 100% 보존.** |
+| `config-version` | **14 → 15** — 0.11.0 `config.yml`은 **`config-v0.11.0.bak.yml`**로 자동 백업 후 교체(DB 유지). `ego.weapons.god_eater.*` · 새 스킬 메시지 `ego-skill-corrosive-slash`/`ego-skill-devour` · `ego-devour-empty`/`ego-devour-used`/`ego-god-eater-gauge`. |
+| 자동 검증 | Paper 26.3 build 278 신규 서버 **159/159 PASS** + 0.11.0 config/기존 DB 승계 **9/9 PASS** — 지급·사거리(+3.0 / 적염도 +2.0 유지)·평타 나약함+둔화·나약함 대상 +15%·부식의 참격(부채꼴 5칸/시듬/피해/포식 누적)·포식(15% 누적·20HP 상한·회복·초과분 버림·초기화·0 미소모·스왑 격리)·내구도 무한·귀속·강화·GUI 5종·명령어/탭·HUD 게이지·오라(3/24/40)·기존 4종 회귀. 예외 0건 · 컴파일 경고 0건. |
 
 ## 0-00. 0.11.0 패치 요약 (0.10.3 → 0.11.0 — 에고 무기 4종 확장 · 강화 모루 제목 · 대장장이 GUI 54칸)
 

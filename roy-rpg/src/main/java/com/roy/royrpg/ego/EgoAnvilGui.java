@@ -23,7 +23,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * 0.10.0 → 0.11.0 강화 모루 전용 GUI (27칸 · 4종 공용 제목 "🔨 강화 모루 · 에고 무기 강화").
+ * 0.10.0 → 0.12.0 강화 모루 전용 GUI (27칸 · 5종 공용 제목 "🔨 강화 모루 · 에고 무기 강화").
  *
  * <pre>
  *  [4] 안내·미리보기   [11] 에고 검   [13] 각성석   [15] [강화하기]   [22] 닫기
@@ -77,7 +77,7 @@ public final class EgoAnvilGui implements Listener {
     }
 
     /**
-     * 0.11.0: 강화 모루 제목 — 4종 공용 "🔨 강화 모루 · 에고 무기 강화".
+     * 0.11.0: 강화 모루 제목 — 5종 공용 "🔨 강화 모루 · 에고 무기 강화".
      * (0.10.3의 "🔨 강화 모루 · [에고] 적염도"에서 변경)
      */
     public static final String TITLE_PLAIN = "🔨 강화 모루 · 에고 무기 강화";
@@ -123,7 +123,7 @@ public final class EgoAnvilGui implements Listener {
             lore.add("<gray>왼쪽 칸에 <white>에고 무기</white>를, 오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
             lore.add("<gray>성공하면 강화 단계가 1 오르고, 실패해도 단계는 내려가지 않습니다.</gray>");
             lore.add("<gray>실패 시에도 각성석 1개가 소모됩니다.</gray>");
-            lore.add("<dark_gray>대상: [에고] 적염도 · 천뢰부 · 빙월궁 · 진천</dark_gray>");
+            lore.add("<dark_gray>대상: [에고] 적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터</dark_gray>");
             return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 에고 무기 강화</bold></gold>",
                     lore, false, -1, false, Map.of());
         }

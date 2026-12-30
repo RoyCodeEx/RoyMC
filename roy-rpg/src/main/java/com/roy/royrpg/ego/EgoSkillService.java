@@ -38,7 +38,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 /**
- * 에고 무기 4종 전용 스킬 8종.
+ * 에고 무기 5종 전용 스킬 10종.
  *
  * <ul>
  *   <li><b>적염도</b> — {@code flame_path}(좌) · {@code flame_whirlwind}(우) [0.10.0 그대로]</li>
@@ -46,6 +46,7 @@ import org.bukkit.util.Vector;
  *       · {@code thunder_strike}(우) : 바라보는 위치에 하늘 벼락(visual lightning + 범위 피해 + 둔화)</li>
  *   <li><b>빙월궁</b> — {@code frost_burst}(좌) : 조준선 일직선 2틱 간격 3연발 · {@code frost_field}(Shift+좌) : 명중 위치에 서리 장판</li>
  *   <li><b>진천</b> — {@code shockwave}(좌) : 주변 적 전체 넉백+피해 · {@code cheonbung}(우) : 약 3초 도트뎀 + 중심 끌어당김</li>
+ *   <li><b>갓이터</b> — {@code corrosive_slash}(좌) : 전방 5칸 부채꼴 베기 + 시듬(WITHER) · {@code devour}(우) : 쌓은 포식 게이지만큼 체력 회복 후 초기화</li>
  * </ul>
  *
  * <p>발동할 때마다 {@link RoyEgoSkillEvent}({@code skillKey})를 정확히 1회 발행합니다.
@@ -128,6 +129,8 @@ public final class EgoSkillService {
             case RpgConfig.EGO_SKILL_FROST_FIELD -> startFrostFieldShot(player, egoId, level);
             case RpgConfig.EGO_SKILL_SHOCKWAVE -> startShockwave(player, egoId, level);
             case RpgConfig.EGO_SKILL_CHEONBUNG -> startCheonbung(player, egoId, level);
+            case RpgConfig.EGO_SKILL_CORROSIVE_SLASH -> startCorrosiveSlash(player, egoId, level);
+            case RpgConfig.EGO_SKILL_DEVOUR -> startDevour(player, egoId, level, hand);
             default -> false;
         };
         if (!started) {
@@ -163,6 +166,8 @@ public final class EgoSkillService {
             case RpgConfig.EGO_SKILL_FROST_FIELD, "frost-field", "얼음 장판" -> RpgConfig.EGO_SKILL_FROST_FIELD;
             case RpgConfig.EGO_SKILL_SHOCKWAVE, "충격파" -> RpgConfig.EGO_SKILL_SHOCKWAVE;
             case RpgConfig.EGO_SKILL_CHEONBUNG, "천붕격" -> RpgConfig.EGO_SKILL_CHEONBUNG;
+            case RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "corrosive-slash", "부식의 참격" -> RpgConfig.EGO_SKILL_CORROSIVE_SLASH;
+            case RpgConfig.EGO_SKILL_DEVOUR, "포식" -> RpgConfig.EGO_SKILL_DEVOUR;
             default -> null;
         };
     }
@@ -1130,6 +1135,201 @@ public final class EgoSkillService {
             }
             SkillEffects.safe(world, Particle.CRIT, entityCenter(target), 3, 0.2, 0.25, 0.2, 0.04);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // [갓이터] 부식의 참격 (corrosive_slash) — 좌클릭
+    // ------------------------------------------------------------------
+
+    /**
+     * 전방 {@code range}(기본 5)블록 부채꼴({@code arc-degrees} 기본 100도) 베기.
+     * 적중한 모든 적에게 소량 피해 + {@code WITHER}(시듬, 기본 90틱 = 4.5초) + 어둠/위더 파티클·사운드.
+     * 포식 게이지 누적은 실제 피해 이벤트({@code EgoListener#onAttackFinal})가 처리합니다.
+     */
+    private boolean startCorrosiveSlash(Player player, String egoId, int level) {
+        double range = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "range", 5.0), 1.0, 12.0);
+        double arcDeg = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "arc-degrees", 100.0), 10.0, 360.0);
+        double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "damage", 4.0));
+        int witherTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "wither-ticks", 90), 0, 1200);
+        int witherAmp = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "wither-amplifier", 0), 0, 10);
+        boolean allowPvp = allowPvp();
+
+        Location eye = player.getEyeLocation();
+        World world = eye.getWorld();
+        if (world == null) {
+            return false;
+        }
+        Vector dir = eye.getDirection().clone();
+        if (dir.lengthSquared() < 1E-6) {
+            dir = new Vector(0, 0, 1);
+        }
+        dir.normalize();
+        double arc = Math.toRadians(arcDeg);
+        double search = range + 1.5;
+        int hits = 0;
+        for (Entity entity : world.getNearbyEntities(eye, search, search, search)) {
+            if (!(entity instanceof LivingEntity target)) {
+                continue;
+            }
+            if (!validAoeTarget(player, target, allowPvp)) {
+                continue;
+            }
+            Vector to = entityCenter(target).toVector().subtract(eye.toVector());
+            double distance = to.length();
+            if (distance < 0.05 || distance > range + target.getWidth() * 0.5) {
+                continue;
+            }
+            if (Math.toDegrees(dir.angle(to)) > arcDeg / 2.0) {
+                continue;
+            }
+            if (blockedByWall(eye, to, distance)) {
+                continue;
+            }
+            if (damage > 0.0) {
+                plugin.skills().dealSkillDamage(player, target, damage, SkillSource.CORROSIVE_SLASH, false);
+            }
+            applyWither(target, witherTicks, witherAmp);
+            Location hitAt = entityCenter(target);
+            SkillEffects.safe(world, Particle.WITCH, hitAt, 10, 0.3, 0.35, 0.3, 0.0);
+            SkillEffects.safe(world, Particle.SMOKE, hitAt, 12, 0.32, 0.4, 0.32, 0.02);
+            SkillEffects.safeData(world, Particle.DUST, hitAt, 8, 0.28, 0.32, 0.28, 0.0,
+                    new Particle.DustOptions(Color.fromRGB(0x4C1D95), 1.0f));
+            hits++;
+        }
+        // 부채꼴 궤적 연출 — 어둠/보라 DUST + SWEEP_ATTACK
+        Vector flat = SkillEffects.horizontal(dir);
+        double half = Math.toRadians(arcDeg) / 2.0;
+        int points = 17;
+        Location origin = eye.clone().add(0, -0.5, 0);
+        for (int i = 0; i < points; i++) {
+            double t = (double) i / (points - 1);
+            double angle = -half + Math.toRadians(arcDeg) * t;
+            Vector offset = SkillEffects.rotateY(flat, angle).multiply(range * 0.92);
+            Location at = origin.clone().add(offset);
+            SkillEffects.safeData(world, Particle.DUST, at, 2, 0.05, 0.05, 0.05, 0.0,
+                    new Particle.DustOptions(i % 2 == 0 ? Color.fromRGB(0x5B21B6) : Color.fromRGB(0x1F2937), 1.1f));
+            SkillEffects.safe(world, Particle.SMOKE, at, 1, 0.05, 0.04, 0.05, 0.0);
+            if (i % 3 == 1) {
+                SkillEffects.safe(world, Particle.SWEEP_ATTACK, at, 1, 0.05, 0.05, 0.05, 0.0);
+            }
+        }
+        world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 0.75f);
+        world.playSound(player.getLocation(), Sound.ENTITY_WITHER_SHOOT, 0.55f, 1.45f);
+        world.playSound(player.getLocation(), Sound.ENTITY_WITHER_HURT, 0.35f, 1.2f);
+        if (hits == 0) {
+            // 허공 베기라도 연출은 나가므로 별도 안내는 하지 않습니다.
+            return true;
+        }
+        return true;
+    }
+
+    private static void applyWither(LivingEntity target, int ticks, int amplifier) {
+        if (target == null || ticks <= 0) {
+            return;
+        }
+        try {
+            target.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, ticks, Math.max(0, amplifier), true, true, true));
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    /** 시야(눈) → 대상 중심 사이에 벽이 있으면 true (대상 바로 앞 0.8칸 이내는 통과). */
+    private static boolean blockedByWall(Location eye, Vector toTarget, double distance) {
+        try {
+            if (eye.getWorld() == null) {
+                return false;
+            }
+            Vector dir = toTarget.clone().normalize();
+            RayTraceResult result = eye.getWorld().rayTraceBlocks(eye, dir, distance, FluidCollisionMode.NEVER, true);
+            if (result == null || result.getHitBlock() == null) {
+                return false;
+            }
+            double hitDist = result.getHitPosition().toLocation(eye.getWorld()).distance(eye);
+            return hitDist < distance - 0.8;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // [갓이터] 포식 (devour) — 우클릭
+    // ------------------------------------------------------------------
+
+    /**
+     * 아이템 PDC에 쌓인 포식 게이지({@code roymc:ego_devour_stored})만큼 즉시 체력 회복.
+     * 최대 체력 초과분은 버리고 게이지를 0으로 초기화합니다.
+     * 게이지가 0이면 사용 불가 안내만 하고 false (쿨타임 미소모).
+     */
+    private boolean startDevour(Player player, String egoId, int level, ItemStack hand) {
+        double stored = ego.items().devourStored(hand);
+        if (stored <= 0.0) {
+            Msg.actionBar(player, plugin, "ego-devour-empty", Map.of());
+            try {
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.7f);
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+            return false;
+        }
+        double maxStored = Math.max(0.1, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_DEVOUR, "max-stored-heal", 20.0));
+        double pool = Math.min(stored, maxStored);
+        double maxHealth = 20.0;
+        try {
+            var attr = player.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+            if (attr != null && attr.getValue() > 0.0) {
+                maxHealth = attr.getValue();
+            }
+        } catch (RuntimeException ignored) {
+            // 기본 20.0
+        }
+        double before = player.getHealth();
+        double after = Math.min(maxHealth, before + pool);
+        if (after < 0.0) {
+            after = 0.0;
+        }
+        try {
+            player.setHealth(after);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        double healed = Math.max(0.0, after - before);
+        // 게이지 초기화(최대 체력 초과분 버림) + 메인핸드 반영
+        ego.items().setDevourStored(hand, 0.0);
+        try {
+            if (player.getInventory().getItemInMainHand() != hand) {
+                player.getInventory().setItemInMainHand(hand);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        // 흡수 연출 — 어둠/영혼 파티클이 플레이어 몸으로 빨려 들어오는 느낌 + 하트
+        try {
+            World world = player.getWorld();
+            Location center = player.getLocation().add(0, 1.0, 0);
+            if (world != null) {
+                for (int i = 0; i < 10; i++) {
+                    double angle = (Math.PI * 2.0 * i) / 10.0;
+                    Location at = center.clone().add(Math.cos(angle) * 1.1, -0.4 + (i % 3) * 0.25, Math.sin(angle) * 1.1);
+                    SkillEffects.safe(world, Particle.SCULK_SOUL, at, 1, 0.02, 0.02, 0.02, 0.01);
+                    SkillEffects.safeData(world, Particle.DUST, at, 1, 0.02, 0.02, 0.02, 0.0,
+                            new Particle.DustOptions(Color.fromRGB(0x7C3AED), 1.0f));
+                }
+                SkillEffects.safe(world, Particle.SMOKE, center, 14, 0.35, 0.45, 0.35, 0.02);
+                SkillEffects.safe(world, Particle.HEART, center.clone().add(0, 0.35, 0), 4, 0.3, 0.3, 0.3, 0.0);
+                world.playSound(player.getLocation(), Sound.BLOCK_SCULK_CATALYST_BLOOM, 0.9f, 1.2f);
+                world.playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 0.7f, 0.9f);
+                world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.45f, 1.6f);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        Msg.actionBar(player, plugin, "ego-devour-used", Map.of("heal", formatOneDecimal(healed)));
+        return true;
+    }
+
+    private static String formatOneDecimal(double value) {
+        return String.format(java.util.Locale.ROOT, "%.1f", Math.max(0.0, value));
     }
 
     // ------------------------------------------------------------------

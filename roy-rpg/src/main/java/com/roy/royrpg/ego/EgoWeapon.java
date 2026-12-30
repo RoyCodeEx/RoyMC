@@ -7,13 +7,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * 0.11.0 에고 무기 4종 정의(코드 기본값 + config {@code ego.weapons.<id>.*} 덮어쓰기).
+ * 0.12.0 에고 무기 5종 정의(코드 기본값 + config {@code ego.weapons.<id>.*} 덮어쓰기).
  *
  * <ul>
  *   <li>{@code flame_sword} — [에고] 적염도 · 검 · NETHERITE_SWORD · 사거리 +2.0 · 화염 속성</li>
  *   <li>{@code thunder_axe} — [에고] 천뢰부 · 도끼 · NETHERITE_AXE · 사거리 +1.5 · 감전/체인 라이트닝/낙뢰 강타</li>
  *   <li>{@code frost_bow} — [에고] 빙월궁 · 활 · BOW · 화살 불필요 자체 무한 · 얼음 연발/얼음 장판</li>
  *   <li>{@code jincheon} — [에고] 진천 · 검 · NETHERITE_SWORD · 사거리 +3.0 · 보조손 봉인/느린 공속/파쇄 허용</li>
+ *   <li>{@code god_eater} — [에고] 갓이터 · 검 · NETHERITE_SWORD · 사거리 +3.0 · 나약함/둔화 평타/부식의 참격/포식</li>
  * </ul>
  *
  * <p>모든 무기는 {@code roymc:ego_id}·{@code roymc:ego_level}·{@code roymc:ego_uid}·
@@ -32,7 +33,10 @@ public enum EgoWeapon {
             "frost", "ego_frost_bow_01", "frost_burst", "frost_field", "weapon", 0.0, 20),
     JINCHEON("jincheon", WeaponCategory.SWORD, "검", Material.NETHERITE_SWORD,
             "<gradient:#fde68a:#a8a29e><bold>[에고] 진천</bold></gradient>",
-            "steel", "ego_jincheon_01", "shockwave", "cheonbung", "weapon", 4.0, 20);
+            "steel", "ego_jincheon_01", "shockwave", "cheonbung", "weapon", 4.0, 20),
+    GOD_EATER("god_eater", WeaponCategory.SWORD, "검", Material.NETHERITE_SWORD,
+            "<gradient:#7c3aed:#111827><bold>[에고] 갓이터</bold></gradient>",
+            "dark", "ego_god_eater_01", "corrosive_slash", "devour", "weapon", 1.0, 20);
 
     /** 0.11.0: 신규 무기 3종이 쓰는 PDC ego_type 값 (기존 적염도는 "sword" 유지). */
     public static final String TYPE_WEAPON = "weapon";
@@ -135,13 +139,14 @@ public enum EgoWeapon {
         return defaultRequiredLevel;
     }
 
-    /** 타격 사거리 보너스 기본값(블록) — 적염도 2.0 · 천뢰부 1.5 · 빙월궁 0.0 · 진천 3.0. */
+    /** 타격 사거리 보너스 기본값(블록) — 적염도 2.0 · 천뢰부 1.5 · 빙월궁 0.0 · 진천 3.0 · 갓이터 3.0. */
     public double defaultReachBonus() {
         return switch (this) {
             case FLAME_SWORD -> 2.0;
             case THUNDER_AXE -> 1.5;
             case FROST_BOW -> 0.0;
             case JINCHEON -> 3.0;
+            case GOD_EATER -> 3.0;
         };
     }
 
@@ -155,6 +160,10 @@ public enum EgoWeapon {
 
     public boolean isJincheon() {
         return this == JINCHEON;
+    }
+
+    public boolean isGodEater() {
+        return this == GOD_EATER;
     }
 
     /** 스킬 키가 이 무기의 스킬인지. */
@@ -182,7 +191,7 @@ public enum EgoWeapon {
 
     /**
      * 명령어·탭 완성용 별칭 → 에고 ID.
-     * sword/flame_sword/적염도 · axe/thunder_axe/천뢰부 · bow/frost_bow/빙월궁 · greatsword/jincheon/진천
+     * sword/flame_sword/적염도 · axe/thunder_axe/천뢰부 · bow/frost_bow/빙월궁 · greatsword/jincheon/진천 · god_eater/godeater/갓이터
      */
     public static String resolveAlias(String raw) {
         if (raw == null) {
@@ -193,6 +202,7 @@ public enum EgoWeapon {
             case "axe", "thunder_axe", "thunder", "천뢰부" -> THUNDER_AXE.id;
             case "bow", "frost_bow", "frost", "빙월궁" -> FROST_BOW.id;
             case "greatsword", "jincheon", "진천" -> JINCHEON.id;
+            case "god_eater", "godeater", "갓이터" -> GOD_EATER.id;
             default -> null;
         };
     }

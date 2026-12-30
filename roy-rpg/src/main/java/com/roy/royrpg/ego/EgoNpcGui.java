@@ -25,14 +25,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
- * 0.10.1 → 0.11.0 Haven 대장장이 NPC GUI (54칸 · 6줄 · 에고 무기 4종 공용).
+ * 0.10.1 → 0.12.0 Haven 대장장이 NPC GUI (54칸 · 6줄 · 에고 무기 5종 공용).
  *
  * <pre>
  *  [4] 안내
- *  [10][12][14][16] 에고 무기 제작 4칸 — [에고] 적염도 · 천뢰부 · 빙월궁 · 진천 (재료 5개 → 1자루 · 미귀속)
+ *  [9][11][13][15][17] 에고 무기 제작 5칸 — [에고] 적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터 (재료 5개 → 1자루 · 미귀속)
  *  [20] 각성석 교환 (파편 5개 → 각성석 1개)   [24] 무한의 탑 입장권 (일반 30코인 · OP 무료)
  *  [28][30][32] OP 테스트 재료·파편·각성석
- *  [37][39][41][43] OP 테스트 에고 무기 4종 (적염도 · 천뢰부 · 빙월궁 · 진천)
+ *  [36][38][40][42][44] OP 테스트 에고 무기 5종 (적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터)
  *  [53] 닫기
  * </pre>
  *
@@ -41,8 +41,8 @@ import org.bukkit.inventory.meta.ItemMeta;
 public final class EgoNpcGui implements Listener {
     public static final int SIZE = 54;
     public static final int SLOT_INFO = 4;
-    /** 0.11.0: 제작 4칸 — EgoWeapon.values() 순서(적염도 · 천뢰부 · 빙월궁 · 진천). */
-    public static final int[] SLOT_CRAFT_WEAPONS = {10, 12, 14, 16};
+    /** 0.12.0: 제작 5칸 — EgoWeapon.values() 순서(적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터). */
+    public static final int[] SLOT_CRAFT_WEAPONS = {9, 11, 13, 15, 17};
     /** 0.10.x 호환: 첫 번째 제작 칸(적염도). */
     public static final int SLOT_CRAFT = SLOT_CRAFT_WEAPONS[0];
     public static final int SLOT_EXCHANGE = 20;
@@ -52,8 +52,8 @@ public final class EgoNpcGui implements Listener {
     public static final int SLOT_OP_MATERIAL = 28;
     public static final int SLOT_OP_FRAGMENT = 30;
     public static final int SLOT_OP_STONE = 32;
-    /** 0.11.0: OP 전용 테스트 에고 무기 4칸 — EgoWeapon.values() 순서. */
-    public static final int[] SLOT_OP_WEAPONS = {37, 39, 41, 43};
+    /** 0.12.0: OP 전용 테스트 에고 무기 5칸 — EgoWeapon.values() 순서. */
+    public static final int[] SLOT_OP_WEAPONS = {36, 38, 40, 42, 44};
     /** 0.10.x 호환: 첫 번째 OP 무기 칸(적염도). */
     public static final int SLOT_OP_SWORD = SLOT_OP_WEAPONS[0];
     /** OP 테스트 아이템 Shift+클릭 지급 수량. */
@@ -148,8 +148,8 @@ public final class EgoNpcGui implements Listener {
 
         inventory.setItem(SLOT_INFO, ItemUtil.create(Material.BLAZE_POWDER, 1,
                 "<gold><bold>⚒ 대장장이</bold></gold>",
-                List.of("<gray>에고 무기 4종을 만들고, 파편을 모아 <white>각성석</white>으로 바꿔 줍니다.</gray>",
-                        "<dark_gray>적염도 · 천뢰부 · 빙월궁 · 진천</dark_gray>",
+                List.of("<gray>에고 무기 5종을 만들고, 파편을 모아 <white>각성석</white>으로 바꿔 줍니다.</gray>",
+                        "<dark_gray>적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터</dark_gray>",
                         SEPARATOR,
                         "<gray>보유 재료: <yellow>" + materials + "개</yellow></gray>",
                         "<gray>보유 파편: <light_purple>" + fragments + "개</light_purple></gray>",
@@ -157,7 +157,7 @@ public final class EgoNpcGui implements Listener {
                         "<gray>보유 탑 입장권: <white>" + tickets + "장</white></gray>"),
                 true, -1, false, Map.of()));
 
-        // 0.11.0: 에고 무기 4종 제작 칸
+        // 0.12.0: 에고 무기 5종 제작 칸
         EgoWeapon[] weapons = EgoWeapon.values();
         for (int i = 0; i < SLOT_CRAFT_WEAPONS.length && i < weapons.length; i++) {
             EgoWeapon def = weapons[i];

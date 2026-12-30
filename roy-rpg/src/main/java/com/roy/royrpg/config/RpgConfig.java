@@ -1114,12 +1114,13 @@ public final class RpgConfig {
     }
 
     // ------------------------------------------------------------------
-    // 0.10.0 → 0.11.0 에고 무기 4종 (ego.* · ego.weapons.<id>.*)
+    // 0.10.0 → 0.12.0 에고 무기 5종 (ego.* · ego.weapons.<id>.*)
     // ------------------------------------------------------------------
     public static final String EGO_FLAME_SWORD = "flame_sword";
     public static final String EGO_THUNDER_AXE = "thunder_axe";
     public static final String EGO_FROST_BOW = "frost_bow";
     public static final String EGO_JINCHEON = "jincheon";
+    public static final String EGO_GOD_EATER = "god_eater";
 
     public static final String EGO_SKILL_FLAME_PATH = "flame_path";
     public static final String EGO_SKILL_FLAME_WHIRLWIND = "flame_whirlwind";
@@ -1129,17 +1130,21 @@ public final class RpgConfig {
     public static final String EGO_SKILL_FROST_FIELD = "frost_field";
     public static final String EGO_SKILL_SHOCKWAVE = "shockwave";
     public static final String EGO_SKILL_CHEONBUNG = "cheonbung";
+    public static final String EGO_SKILL_CORROSIVE_SLASH = "corrosive_slash";
+    public static final String EGO_SKILL_DEVOUR = "devour";
 
-    /** 0.11.0: 에고 스킬 키(스네이크) → config 키(케밥). */
-    public static final java.util.Map<String, String> EGO_SKILL_CONFIG_KEYS = java.util.Map.of(
-            EGO_SKILL_FLAME_PATH, "flame-path",
-            EGO_SKILL_FLAME_WHIRLWIND, "flame-whirlwind",
-            EGO_SKILL_CHAIN_LIGHTNING, "chain-lightning",
-            EGO_SKILL_THUNDER_STRIKE, "thunder-strike",
-            EGO_SKILL_FROST_BURST, "frost-burst",
-            EGO_SKILL_FROST_FIELD, "frost-field",
-            EGO_SKILL_SHOCKWAVE, "shockwave",
-            EGO_SKILL_CHEONBUNG, "cheonbung");
+    /** 0.12.0: 에고 스킬 키(스네이크) → config 키(케밥). */
+    public static final java.util.Map<String, String> EGO_SKILL_CONFIG_KEYS = java.util.Map.ofEntries(
+            java.util.Map.entry(EGO_SKILL_FLAME_PATH, "flame-path"),
+            java.util.Map.entry(EGO_SKILL_FLAME_WHIRLWIND, "flame-whirlwind"),
+            java.util.Map.entry(EGO_SKILL_CHAIN_LIGHTNING, "chain-lightning"),
+            java.util.Map.entry(EGO_SKILL_THUNDER_STRIKE, "thunder-strike"),
+            java.util.Map.entry(EGO_SKILL_FROST_BURST, "frost-burst"),
+            java.util.Map.entry(EGO_SKILL_FROST_FIELD, "frost-field"),
+            java.util.Map.entry(EGO_SKILL_SHOCKWAVE, "shockwave"),
+            java.util.Map.entry(EGO_SKILL_CHEONBUNG, "cheonbung"),
+            java.util.Map.entry(EGO_SKILL_CORROSIVE_SLASH, "corrosive-slash"),
+            java.util.Map.entry(EGO_SKILL_DEVOUR, "devour"));
 
     private static final double[] EGO_DEFAULT_CHANCE = {0.90, 0.75, 0.55, 0.35, 0.20};
     private static final int[] EGO_DEFAULT_ATTACK_BONUS = {1, 2, 3, 4, 6};
@@ -1272,7 +1277,7 @@ public final class RpgConfig {
         return egoWeaponBase(egoId) + ".skills." + key;
     }
 
-    /** 쿨타임 기본값(초) — 스킬별 0.11.0 기본 표 (config의 cooldown-seconds가 있으면 그 값 우선). */
+    /** 쿨타임 기본값(초) — 스킬별 0.12.0 기본 표 (config의 cooldown-seconds가 있으면 그 값 우선). */
     public double egoSkillCooldownSeconds(String egoId, String skillKey) {
         double def = switch (skillKey == null ? "" : skillKey) {
             case EGO_SKILL_FLAME_WHIRLWIND -> 15.0;
@@ -1282,6 +1287,8 @@ public final class RpgConfig {
             case EGO_SKILL_FROST_FIELD -> 15.0;
             case EGO_SKILL_SHOCKWAVE -> 10.0;
             case EGO_SKILL_CHEONBUNG -> 18.0;
+            case EGO_SKILL_CORROSIVE_SLASH -> 6.0;
+            case EGO_SKILL_DEVOUR -> 8.0;
             default -> 10.0;
         };
         return Math.max(0.0, getDouble(egoSkillBase(egoId, skillKey) + ".cooldown-seconds", def));

@@ -6,6 +6,7 @@ import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.util.Msg;
 import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -29,13 +30,17 @@ import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 /**
- * 0.10.0 화염 에고 무기 리스너.
+ * 0.10.0 → 0.12.0 에고 무기 5종 리스너.
  *
  * <ul>
- *   <li><b>일반 공격</b>(HIGH): 에고 검 공격 — 귀속·숙련도 차단(미달 시 이벤트 취소 + {@code RoyEgoEquipDeniedEvent}),
- *       화염 속성(대상 발화 + 추가 피해 = 기본 보너스 + 강화 누적 보너스).</li>
+ *   <li><b>일반 공격</b>(HIGH): 에고 무기 공격 — 귀속·숙련도 차단(미달 시 이벤트 취소 + {@code RoyEgoEquipDeniedEvent}),
+ *       무기별 평타 효과(적염도 발화 · 천뢰부 감전 · 진천 휩쓸기 · 갓이터 나약함/둔화 + 나약함 대상 +15%).</li>
+ *   <li><b>포식 누적</b>(MONITOR): 갓이터로 실제 입힌 최종 피해의 {@code lifesteal-ratio}(기본 15%)를
+ *       아이템 PDC 게이지에 쌓습니다(평타 + 부식의 참격).</li>
  *   <li><b>사망 미유실</b>(HIGH): {@code PlayerDeathEvent#getDrops()}에서 에고 검을 먼저 분리·보관
  *       (GravesX 같은 MONITOR 무덤 플러그인보다 앞섬) → 리스폰 다음 틱에 복구.</li>
  *   <li><b>거래·보관 보호</b>: 타인 귀속 에고 검은 상자에서 꺼내기(클릭·쉬프트·드래그·호퍼)와
@@ -107,6 +112,17 @@ public final class EgoListener implements Listener {
             applyPartialArmorIgnore(event, ignoreRatio);
         }
         double bonus = cfg().egoAttackBonusDamage(egoId) + cfg().egoAttackBonusAt(egoId, level);
+        if (def.isGodEater()) {
+            // 0.12.0 갓이터: 1타는 낮은 기본 피해(보너스 +1) → 나약함을 걸고, 이미 나약함이 걸린 대상(2타부터)은 +15% 추가 피해.
+            double damage = event.getDamage() + Math.max(0.0, bonus);
+            if (hasWeakness(living)) {
+                double multiplier = Math.max(1.0, cfg().egoWeaponDouble(egoId, "attack.weakness-bonus-multiplier", 1.15));
+                damage *= multiplier;
+            }
+            event.setDamage(damage);
+            applyGodEaterAttackEffect(living, egoId);
+            return;
+        }
         if (bonus > 0.0) {
             event.setDamage(event.getDamage() + bonus);
         }
@@ -117,6 +133,101 @@ public final class EgoListener implements Listener {
             default -> {
                 // 빙월궁은 위에서 반환
             }
+        }
+    }
+
+    /** 0.12.0: 대상에게 나약함(WEAKNESS) 효과가 현재 걸려 있는지. */
+    public static boolean hasWeakness(LivingEntity living) {
+        if (living == null) {
+            return false;
+        }
+        try {
+            PotionEffect effect = living.getPotionEffect(PotionEffectType.WEAKNESS);
+            return effect != null && effect.getDuration() > 0;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /**
+     * 0.12.0 갓이터 평타 — 나약함(WEAKNESS) + 둔화(SLOWNESS) 부여 + 어둠 파티클·사운드.
+     * (추가 피해 · 나약함 대상 +15% 보너스는 onAttack에서 이미 적용됨)
+     */
+    private void applyGodEaterAttackEffect(LivingEntity living, String egoId) {
+        int weaknessTicks = Math.max(0, cfg().egoWeaponInt(egoId, "attack.weakness-ticks", 50));
+        int weaknessAmp = Math.max(0, cfg().egoWeaponInt(egoId, "attack.weakness-amplifier", 0));
+        int slownessTicks = Math.max(0, cfg().egoWeaponInt(egoId, "attack.slowness-ticks", 50));
+        int slownessAmp = Math.max(0, cfg().egoWeaponInt(egoId, "attack.slowness-amplifier", 0));
+        try {
+            if (weaknessTicks > 0) {
+                living.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, weaknessTicks, weaknessAmp, true, true, true));
+            }
+            if (slownessTicks > 0) {
+                living.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, slownessTicks, slownessAmp, true, true, true));
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        try {
+            Location at = living.getLocation().add(0, living.getHeight() * 0.5, 0);
+            if (at.getWorld() != null) {
+                at.getWorld().spawnParticle(Particle.SMOKE, at, 12, 0.32, 0.4, 0.32, 0.02);
+                at.getWorld().spawnParticle(Particle.WITCH, at, 6, 0.3, 0.35, 0.3, 0.0);
+                at.getWorld().spawnParticle(Particle.DUST, at, 8, 0.28, 0.32, 0.28, 0.0,
+                        new Particle.DustOptions(Color.fromRGB(0x7C3AED), 0.9f));
+                at.getWorld().playSound(at, Sound.ENTITY_WITHER_HURT, 0.4f, 1.35f);
+            }
+        } catch (RuntimeException ignored) {
+            // 파티클/사운드 실패는 피해에 영향 없음
+        }
+    }
+
+    /**
+     * 0.12.0 갓이터 — 포식 게이지 누적 (MONITOR 단계 · 최종 피해 기준).
+     *
+     * <p>평타({@code currentSkill == null})와 좌클릭 {@code corrosive_slash} 스킬 피해를 모두 누적하며,
+     * 다른 스킬·다른 무기의 피해·플레이어 대상(affect-players=false)은 제외합니다.
+     * 누적량은 메인핸드 아이템의 PDC({@code roymc:ego_devour_stored})에 저장되어
+     * 무기 스왑·재접속에도 해당 무기만 따라갑니다.</p>
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onAttackFinal(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player player) || player.isDead()) {
+            return;
+        }
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        String egoId = EgoWeapon.GOD_EATER.id();
+        if (!ego.items().isEgoWeapon(hand, egoId) || !cfg().egoWeaponEnabled(egoId)) {
+            return;
+        }
+        CombatState.SkillSource skill = CombatState.currentSkill();
+        if (skill != null && skill != CombatState.SkillSource.CORROSIVE_SLASH) {
+            return; // 다른 스킬 피해는 누적하지 않음
+        }
+        Entity victim = event.getEntity();
+        if (!(victim instanceof LivingEntity living) || victim instanceof ArmorStand || victim.equals(player)) {
+            return;
+        }
+        if (living instanceof Player && !cfg().egoAttackAffectPlayers(egoId)) {
+            return;
+        }
+        double dealt = event.getFinalDamage();
+        if (dealt <= 0.0 || Double.isNaN(dealt)) {
+            return;
+        }
+        double ratio = Math.max(0.0, Math.min(1.0,
+                cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_DEVOUR, "lifesteal-ratio", 0.15)));
+        if (ratio <= 0.0) {
+            return;
+        }
+        ego.items().addDevourStored(hand, dealt * ratio);
+        try {
+            // 실서버 인벤토리 반영 보강 (같은 참조 미러가 아닐 때 대비)
+            if (player.getInventory().getItemInMainHand() != hand) {
+                player.getInventory().setItemInMainHand(hand);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
         }
     }
 

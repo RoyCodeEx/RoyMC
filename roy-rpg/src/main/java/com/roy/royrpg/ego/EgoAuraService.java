@@ -12,7 +12,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * 0.10.3 → 0.11.0 에고 무기 4종 강화 단계별 오라 — RoyVisual 없이도 바로 체감되는 가벼운 파티클 스케줄러.
+ * 0.10.3 → 0.12.0 에고 무기 5종 강화 단계별 오라 — RoyVisual 없이도 바로 체감되는 가벼운 파티클 스케줄러.
  *
  * <ul>
  *   <li><b>적염도(화염)</b> — 0~2강 4펄스마다 {@code SMALL_FLAME} · 3~4강 {@code FLAME}+주황 DUST ·
@@ -23,6 +23,8 @@ import org.bukkit.scheduler.BukkitTask;
  *       5강 흰→얼음 전이({@code #FFFFFF→#7CC8FF}) + 3펄스마다 {@code END_ROD}</li>
  *   <li><b>진천(강철)</b> — 0~2강 가끔 강철/백금 DUST · 3~4강 금빛 DUST+{@code CRIT} ·
  *       5강 백금→금빛 전이({@code #E5E4E2→#FFD700}) + {@code CRIT} + 3펄스마다 {@code END_ROD}</li>
+ *   <li><b>갓이터(어둠)</b> — 0~2강 가끔 {@code SMOKE} · 3~4강 {@code SMOKE}+보라 DUST ·
+ *       5강 보라→흑색 전이({@code #7C3AED→#111827}) + {@code SMOKE} + 3펄스마다 {@code SCULK_SOUL}</li>
  * </ul>
  *
  * <p>메인핸드에 에고 무기를 든 온라인 플레이어만 처리하며, 높이는 발~손/어깨(0.9~1.4)로 낮춰
@@ -54,6 +56,10 @@ public final class EgoAuraService {
     private static final Color STEEL_GOLD = Color.fromRGB(0xD4AF37);
     private static final Color STEEL_PLATINUM = Color.fromRGB(0xE5E4E2);
     private static final Color STEEL_BRIGHT_GOLD = Color.fromRGB(0xFFD700);
+
+    private static final Color DARK_VIOLET = Color.fromRGB(0x7C3AED);
+    private static final Color DARK_BLACK = Color.fromRGB(0x111827);
+    private static final Color DARK_PURPLE = Color.fromRGB(0x5B21B6);
 
     private final RoyRPGPlugin plugin;
     private final EgoService ego;
@@ -151,6 +157,7 @@ public final class EgoAuraService {
                 case "thunder" -> spawned = thunderAura(world, base, level, pulseIndex);
                 case "frost" -> spawned = frostAura(world, base, level, pulseIndex);
                 case "steel" -> spawned = steelAura(world, base, level, pulseIndex);
+                case "dark" -> spawned = darkAura(world, base, level, pulseIndex);
                 default -> spawned = flameAura(world, base, level, pulseIndex);
             }
         } catch (RuntimeException ex) {
@@ -292,6 +299,39 @@ public final class EgoAuraService {
             world.spawnParticle(Particle.DUST,
                     base.clone().add(0, 1.00, 0), 1, 0.22, 0.25, 0.22, 0.0,
                     new Particle.DustOptions(STEEL_SILVER, 0.6f));
+            spawned++;
+        }
+        return spawned;
+    }
+
+    /** 0.12.0 갓이터(어둠) — 검은 연기 + 보라/흑색 먼지 (강화 단계별 강화). */
+    private int darkAura(World world, Location base, int level, long pulseIndex) {
+        int spawned = 0;
+        if (level >= 5) {
+            world.spawnParticle(Particle.SMOKE,
+                    base.clone().add(0, 1.05, 0), 2, 0.28, 0.30, 0.28, 0.02);
+            world.spawnParticle(Particle.DUST_COLOR_TRANSITION,
+                    base.clone().add(0, 0.95, 0), 2, 0.22, 0.25, 0.22, 0.0,
+                    new Particle.DustTransition(DARK_VIOLET, DARK_BLACK, 0.85f));
+            world.spawnParticle(Particle.DUST_COLOR_TRANSITION,
+                    base.clone().add(0, 1.32, 0), 1, 0.18, 0.18, 0.18, 0.0,
+                    new Particle.DustTransition(DARK_BLACK, DARK_VIOLET, 0.75f));
+            spawned += 3;
+            if (pulseIndex % MAX_TIER_ACCENT_INTERVAL == 0) {
+                world.spawnParticle(Particle.SCULK_SOUL,
+                        base.clone().add(0, 1.20, 0), 1, 0.14, 0.20, 0.14, 0.01);
+                spawned++;
+            }
+        } else if (level >= 3) {
+            world.spawnParticle(Particle.SMOKE,
+                    base.clone().add(0, 1.05, 0), 1, 0.25, 0.28, 0.25, 0.02);
+            world.spawnParticle(Particle.DUST,
+                    base.clone().add(0, 1.05, 0), 2, 0.22, 0.28, 0.22, 0.0,
+                    new Particle.DustOptions(DARK_PURPLE, 0.7f));
+            spawned += 2;
+        } else if (pulseIndex % LOW_TIER_INTERVAL == 0) {
+            world.spawnParticle(Particle.SMOKE,
+                    base.clone().add(0, 1.00, 0), 1, 0.22, 0.25, 0.22, 0.01);
             spawned++;
         }
         return spawned;

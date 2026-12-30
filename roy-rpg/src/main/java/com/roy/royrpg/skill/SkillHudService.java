@@ -119,6 +119,7 @@ public final class SkillHudService {
             clearShown(player, id);
             return;
         }
+        raw = appendGodEaterGauge(player, raw);
         shown.add(id);
         player.sendActionBar(Msg.parse(raw, Map.of()));
     }
@@ -131,7 +132,34 @@ public final class SkillHudService {
 
     public Component buildHud(Player player, WeaponCategory category) {
         String raw = buildHudMiniMessage(player, category);
-        return raw == null ? null : Msg.parse(raw, Map.of());
+        if (raw == null) {
+            return null;
+        }
+        return Msg.parse(appendGodEaterGauge(player, raw), Map.of());
+    }
+
+    /**
+     * 0.12.0: 갓이터를 들고 있으면 액션바 HUD 끝에 포식 게이지(현재 누적 / 상한)를 붙입니다.
+     * 예: {@code ✦ 스킬 모드 ON · ... | 포식 게이지: 8.5 / 20.0} (messages.ego-god-eater-gauge)
+     */
+    private String appendGodEaterGauge(Player player, String raw) {
+        if (raw == null || raw.isBlank() || player == null || plugin.egoService() == null) {
+            return raw;
+        }
+        org.bukkit.inventory.ItemStack hand = player.getInventory() == null
+                ? null : player.getInventory().getItemInMainHand();
+        if (!plugin.egoService().items().isEgoWeapon(hand, RpgConfig.EGO_GOD_EATER)) {
+            return raw;
+        }
+        double max = Math.max(0.1, plugin.rpgConfig().egoSkillDouble(RpgConfig.EGO_GOD_EATER,
+                RpgConfig.EGO_SKILL_DEVOUR, "max-stored-heal", 20.0));
+        double stored = Math.min(max, plugin.egoService().items().devourStored(hand));
+        String template = plugin.getConfig().getString("messages.ego-god-eater-gauge",
+                "<dark_gray> | </dark_gray><dark_purple>포식 게이지: <white>{stored} / {max}</white></dark_purple>");
+        String gauge = template
+                .replace("{stored}", String.format(java.util.Locale.ROOT, "%.1f", stored))
+                .replace("{max}", String.format(java.util.Locale.ROOT, "%.1f", max));
+        return raw + gauge;
     }
 
     /** 테스트·문서용: 현재 HUD의 MiniMessage 원문을 계산합니다. 무기 계열이 null이면 null. */
@@ -209,12 +237,13 @@ public final class SkillHudService {
 
     /** 대기 HUD용 스킬 이름. 미해금이면 {@code 이름 Lv.N}, 쿨타임 중이면 {@code 이름 (3.2초)}. */
     private String chainSkillLabel(Player player, WeaponCategory category, SkillSlot slot, int level) {
-        // 0.10.0: 화염 에고 검을 들면 HUD에도 에고 스킬 이름·쿨타임을 표시합니다.
-        if (category == WeaponCategory.SWORD && plugin.egoService() != null) {
+        // 0.10.0 → 0.12.0: 에고 무기를 들면 HUD에도 그 무기의 스킬 이름·쿨타임을 표시합니다.
+        if (plugin.egoService() != null) {
             org.bukkit.inventory.ItemStack hand = player.getInventory().getItemInMainHand();
             String egoId = plugin.egoService().items().isEgoSword(hand) ? plugin.egoService().items().egoId(hand) : null;
             if (egoId != null && plugin.rpgConfig().egoWeaponEnabled(egoId)) {
-                String key = slot == SkillSlot.FIRST ? "flame_path" : "flame_whirlwind";
+                com.roy.royrpg.ego.EgoWeapon def = com.roy.royrpg.ego.EgoWeapon.byId(egoId);
+                String key = slot == SkillSlot.FIRST ? def.skillFirst() : def.skillSecond();
                 String egoName = plugin.egoService().items().skillDisplayName(key);
                 if (plugin.skillCooldowns().isCooling(player, key)) {
                     return egoName + " (" + String.format("%.1f", plugin.skillCooldowns().remainingSeconds(player, key)) + "초)";

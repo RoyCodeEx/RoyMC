@@ -23,11 +23,11 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * 0.10.0 → 0.11.0 에고 무기 4종([에고] 적염도 · 천뢰부 · 빙월궁 · 진천)·에고 아이템 3종 생성/판별 팩토리.
+ * 0.10.0 → 0.12.0 에고 무기 5종([에고] 적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터)·에고 아이템 3종 생성/판별 팩토리.
  *
  * <p>모든 PDC 키는 {@code roymc:} 네임스페이스입니다.</p>
  * <ul>
- *   <li>{@code roymc:ego_id} — 에고 ID ({@code flame_sword} / {@code thunder_axe} / {@code frost_bow} / {@code jincheon})</li>
+ *   <li>{@code roymc:ego_id} — 에고 ID ({@code flame_sword} / {@code thunder_axe} / {@code frost_bow} / {@code jincheon} / {@code god_eater})</li>
  *   <li>{@code roymc:ego_type} — 기존 적염도 {@code "sword"} (호환 유지) · 0.11.0 신규 3종 {@code "weapon"}</li>
  *   <li>{@code roymc:ego_level} — 강화 단계 (0~5, INTEGER)</li>
  *   <li>{@code roymc:ego_uid} — 아이템 고유 UUID (STRING)</li>
@@ -58,6 +58,8 @@ public final class EgoItemFactory {
     public static final NamespacedKey PDC_EGO_FROST_ARROW = new NamespacedKey(NS, "ego_frost_arrow");
     /** 0.11.0: 진천 전용 필드 화살 표식. */
     public static final NamespacedKey PDC_EGO_FROST_FIELD_ARROW = new NamespacedKey(NS, "ego_frost_field_arrow");
+    /** 0.12.0: 갓이터 포식 게이지 누적 회복량 (DOUBLE, 0.0~max-stored-heal). 아이템 PDC에 저장 — 무기 스왑·재접속에도 해당 무기만 따라갑니다. */
+    public static final NamespacedKey PDC_EGO_DEVOUR = new NamespacedKey(NS, "ego_devour_stored");
 
     /** 타격 사거리 AttributeModifier 키 (roymc:ego_reach_bonus). */
     public static final NamespacedKey MODIFIER_REACH = new NamespacedKey(NS, "ego_reach_bonus");
@@ -202,10 +204,81 @@ public final class EgoItemFactory {
         int level = level(weapon);
         String owner = ownerUuidRaw(weapon);
         UUID uid = egoUuid(weapon);
+        // 0.12.0: 갓이터 포식 게이지 — 강화·귀속·표시 갱신으로 메타를 다시 만들어도 누적량을 잃지 않게 보존합니다.
+        double devour = devourStored(weapon);
         ItemStack fresh = createWeapon(egoId, level, owner, uid == null ? UUID.randomUUID() : uid);
+        if (devour > 0.0 && fresh.getItemMeta() != null) {
+            ItemMeta freshMeta = fresh.getItemMeta();
+            freshMeta.getPersistentDataContainer().set(PDC_EGO_DEVOUR, PersistentDataType.DOUBLE, devour);
+            fresh.setItemMeta(freshMeta);
+        }
         weapon.setType(fresh.getType());
         weapon.setItemMeta(fresh.getItemMeta());
         return weapon;
+    }
+
+    // ------------------------------------------------------------------
+    // 0.12.0 갓이터 — 포식 게이지 (아이템 PDC DOUBLE)
+    // ------------------------------------------------------------------
+
+    /** 포식 게이지에 저장된 회복량(HP). 없으면 0.0. */
+    public double devourStored(ItemStack weapon) {
+        if (weapon == null || weapon.getType().isAir()) {
+            return 0.0;
+        }
+        ItemMeta meta = weapon.getItemMeta();
+        if (meta == null) {
+            return 0.0;
+        }
+        try {
+            Double value = meta.getPersistentDataContainer().get(PDC_EGO_DEVOUR, PersistentDataType.DOUBLE);
+            if (value == null || value.isNaN() || value <= 0.0) {
+                return 0.0;
+            }
+            return value;
+        } catch (RuntimeException ex) {
+            return 0.0;
+        }
+    }
+
+    /** 포식 게이지를 값으로 덮어씁니다(0 이하는 키 제거). 아이템 메타를 제자리에서 갱신합니다. */
+    public void setDevourStored(ItemStack weapon, double value) {
+        if (weapon == null || weapon.getType().isAir()) {
+            return;
+        }
+        ItemMeta meta = weapon.getItemMeta();
+        if (meta == null) {
+            return;
+        }
+        if (value <= 0.0 || Double.isNaN(value)) {
+            meta.getPersistentDataContainer().remove(PDC_EGO_DEVOUR);
+        } else {
+            meta.getPersistentDataContainer().set(PDC_EGO_DEVOUR, PersistentDataType.DOUBLE, value);
+        }
+        weapon.setItemMeta(meta);
+    }
+
+    /**
+     * 0.12.0: 포식 게이지에 회복량을 더합니다(상한 {@code max-stored-heal}에서 멈춤).
+     *
+     * @return 추가 후 저장된 게이지
+     */
+    public double addDevourStored(ItemStack weapon, double amount) {
+        if (weapon == null || weapon.getType().isAir() || amount <= 0.0 || Double.isNaN(amount)) {
+            return devourStored(weapon);
+        }
+        String egoId = egoId(weapon);
+        double max = cfg().egoSkillDouble(egoId == null ? EgoWeapon.GOD_EATER.id() : egoId,
+                RpgConfig.EGO_SKILL_DEVOUR, "max-stored-heal", 20.0);
+        if (max <= 0.0) {
+            max = 20.0;
+        }
+        double current = devourStored(weapon);
+        double next = Math.min(max, current + amount);
+        if (next > current) {
+            setDevourStored(weapon, next);
+        }
+        return next;
     }
 
     /** 강화 단계를 바꾸고 표시를 갱신합니다. */
@@ -282,6 +355,7 @@ public final class EgoItemFactory {
             case THUNDER_AXE -> appendThunderLore(lore, id, c);
             case FROST_BOW -> appendFrostLore(lore, id, c);
             case JINCHEON -> appendJincheonLore(lore, id, c);
+            case GOD_EATER -> appendGodEaterLore(lore, id, c);
         }
         lore.add("<gray>착용 조건: " + def.categoryLabel() + " 숙련도 <yellow>Lv." + required + "</yellow> 이상</gray>");
         lore.add("<gray>강화: 강화 모루에서 각성석 " + c.egoEnhanceStoneCost(id) + "개로 시도 (최대 " + max + "강)</gray>");
@@ -294,6 +368,7 @@ public final class EgoItemFactory {
             case THUNDER_AXE -> "번개";
             case FROST_BOW -> "냉기";
             case JINCHEON -> "강철";
+            case GOD_EATER -> "어둠";
         };
     }
 
@@ -348,6 +423,24 @@ public final class EgoItemFactory {
         lore.add("<gray>일반 공격: 느린 공속 · 강한 한 방 · 방어 일부 무시 · 휩쓸기</gray>");
         lore.add("<gray>보조손 봉인: 진천을 든 동안 방패·토템 사용 불가</gray>");
         lore.add("<gray>전용 인챈트: <light_purple>파쇄(SHATTER)</light_purple> 허용</gray>");
+    }
+
+    /** 0.12.0 갓이터 — 나약함/둔화 평타 · 부식의 참격 · 포식. */
+    private void appendGodEaterLore(List<String> lore, String egoId, RpgConfig c) {
+        int range = (int) Math.round(c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "range", 5.0));
+        double slashDamage = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "damage", 4.0);
+        double witherSec = c.egoSkillInt(egoId, RpgConfig.EGO_SKILL_CORROSIVE_SLASH, "wither-ticks", 90) * 0.05;
+        double ratioPct = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_DEVOUR, "lifesteal-ratio", 0.15) * 100.0;
+        double maxStored = c.egoSkillDouble(egoId, RpgConfig.EGO_SKILL_DEVOUR, "max-stored-heal", 20.0);
+        double weakSec = c.egoWeaponInt(egoId, "attack.weakness-ticks", 50) * 0.05;
+        double slowSec = c.egoWeaponInt(egoId, "attack.slowness-ticks", 50) * 0.05;
+        double bonusPct = (Math.max(1.0, c.egoWeaponDouble(egoId, "attack.weakness-bonus-multiplier", 1.15)) - 1.0) * 100.0;
+        lore.add("<gold>[좌클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_CORROSIVE_SLASH) + "</gold> <gray>— 전방 "
+                + range + "블록 부채꼴 · 시듬 " + trimNumber(witherSec) + "초 · 피해 " + trimNumber(slashDamage) + "</gray>");
+        lore.add("<gold>[우클릭] " + skillDisplayName(RpgConfig.EGO_SKILL_DEVOUR) + "</gold> <gray>— 입힌 피해의 "
+                + trimNumber(ratioPct) + "% 누적 · 최대 " + trimNumber(maxStored) + " HP 회복 후 초기화</gray>");
+        lore.add("<gray>일반 공격: 나약함 + 둔화 " + trimNumber(weakSec) + "초 (둔화 " + trimNumber(slowSec)
+                + "초) · 나약함 대상 +" + trimNumber(bonusPct) + "% 추가 피해</gray>");
     }
 
     /** 스킬 표시 이름 (config {@code messages.ego-skill-<skill-key>}). */

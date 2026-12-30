@@ -1,5 +1,14 @@
 # ============================================================
-#  RoyRPG 0.11.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.12.0 설정 (Paper 26.3 / Java 25)
+#  - 0.12.0 변경(기본값): 5번째 에고 무기 [에고] 갓이터(god_eater) 추가 — 기존 4종·강화 모루 제목 100% 보존
+#      · 갓이터(ego_id: god_eater · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +3.0 · item_model roymc:ego_god_eater_01/_t1/_t2)
+#          - 기본 공격력: 네더라이트 검 8 + bonus-damage 1.0 = 9.0 (적염도 8 + 2.0 = 10.0보다 1 낮음 · 강화 단계별 증가량은 기존과 동일)
+#          - 평타: 나약함(WEAKNESS) + 둔화(SLOWNESS) 2.5초 + 어둠 파티클 · 이미 나약함이 걸린 대상은 +15% 추가 피해(2타부터)
+#          - 좌클릭=부식의 참격(corrosive_slash): 전방 5칸 부채꼴 베기 · 적중한 모든 적에게 시듬(WITHER) 4.5초 + 소량 피해 · 쿨타임 6초
+#          - 우클릭=포식(devour): 갓이터로 입힌 피해(평타+부식의 참격)의 15% 누적(최대 20HP) → 우클릭 시 회복·초기화 · 쿨타임 8초 · 액션바 게이지 표시
+#          - 0이면 사용 불가 안내(쿨타임 미소모) · 누적량은 아이템 PDC(roymc:ego_devour_stored)로 관리(무기 스왑·재접속에도 해당 무기만 추적)
+#      · 대장장이 NPC GUI 54칸 유지(제작 9/11/13/15/17 · OP 테스트 36/38/40/42/44) · /royrpg ego give <닉> god_eater|godeater|갓이터
+#      · config-version 14 → 15 (0.11.0 config는 config-v0.11.0.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.11.0 변경(기본값): 에고 무기 4종 확장 — [에고] 적염도(기존 100% 보존) + 천뢰부 · 빙월궁 · 진천
 #      · 천뢰부(ego_id: thunder_axe · NETHERITE_AXE · 도끼·철퇴 숙련도 Lv.20 · 사거리 +1.5)
 #          - 평타: 짧은 감전(0.6초 SLOWNESS + 추가 피해) · 좌클릭=체인 라이트닝 · 우클릭=낙뢰 강타
@@ -92,7 +101,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 14
+config-version: 15
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1405,6 +1414,76 @@ ego:
         cooldown-reduction-per-level: 0.05
         # 강화 시도 1회당 소모하는 각성석 수
         stone-cost: 1
+    # ------------------------------------------------------------------
+    # 0.12.0 갓이터 (god_eater · NETHERITE_SWORD · 검 숙련도 Lv.20 · 사거리 +3.0)
+    #   - 기본 공격력: 네더라이트 검 8 + bonus-damage 1.0 = 9.0 (적염도 10.0보다 1 낮음 · 강화 증가량은 기존 90/75/55/35/20% · +1/+2/+3/+4/+6과 동일)
+    #   - 평타: 나약함 + 둔화 2.5초 · 나약함 대상 +15% · 좌클릭=부식의 참격 / 우클릭=포식
+    # ------------------------------------------------------------------
+    god_eater:
+      enabled: true
+      material: "NETHERITE_SWORD"
+      required-sword-level: 20
+      name: "<gradient:#7c3aed:#111827><bold>[에고] 갓이터</bold></gradient>"
+      item-models:
+        tier0: "roymc:ego_god_eater_01"
+        tier1: "roymc:ego_god_eater_01_t1"
+        tier2: "roymc:ego_god_eater_01_t2"
+      reach-bonus: 3.0
+      aura:
+        enabled: true
+        interval-ticks: 10
+      attack:
+        # 일반 공격 추가 피해 (강화 공격력 보너스와 합산) — 적염도 2.0보다 1 낮은 1.0 (0강 총 9.0)
+        bonus-damage: 1.0
+        # 평타 나약함(WEAKNESS) — 50틱 = 2.5초
+        weakness-ticks: 50
+        weakness-amplifier: 0
+        # 평타 둔화(SLOWNESS) — 50틱 = 2.5초
+        slowness-ticks: 50
+        slowness-amplifier: 0
+        # 이미 나약함이 걸린 대상을 갓이터로 때릴 때 피해 배율 (+15% 추가 피해)
+        weakness-bonus-multiplier: 1.15
+        # 플레이어 대상(PvP)에도 평타 효과·포식 누적을 적용할지
+        affect-players: false
+      skills:
+        # 좌클릭 — 부식의 참격: 전방 5칸 부채꼴(range·arc-degrees) 베기 · 적중한 모든 적에게 시듬(WITHER) + 소량 피해
+        corrosive-slash:
+          cooldown-seconds: 6.0
+          range: 5.0
+          arc-degrees: 100.0
+          damage: 4.0
+          # 시듬(WITHER) — 90틱 = 4.5초
+          wither-ticks: 90
+          wither-amplifier: 0
+        # 우클릭 — 포식: 갓이터로 입힌 피해의 lifesteal-ratio 만큼 누적(최대 max-stored-heal HP) → 우클릭 시 회복·초기화
+        devour:
+          cooldown-seconds: 8.0
+          lifesteal-ratio: 0.15
+          max-stored-heal: 20.0
+      enhance:
+        max-level: 5
+        # "현재 단계" → 성공 확률(chance) · 성공 시 공격력 보너스(attack-bonus)
+        # 누적 공격력: 0강 +0 · 1강 +1 · 2강 +3 · 3강 +6 · 4강 +10 · 5강 +16 (기존 4종과 동일)
+        table:
+          "0":
+            chance: 0.90
+            attack-bonus: 1
+          "1":
+            chance: 0.75
+            attack-bonus: 2
+          "2":
+            chance: 0.55
+            attack-bonus: 3
+          "3":
+            chance: 0.35
+            attack-bonus: 4
+          "4":
+            chance: 0.20
+            attack-bonus: 6
+        # 강화 단계당 스킬 쿨타임 감소 비율 (5강 = -25%)
+        cooldown-reduction-per-level: 0.05
+        # 강화 시도 1회당 소모하는 각성석 수
+        stone-cost: 1
   # 아이템 3종 (roymc:ego_item_type = material | fragment | stone)
   items:
     material:
@@ -1661,6 +1740,11 @@ messages:
   ego-skill-frost-field: "얼음 장판"
   ego-skill-shockwave: "충격파"
   ego-skill-cheonbung: "천붕격"
+  ego-skill-corrosive-slash: "부식의 참격"
+  ego-skill-devour: "포식"
+  ego-devour-empty: "<gray>쌓인 포식 게이지가 없습니다.</gray> <dark_gray>(갓이터로 피해를 입혀 게이지를 채우세요)</dark_gray>"
+  ego-devour-used: "<dark_purple><bold>✦ 포식</bold></dark_purple> <gray>— 체력 <green>{heal}</green> 회복</gray> <dark_gray>(게이지 초기화)</dark_gray>"
+  ego-god-eater-gauge: "<dark_gray> | </dark_gray><dark_purple>포식 게이지: <white>{stored} / {max}</white></dark_purple>"
   ego-whirlwind-cancelled: "<gray>화염 휠윈드를 중단했습니다.</gray>"
   ego-whirlwind-active: "<red>이미 화염 휠윈드를 사용 중입니다.</red>"
   ego-world-disabled: "<gray>이 월드에서는 에고 스킬을 사용할 수 없습니다.</gray>"
@@ -1678,7 +1762,7 @@ messages:
   ego-given: "<green>{player}에게 {item} {amount}개를 지급했습니다.</green>"
   ego-received: "<light_purple>{item} {amount}개를 받았습니다.</light_purple>"
   ego-player-not-found: "<red>플레이어를 찾을 수 없습니다: {player}</red>"
-  ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|axe|bow|greatsword|material|fragment|stone> [수량] [강화단계]</yellow>"
+  ego-give-usage: "<yellow>/royrpg ego give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]</yellow>"
   ego-npc-set: "<green>대장장이 NPC를 이 위치에 등록했습니다.</green> <gray>({world} {x}, {y}, {z})</gray>"
   ego-npc-removed: "<gray>등록된 대장장이 NPC를 제거했습니다.</gray>"
   ego-npc-sneak-hint: "<yellow>Shift + 우클릭</yellow> <gray>으로 대장장이를 엽니다</gray>"
@@ -1687,7 +1771,7 @@ messages:
   ego-anvil-not-anvil: "<red>바라보는 블록이 모루(ANVIL/CHIPPED_ANVIL/DAMAGED_ANVIL)가 아닙니다.</red>"
   ego-anvil-removed: "<gray>등록된 강화 모루를 제거했습니다.</gray>"
   ego-anvil-not-set: "<gray>등록된 강화 모루가 없습니다.</gray>"
-  ego-status-header: "<gradient:#f97316:#dc2626><bold>🔥 에고 무기 4종 상태</bold></gradient>"
+  ego-status-header: "<gradient:#7c3aed:#f97316><bold>🗡 에고 무기 5종 상태</bold></gradient>"
   ego-status-config: "<gray>{item}: <white>{enabled}</white> · 필요 {category} 숙련도 <white>Lv.{level}</white> · 최대 <white>{max}강</white> · 사거리 <white>+{reach}블록</white></gray>"
   ego-status-npc: "<gray>대장장이 NPC: <white>{npc}</white></gray>"
   ego-status-anvil: "<gray>강화 모루: <white>{anvil}</white></gray>"

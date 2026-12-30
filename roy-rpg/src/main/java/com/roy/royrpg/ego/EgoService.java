@@ -235,12 +235,18 @@ public final class EgoService {
         playBindEffect(player, RpgConfig.EGO_FLAME_SWORD);
     }
 
-    /** 0.11.0: 무기별 귀속 연출 (화염/번개/냉기/강철). */
+    /** 0.12.0: 무기별 귀속 연출 (화염/번개/냉기/강철/어둠). */
     private void playBindEffect(Player player, String egoId) {
         try {
             Location at = player.getLocation().add(0, 1.0, 0);
             if (at.getWorld() != null) {
                 switch (EgoWeapon.byId(egoId).auraStyle()) {
+                    case "dark" -> {
+                        at.getWorld().spawnParticle(Particle.SMOKE, at, 18, 0.4, 0.5, 0.4, 0.02);
+                        at.getWorld().spawnParticle(Particle.SCULK_SOUL, at, 10, 0.3, 0.4, 0.3, 0.02);
+                        at.getWorld().spawnParticle(Particle.WITCH, at, 8, 0.3, 0.4, 0.3, 0.0);
+                        at.getWorld().playSound(at, Sound.ENTITY_WITHER_HURT, 0.6f, 1.25f);
+                    }
                     case "thunder" -> {
                         at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 18, 0.4, 0.5, 0.4, 0.06);
                         at.getWorld().spawnParticle(Particle.END_ROD, at, 6, 0.3, 0.4, 0.3, 0.02);
@@ -463,6 +469,7 @@ public final class EgoService {
         try {
             player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.2f);
             switch (def.auraStyle()) {
+                case "dark" -> player.playSound(player.getLocation(), Sound.ENTITY_WITHER_HURT, 0.65f, 1.3f);
                 case "thunder" -> player.playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.6f, 1.3f);
                 case "frost" -> player.playSound(player.getLocation(), Sound.BLOCK_POWDER_SNOW_PLACE, 0.9f, 1.2f);
                 case "steel" -> player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.7f, 0.6f);
