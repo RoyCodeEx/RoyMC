@@ -1,17 +1,25 @@
-"""RoyMC 리소스팩 v2.2.1 — [에고] 갓이터(ego_god_eater_01 / _t1 / _t2) 64x64 픽셀아트 생성기.
+"""RoyMC 리소스팩 v2.3.1 — [에고] 갓이터(ego_god_eater_01 / _t1 / _t2) 64x64 픽셀아트 생성기.
 
-바닐라 표준 45° 대각선(좌하=손잡이 → 우상=칼끝, 축: x + y = 63)에 맞춰
-불투명(alpha 255) 픽셀아트로 새로 그린다.
-- t0 (기본)      : 짙은 흑요석/슬레이트 칼날 + 은빛 엣지 + 절제된 부식 균열/보라 포인트
-- t1 (각성)      : 균열에서 보라 기운 확장 + 가드/코어 발광 강화 + 보라 테두리
-- t2 (최종 각성) : 선명한 보라/연자주 룬 + 깔끔한 기운 이펙트(외곽 광채, 부스러기 0)
+v2.2.1의 '둥근 몽둥이' 실루엣을 버리고 **신을 베는 대검(위더/시듬)** 실루엣으로 전면 재제작.
+바닐라 표준 45° 대각선(좌하=폼멜 → 우상=칼끝, 축: x - y = 0, u = (x-y)/√2, v = (x+y-64)/√2)에 맞춘
+불투명(alpha 255) 픽셀아트.
+
+  - 폼멜: 얇고 각진 마름모 폼멜 (보라 코어)
+  - 그립: 가는 흑요석 손잡이 + 강철 밴드 2개
+  - 가드: 날개형 십자 가드 (앞(칼끝 쪽)으로 휘어 뻗는 뾰족한 두 날개 + 중앙 코어 보석)
+  - 검신: 밑동이 넓고 칼끝으로 갈수록 매끄럽게 좁아지는 양날 대검 (긴 테이퍼 → 바늘 같은 칼끝)
+      · v < 0 (칼등): 흑요석 어두운 면 + 청회색 베벨 + 어두운 윤곽
+      · v > 0 (날):   청회색 → 강철 → 은백색 하이라이트의 예리한 날
+      · 중앙: 깊은 공허 풀러(혈조) + 갈라진 시듬 균열
+  - t0 (기본)      : 절제된 어두운 균열 + 드문드문한 보라 룬 + 어두운 보석 (외곽 오라 없음)
+  - t1 (3강)       : 균열·룬 발광(P2/P3), 칼등 쪽 보라 오라(부분), 밝아진 가드 날개·보석
+  - t2 (5강)       : 칼등·날 양쪽을 감싸는 연자주 에너지 오라, 백보라 룬·균열, 밝은 가드/폼멜
 
 사용법:
     python3 resourcepack/tools/gen_ego_god_eater.py [출력 폴더]
     기본 출력 폴더: resourcepack/assets/roymc/textures/item/ego
     (실행 후 resourcepack/tools/check_textures.py 로 FAIL 0건을 확인한다.)
 """
-
 from PIL import Image
 import math
 import os
@@ -21,76 +29,72 @@ S = 64
 SQ = 1.0 / math.sqrt(2.0)
 
 # ---- 팔레트 ----
-OUTLINE = (18, 13, 31)
-OBS_D = (41, 34, 58)      # 흑요석 어두움
-OBS_M = (59, 52, 84)      # 흑요석 중간
-OBS_L = (79, 72, 108)     # 흑요석 밝음
-STEEL_SH = (137, 150, 176)
-STEEL_M = (185, 197, 218)
-STEEL_B = (233, 239, 249)
-STEEL_W = (250, 252, 255)
-WITHER_D = (111, 132, 154)  # 위더 청회색
-WITHER_L = (170, 195, 214)
-FULLER = (24, 19, 40)
-P_DIM = (123, 63, 228)     # #7b3fe4
-P_MID = (155, 92, 240)
-P_BRI = (180, 124, 255)    # #b47cff
-P_LAV = (226, 204, 255)
-P_WHT = (246, 238, 255)
+OUTLINE = (14, 10, 26)      # 어두운 윤곽
+OBS_0 = (26, 22, 44)        # 흑요석 가장 어두움
+OBS_1 = (42, 36, 68)        # 흑요석 중간
+OBS_2 = (64, 56, 98)        # 흑요석 밝음
+OBS_3 = (86, 80, 124)       # 흑요석 슬레이트 밝음
+WTH_0 = (92, 112, 140)      # 위더 청회색 어두움
+WTH_1 = (112, 138, 166)     # 위더 청회색 중간
+WTH_2 = (150, 178, 204)     # 위더 청회색 밝음
+STL_0 = (140, 156, 184)     # 강철 어두움
+STL_1 = (186, 200, 222)     # 강철 중간
+STL_2 = (224, 234, 248)     # 강철 밝음
+STL_3 = (248, 251, 255)     # 은백색 하이라이트
+P_0 = (84, 44, 158)         # 보라 어두움
+P_1 = (122, 66, 222)        # 보라
+P_2 = (158, 98, 244)        # 보라 중간
+P_3 = (190, 140, 255)       # 보라 밝음
+P_4 = (228, 208, 255)       # 연자주
+P_5 = (248, 242, 255)       # 백보라
+FULLER_D = (13, 9, 26)      # 공허 풀러 바닥
+FULLER_RIM = (32, 26, 56)   # 풀러 테두리
+
+# ---- 검신 반폭 프로파일: (u, 반폭 hw) — 밑동 넓음 → 칼끝 뾰족 (연속 테이퍼) ----
+BLADE_PTS = [
+    (-19.8, 0.00), (-19.4, 1.60), (-18.0, 2.60), (-16.0, 3.60),
+    (-13.0, 4.45), (-9.0, 5.10), (-4.0, 5.60), (1.0, 5.78),
+    (6.0, 5.62), (11.0, 5.26), (16.0, 4.78), (20.5, 4.22),
+    (24.5, 3.62), (28.0, 3.02), (31.0, 2.42), (33.5, 1.84),
+    (35.5, 1.28), (37.0, 0.76), (38.0, 0.40), (39.0, 0.00),
+]
+FULLER_U0, FULLER_U1 = -17.4, 31.0      # 풀러(혈조) 범위
+FULLER_HW = 1.05
+
+# ---- 시듬 균열(혈조에서 갈라져 나가는 지그재그) ----
+CRACKS = [
+    # 칼등(v<0) 쪽: 풀러에서 칼등 윤곽까지 지그재그
+    [(-14.5, -1.0), (-13.4, -1.9), (-14.3, -2.7), (-13.2, -3.5), (-14.0, -4.2)],
+    [(-5.8, -1.0), (-4.8, -1.9), (-5.7, -2.6), (-4.7, -3.4)],
+    [(3.5, -1.0), (2.5, -1.8), (3.4, -2.6), (2.6, -3.4), (3.2, -4.0)],
+    [(12.5, -1.0), (13.4, -1.8), (12.6, -2.5), (13.3, -3.2)],
+    [(22.5, -1.0), (21.8, -1.7), (22.6, -2.3)],
+    # 날(v>0) 쪽: 은빛 엣지 직전까지
+    [(-10.0, 1.0), (-9.0, 1.8), (-9.9, 2.5), (-9.0, 3.2)],
+    [(0.0, 1.0), (1.0, 1.7), (0.2, 2.4), (1.1, 3.1)],
+    [(9.0, 1.0), (9.9, 1.8), (9.1, 2.5), (10.0, 3.1)],
+    [(18.5, 1.0), (19.3, 1.6), (18.6, 2.2)],
+]
+
+# t0 절제 룬 위치 (풀러 중심선)
+RUNE_T0 = [-15.6, -9.4, -2.2, 5.4, 12.6, 19.8, 26.4, 29.6]
 
 
 def lerp(a, b, t):
     return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
-
-
-def lerp(a, b, t):
-    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
-
-
-# 축 좌표: u = (x - y)/√2 (좌하 -36 → 우상 +38), v = (x + y - 63)/√2 (+ = 우하)
-BLADE_START = -16.0
-BLADE_TIP = 38.0
-GUARD_C = -18.8
-GUARD_SWEEP = 0.36
-GUARD_HALF = 10.4
-POMMEL_U = -36.2
 
 
 def blade_hw(u):
-    """칼날 반폭. 가드(-16) → 칼끝(38)."""
-    if u < BLADE_START or u > BLADE_TIP:
+    """검신 반폭(조각별 선형)."""
+    if u < BLADE_PTS[0][0] or u > BLADE_PTS[-1][0]:
         return 0.0
-    if u <= 4.0:
-        return 4.5
-    if u <= 17.0:
-        return 4.5 + (5.7 - 4.5) * (u - 4.0) / 13.0
-    if u <= 28.0:
-        return 5.7 + (4.6 - 5.7) * (u - 17.0) / 11.0
-    if u <= 35.5:
-        return 4.6 + (2.0 - 4.6) * (u - 28.0) / 7.5
-    return 2.0 + (0.35 - 2.0) * (u - 35.5) / 2.5
-
-
-def spine_tooth(u):
-    """등(spine) 쪽 톱니 3개 — '신을 먹는 이빨' 실루엣. u 0~20."""
-    if u < 0.0 or u > 20.5:
-        return 0.0
-    ph = (u % 6.8)
-    if ph < 2.8:
-        return 1.9 * (1.0 - ph / 2.8)
+    for i in range(len(BLADE_PTS) - 1):
+        u0, h0 = BLADE_PTS[i]
+        u1, h1 = BLADE_PTS[i + 1]
+        if u0 <= u <= u1:
+            t = 0.0 if u1 == u0 else (u - u0) / (u1 - u0)
+            return h0 + (h1 - h0) * t
     return 0.0
-
-
-# (u, v) 폴리라인 균열 — 가드 쪽에서 칼날 안쪽으로 뻗는 부식 균열
-CRACKS = [
-    [(-11.0, -3.4), (-9.0, -2.0), (-7.4, -0.6), (-8.2, 0.8), (-6.0, 2.2), (-4.4, 3.2)],
-    [(3.0, -4.4), (4.0, -2.6), (2.4, -1.0), (3.6, 0.8), (2.8, 2.4)],
-    [(14.0, 5.0), (12.8, 3.2), (14.4, 1.6), (13.2, 0.0)],
-    [(23.0, -4.6), (24.0, -2.8), (22.6, -1.2), (23.8, 0.4)],
-]
-
-# t0 절제 보라 룬 3점
-RUNE_BASE = [-6.0, 7.0, 20.0]
 
 
 def dist_seg(px, py, ax, ay, bx, by):
@@ -102,18 +106,201 @@ def dist_seg(px, py, ax, ay, bx, by):
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
-def crack_dist(u, v, cracks):
+def crack_dist(u, v):
     best = 1e9
-    for pl in cracks:
+    for pl in CRACKS:
         for i in range(len(pl) - 1):
             d = dist_seg(u, v, pl[i][0], pl[i][1], pl[i + 1][0], pl[i + 1][1])
             if d < best:
                 best = d
+            if best <= 0.0:
+                return best
     return best
 
 
+# ------------------------------------------------------------------ 검신
+def fuller_color(u, v, av, tier):
+    """공허 풀러(혈조) + 중앙 룬선. t1/t2는 풀러 가장자리로 보라 발광이 배어 나온다."""
+    if av > 1.02:                       # 풀러 바깥 발광 림
+        if tier == 0:
+            return FULLER_RIM
+        if tier == 1:
+            return P_0
+        return P_1
+    if av > 0.84:                       # 풀러 안쪽 가장자리
+        if tier == 0:
+            return FULLER_RIM
+        if tier == 1:
+            return P_0 if int(u) % 2 == 0 else FULLER_D
+        return P_2 if int(u) % 2 == 0 else P_1
+    if av <= 0.48:                      # 중앙 룬선
+        if tier == 0:
+            on = any(abs(u - r) <= 0.70 for r in RUNE_T0)
+            return P_1 if on else FULLER_D
+        if tier == 1:
+            seg = (u - FULLER_U0) % 6.0
+            return P_3 if seg < 1.6 else FULLER_D
+        seg = (u - FULLER_U0) % 4.8
+        if seg < 2.4:
+            return P_5 if (seg < 0.9) else P_4
+        return P_2
+    if tier == 2 and av <= 1.30:        # t2: 풀러 바깥 2차 발광
+        return P_0 if int(u) % 2 == 0 else P_1
+    return FULLER_D
+
+
+def blade_color(u, v, hw, tier):
+    """검신 픽셀 색. v<0 = 칼등(어두운 슬레이트), v>0 = 날(은백색 엣지)."""
+    av = abs(v)
+    d = v / hw
+    in_fuller = (FULLER_U0 <= u <= FULLER_U1) and av <= FULLER_HW + 0.15 and hw >= 2.0
+    # 1) 시듬 균열 (풀러 위도 가로질러 이어지고, 날 가장자리 하이라이트 띠는 건드리지 않음)
+    if FULLER_U0 - 1.6 <= u <= FULLER_U1 + 0.5 and abs(d) <= 0.82:
+        cd = crack_dist(u, v)
+        if cd <= 0.44:
+            return (10, 7, 18) if tier == 0 else (P_3 if tier == 1 else P_5)
+        if cd <= 0.80:
+            return (60, 48, 104) if tier == 0 else (P_2 if tier == 1 else P_4)
+        if cd <= 1.05 and tier == 2:
+            return P_3
+    # 2) 풀러(혈조)
+    if in_fuller:
+        return fuller_color(u, v, av, tier)
+    # 3) 단면 음영 (칼등 → 풀러 / 풀러 → 날)
+    if v < 0:
+        # 칼등 쪽(d: -1 = 바깥 윤곽, 0 = 중심): 얇은 어두운 윤곽 + 청회색 베벨 + 슬레이트 몸체
+        if d <= -0.86:
+            return OUTLINE
+        if d > -0.86 and d <= -0.62:
+            return WTH_0 if (int(u * 1.4) % 3 == 0) else OBS_3
+        if d > -0.62 and d <= -0.30:
+            return OBS_3 if (int(u * 1.1) % 3 == 0) else OBS_2
+        return OBS_2 if (int(u * 1.1) % 3 == 0) else OBS_1
+    # 날 쪽: 은백색 엣지 → 강철 → 청회색 → 슬레이트
+    if d > 0.86:
+        return STL_3 if (int(u * 1.5) % 4 != 0) else STL_2
+    if d > 0.64:
+        return STL_2 if (int(u * 1.5) % 5 == 0) else STL_1
+    if d > 0.48:
+        return STL_1 if (int(u * 1.2) % 3 == 0) else STL_0
+    if d > 0.34:
+        return WTH_1 if (int(u * 1.2) % 4 == 0) else WTH_0
+    if d > 0.20:
+        return OBS_3 if (int(u) % 3 == 0) else OBS_2
+    return OBS_2
+
+
+def aura_color(u, v, hw, tier):
+    """검신 바깥 1px 오라 (t1 = 칼등 부분, t2 = 칼등+날 전체)."""
+    if v < 0:
+        if -19.0 <= u <= 34.5 and -(hw + 1.05) <= v < -hw:
+            if tier == 1:
+                if u <= 30.5 and (int(u) % 6 < 4):
+                    return P_2 if int(u) % 2 == 0 else P_1
+            else:
+                return P_4 if int(u) % 6 < 4 else P_3
+    else:
+        if tier == 2 and -10.0 <= u <= 35.0 and hw < v <= hw + 0.95:
+            return P_3 if int(u) % 5 < 3 else P_2
+    return None
+
+
+# ------------------------------------------------------------------ 가드
+GUARD_C = -21.7
+
+
+def guard_color(u, v, tier):
+    """날개형 십자 가드: 중앙 블록+코어 보석, 앞으로 휘어 뻗는 뾰족한 두 날개."""
+    av = abs(v)
+    du = u - GUARD_C
+    # 중앙 블록 (베벨 사각형)
+    if abs(du) <= 2.0 and av <= 2.65:
+        # 코어 보석 (세로 타원형)
+        r = (du / 1.55) ** 2 + (v / 1.95) ** 2
+        if r <= 1.0:
+            if r <= 0.30:
+                return [P_2, P_4, P_5][tier]
+            return [P_1, P_2, P_3][tier] if du < 0 else [P_1, P_3, P_4][tier]
+        # 블록 테두리(은빛/강철)
+        if abs(du) >= 1.42 or av >= 2.18:
+            return [STL_0, STL_1, STL_2][tier] if v > 0 else [STL_0, STL_1, STL_1][tier]
+        return OBS_1
+    # 날개: |v| 2.0 → 11.4, 칼끝 쪽으로 휘며 뾰족하게
+    if 2.0 <= av <= 11.4:
+        t = av - 2.0
+        uc = -21.6 + 0.10 * t + 0.045 * t * t
+        th = 1.55 * (1.0 - (t / 9.4) ** 1.15) + 0.22
+        w = (u - uc) / th
+        if abs(w) <= 1.0:
+            if w > 0.52:            # 앞쪽(칼끝 쪽) 날 — 은빛
+                return [STL_1, STL_2, STL_3][tier]
+            if w > 0.20:            # 강철 몸체
+                return [STL_0, STL_1, STL_1][tier]
+            if w >= -0.30:          # 중심 룬선
+                if tier == 0:
+                    return P_1 if int(av * 1.25) % 4 == 0 else OBS_1
+                return [P_1, P_3, P_4][tier] if int(av * 1.25) % 3 != 0 else [P_1, P_2, P_3][tier]
+            if w >= -0.68:          # 뒤쪽 몸체
+                return OBS_1
+            return OUTLINE if tier < 2 else P_1   # 뒤쪽 윤곽 (t2는 보라 기운)
+    return None
+
+
+# ------------------------------------------------------------------ 손잡이·폼멜
+def grip_color(u, v, tier):
+    av = abs(v)
+    # 가드-손잡이 연결 철환
+    if -23.7 <= u < -22.6 and av <= 1.70:
+        return [STL_0, STL_1, STL_2][tier] if av > 0.55 else [OBS_2, STL_0, STL_1][tier]
+    if -34.5 <= u < -23.7 and av <= 1.30:
+        # 강철 밴드 2개
+        for bu in (-31.2, -27.0):
+            if abs(u - bu) <= 0.60 and av <= 1.64:
+                return [STL_0, STL_1, STL_2][tier] if av > 0.5 else [P_1, P_2, P_3][tier]
+        if av > 1.04:
+            return OUTLINE if v < 0 else OBS_2
+        # 원통 음영
+        if v > 0.45:
+            return OBS_2 if av < 0.95 else OBS_1
+        if v < -0.35:
+            return OBS_0
+        return OBS_1
+    return None
+
+
+POMMEL_PTS = [(-38.8, 0.00), (-37.6, 1.55), (-36.3, 2.75), (-35.2, 2.40), (-34.5, 1.30)]
+
+
+def pommel_hw(u):
+    if u < POMMEL_PTS[0][0] or u > POMMEL_PTS[-1][0]:
+        return 0.0
+    for i in range(len(POMMEL_PTS) - 1):
+        u0, h0 = POMMEL_PTS[i]
+        u1, h1 = POMMEL_PTS[i + 1]
+        if u0 <= u <= u1:
+            t = 0.0 if u1 == u0 else (u - u0) / (u1 - u0)
+            return h0 + (h1 - h0) * t
+    return 0.0
+
+
+def pommel_color(u, v, tier):
+    av = abs(v)
+    hw = pommel_hw(u)
+    if hw <= 0 or av > hw:
+        return None
+    e = hw - av
+    if e < 0.72:
+        return OUTLINE if v < 0 else [STL_0, STL_1, STL_2][tier]
+    r = ((u + 36.2) / 1.25) ** 2 + (v / 1.42) ** 2
+    if r <= 1.0:
+        if r <= 0.32:
+            return [P_2, P_4, P_5][tier]
+        return [P_1, P_3, P_4][tier] if u > -36.1 else [P_0, P_2, P_3][tier]
+    return OBS_2 if v > 0 else OBS_1
+
+
+# ------------------------------------------------------------------ 렌더
 def render(tier):
-    """tier: 0 기본, 1 각성, 2 최종 각성."""
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     px = img.load()
     for y in range(S):
@@ -122,148 +309,17 @@ def render(tier):
             u = ((cx - 32.0) - (cy - 32.0)) * SQ
             v = ((cx - 32.0) + (cy - 32.0)) * SQ
             c = None
-
-            # ---------- 1) 칼날 ----------
             hw = blade_hw(u)
-            tooth = spine_tooth(u) if v < 0 else 0.0
-            hw_s = hw + tooth
-            if hw > 0 and abs(v) <= hw_s + 1e-9:
-                if v < -hw:
-                    # 톱니(이빨) 부분 — 흑요석 + 보라 끝단
-                    c = OUTLINE if abs(v) > hw_s - 0.9 else (P_MID if tier >= 1 else OBS_M)
-                else:
-                    d = v / hw
-                    if d < -0.84:
-                        c = OUTLINE
-                    elif d < -0.60:
-                        c = OBS_D
-                    elif d < -0.24:
-                        c = OBS_M
-                    elif d < 0.16:
-                        c = FULLER
-                    elif d < 0.50:
-                        c = OBS_L
-                    elif d < 0.78:
-                        c = STEEL_SH
-                    elif d < 0.91:
-                        c = STEEL_M if (int(u) % 3) else STEEL_SH
-                    else:
-                        c = STEEL_B if (int(u) % 5) else STEEL_W
-
-                    # 위더 청회색 코어 띠 (칼날 안쪽, 흰 테두리)
-                    if -0.24 <= d < -0.15 and -14.0 <= u <= 2.0:
-                        c = WITHER_D
-                    if 0.42 <= d < 0.50 and -12.0 <= u <= 8.0 and (int(u) % 4 < 2):
-                        c = WITHER_L
-
-                    # 풀러(중심 홈) 룬
-                    if abs(v) < 1.55 and -14.5 <= u <= 35.0:
-                        if tier == 0:
-                            on = any(abs(u - ru) <= 1.0 for ru in RUNE_BASE)
-                            c = P_DIM if on else FULLER
-                        elif tier == 1:
-                            seg = (u + 14.5) % 6.0
-                            if seg < 2.0:
-                                c = P_BRI if (int(u) % 2 == 0) else P_MID
-                            elif seg < 2.8:
-                                c = P_DIM
-                            else:
-                                c = FULLER
-                        else:
-                            seg = (u + 14.5) % 6.0
-                            if seg < 1.8:
-                                c = P_LAV if (int(u) % 2 == 0) else P_BRI
-                            elif seg < 2.8:
-                                c = P_BRI if (int(u) % 2 == 0) else P_MID
-                            else:
-                                c = FULLER
-
-                    # 칼끝 보라빛 팁
-                    if u > 33.0 and abs(v) <= hw:
-                        tipc = [P_MID, P_BRI, P_LAV][tier]
-                        if abs(v) < hw * 0.5:
-                            c = tipc
-                        elif v > 0.25 * hw:
-                            c = P_MID if tier == 0 else (P_BRI if tier == 1 else P_LAV)
-
-                    # 등(spine) 쪽 보라 포인트
-                    if -0.84 <= d < -0.76 and tier >= 1 and u >= -12.0:
-                        if tier == 1:
-                            if int(u) % 7 < 2:
-                                c = P_MID
-                        else:
-                            if int(u) % 6 < 3:
-                                c = P_BRI
-                            elif int(u) % 6 == 5:
-                                c = P_MID
-
-                    # 균열
-                    cd = crack_dist(u, v, CRACKS)
-                    if cd < 0.62 and d < 0.84:
-                        if tier == 0:
-                            c = (20, 15, 34) if d < 0.5 else (54, 46, 74)
-                        elif tier == 1:
-                            c = P_BRI if d < 0.45 else P_MID
-                        else:
-                            c = P_BRI if d < 0.45 else P_MID
-            else:
-                # ---------- 2) 칼날 외곽 기운 ----------
-                if hw > 0 and -15.0 <= u <= 36.0:
-                    if tier == 2:
-                        # t2: 등쪽 외곽 얇고 깔끔한 연자주 광채 1px (날쪽은 은빛 엣지가 그대로 보이게)
-                        if v < 0 and abs(v) <= hw_s + 1.05:
-                            c = P_LAV if int(u) % 6 < 4 else P_BRI
-                    elif tier == 1:
-                        # t1: 등쪽 부분 보라 기운(칼날 앞쪽 절반)
-                        if v < 0 and abs(v) <= hw_s + 0.85 and 4.0 <= u <= 31.0 and int(u) % 6 < 4:
-                            c = P_DIM if int(u) % 2 else P_MID
-
-            # ---------- 3) 가드(십자 가드 · 위로 휘는 뿔) ----------
-            if c is None and abs(v) <= GUARD_HALF:
-                gu = u - GUARD_C
-                if abs(v) > 2.0:
-                    gu -= GUARD_SWEEP * (abs(v) - 2.0)
-                thick = 2.35 if abs(v) <= 7.8 else max(0.75, 2.35 - (abs(v) - 7.8) * 0.62)
-                if abs(gu) <= thick:
-                    if abs(gu) <= 1.7 and abs(v) <= 2.2:
-                        # 중앙 코어 보석
-                        core = [P_DIM, P_BRI, P_LAV][tier]
-                        hi = [P_MID, P_LAV, P_WHT][tier]
-                        c = hi if (gu > 0.2 and v < 0.3) else core
-                    elif abs(gu) >= thick - 1.05:
-                        c = [STEEL_SH, STEEL_M, STEEL_B][tier]
-                    elif abs(v) >= 7.0:
-                        c = P_MID if tier >= 1 else OBS_L
-                    else:
-                        c = OBS_D
-                        if tier >= 1 and abs(v) > 3.6 and int(abs(v)) % 3 == 0:
-                            c = P_DIM if tier == 1 else P_MID
-                elif tier == 2 and abs(gu) <= thick + 0.6 and abs(v) <= 6.0:
-                    c = P_BRI
-
-            # ---------- 4) 손잡이 ----------
-            if c is None and -33.6 <= u < -20.2 and abs(v) <= 1.85:
-                c = OBS_D
-                if int(u * 1.2) % 3 == 0:
-                    c = OBS_L if tier == 0 else (P_DIM if tier == 1 else P_MID)
-                if abs(v) >= 1.45:
-                    c = OBS_M
-            # 가드-손잡이 연결 철환
-            if c is None and -20.8 <= u < -19.6 and abs(v) <= 2.5:
-                c = STEEL_SH if tier >= 1 else OBS_L
-
-            # ---------- 5) 폼멜(보석 장식) ----------
-            du = (u - POMMEL_U) / 2.4
-            dv = v / 2.9
-            r2 = du * du + dv * dv
-            if r2 <= 1.0:
-                if r2 > 0.60:
-                    c = OUTLINE if tier == 0 else P_DIM
-                elif du + dv < -0.35:
-                    c = [P_BRI, P_LAV, P_WHT][tier]
-                else:
-                    c = [P_DIM, P_BRI, P_LAV][tier]
-
+            if hw > 0 and abs(v) <= hw:
+                c = blade_color(u, v, hw, tier)
+            elif hw > 0 and tier >= 1:
+                c = aura_color(u, v, hw, tier)
+            if c is None:
+                c = guard_color(u, v, tier)
+            if c is None:
+                c = grip_color(u, v, tier)
+            if c is None:
+                c = pommel_color(u, v, tier)
             if c is not None:
                 px[x, y] = (c[0], c[1], c[2], 255)
 
@@ -282,6 +338,7 @@ def render(tier):
             if 0 <= nx < S and 0 <= ny < S and arr[nx, ny][3] == 0 and not outside[ny][nx]:
                 outside[ny][nx] = True
                 stack.append((nx, ny))
+    filled = 0
     for y in range(S):
         for x in range(S):
             if arr[x, y][3] == 0 and not outside[y][x]:
@@ -291,7 +348,10 @@ def render(tier):
                     if 0 <= nx < S and 0 <= ny < S and arr[nx, ny][3] == 255:
                         col = arr[nx, ny]
                         break
-                arr[x, y] = col if col is not None else OBS_D + (255,)
+                arr[x, y] = col if col is not None else OBS_0 + (255,)
+                filled += 1
+    if filled:
+        print('  (interior hole fill:', filled, 'px)')
     return img
 
 
