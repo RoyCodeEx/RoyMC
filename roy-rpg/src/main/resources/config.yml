@@ -1,5 +1,15 @@
 # ============================================================
-#  RoyRPG 0.14.3 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.14.4 설정 (Paper 26.3 / Java 25)
+#  - 0.14.4 변경(기본값): 웨이브 4종 개선
+#      · 낮 햇빛 화상 면역 — 웨이브 몹(PDC roymc:wave_mob)은 EntityCombustEvent 취소 + Zombie/AbstractSkeleton/Phantom shouldBurnInDay=false
+#      · 나팔 위치 이탈 회복(리쉬) — wave.leash.{enabled: true, max-distance: 48.0, heal-percent-per-second: 5.0}
+#        (웨이브 시작 위치에서 48블록 이상 이탈한 몹은 초당 최대 체력 5%씩 서서히 회복 · 지형 변경/텔레포트 없음)
+#      · 도전장의 뿔피리 드랍 확률 하향 — wave.drops.elite-horn-chance 0.20 → 0.05 · boss-horn-chance 1.0 → 0.30
+#      · 웨이브 전용 파티 난이도 배율 — wave.party-hp-multiplier(1:1.0·2:1.5·3:2.0·4:2.5) · wave.party-atk-multiplier(1:1.0·2:1.1·3:1.2·4:1.3)
+#        (웨이브 시작 시 참가자 수로 계산해 적용 · wave-started 메시지에 HP ×N / 공격 ×N 표시)
+#      · /royrpg test → 👹 보스 테스트 서브페이지(36칸)에 RoyMob 0.3.0 진(眞) 보스 4종 소환 버튼 추가
+#      · RoyMob 0.3.0 EgoRewardApi 서비스 등록 — 진 보스 확정 0강 에고 무기 · 일반 보스 각성석 생성 지원
+#      · config-version 22 → 23 (0.14.3 config는 config-v0.14.3.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.14.3 변경(기본값):
 #      · XP 보스바 ↔ RoyMob 보스바 충돌 해소 — RoyMob 보스바가 보이는 동안 상단 경험치 보스바를 숨기고,
 #        보스가 죽거나 64블록 밖으로 벗어나 보스바가 사라지면 자동으로 다시 표시(xp-bossbar.hide-during-boss: true · RoyMob 미설치 시 기존과 동일)
@@ -157,7 +167,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 22
+config-version: 23
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -936,9 +946,27 @@ wave:
       boss-role: "CHARGER"      # CHARGER | ARMORED | BOMBER | SUMMONER | SNIPER
       boss-element: "IRON"      # FIRE | FROST | POISON | IRON | RANDOM
   drops:
-    # 특수 몬스터 처치 시 도전장의 뿔피리 드롭 확률
-    elite-horn-chance: 0.20
-    boss-horn-chance: 1.0
+    # 특수 몬스터 처치 시 도전장의 뿔피리 드롭 확률 (0.14.4: 0.20 → 0.05 · 보스 1.0 → 0.30)
+    elite-horn-chance: 0.05
+    boss-horn-chance: 0.30
+  # 0.14.4: 웨이브 전용 파티 난이도 배율 — 웨이브 시작 시 참가자(파티 포함) 수로 계산해 적용
+  #  tower.scaling.party-hp-multiplier 와 동일 패턴 · 5인 이상은 마지막 값(HP 2.5 / 공격 1.3) 폴백
+  party-hp-multiplier:
+    "1": 1.0
+    "2": 1.5
+    "3": 2.0
+    "4": 2.5
+  party-atk-multiplier:
+    "1": 1.0
+    "2": 1.1
+    "3": 1.2
+    "4": 1.3
+  # 0.14.4: 나팔 위치 이탈 회복(리쉬) — 웨이브 시작 위치(나팔 분 좌표)에서 48블록 이상 이탈한 웨이브 몹은
+  #  초당 최대 체력의 5%씩 서서히 회복(지형 변경·텔레포트 없음 · 범위 안으로 돌아오면 즉시 중지)
+  leash:
+    enabled: true
+    max-distance: 48.0
+    heal-percent-per-second: 5.0
   rewards:
     coin-min: 5
     coin-max: 8
@@ -1777,8 +1805,8 @@ messages:
   wave-protected: "<yellow>마을 보호 구역 안에서는 Wave를 시작할 수 없습니다.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
   wave-already-active: "<yellow>이미 진행 중인 Wave에 참여 중입니다.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
   wave-cap-reached: "<yellow>지금은 다른 Wave가 진행 중입니다. 잠시 후 다시 시도하세요.</yellow> <gray>(뿔피리는 소모되지 않았습니다)</gray>"
-  wave-started: "<gradient:#38bdf8:#818cf8><bold>🌊 Frontier Wave 시작!</bold></gradient> <gray>총 {waves}웨이브 · 제한 {time}초 · 참가자 {participants}명</gray>"
-  wave-joined: "<gray>파티원 <white>{player}</white>의 Wave에 합류했습니다. (총 {waves}웨이브)</gray>"
+  wave-started: "<gradient:#38bdf8:#818cf8><bold>🌊 Frontier Wave 시작!</bold></gradient> <gray>총 {waves}웨이브 · 제한 {time}초 · 참가자 {participants}명 · 난이도 HP ×{hp_mult} / 공격 ×{atk_mult}</gray>"
+  wave-joined: "<gray>파티원 <white>{player}</white>의 Wave에 합류했습니다. (총 {waves}웨이브 · 난이도 HP ×{hp_mult} / 공격 ×{atk_mult})</gray>"
   wave-step: "<aqua>🌊 웨이브 <white>{wave}/{waves}</white></aqua> <gray>· 남은 적 <white>{remaining}</white></gray>"
   wave-boss-wave: "<dark_red><bold>☠ 최종 웨이브 — 보스 등장!</bold></dark_red> <gray>남은 적 {remaining}</gray>"
   wave-boss-spawn: "<dark_red><bold>☠ 보스 {boss} 등장!</bold></dark_red>"

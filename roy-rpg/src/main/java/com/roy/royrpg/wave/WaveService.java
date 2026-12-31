@@ -45,12 +45,15 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
+import org.bukkit.entity.AbstractSkeleton;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Monster;
+import org.bukkit.entity.Phantom;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
@@ -122,6 +125,12 @@ public final class WaveService {
         private boolean bossWave;
         private boolean finished;
         private long allOutSince;
+        /** 0.14.4: 파티 인원수로 계산한 웨이브 전용 난이도 배율(시작 시 1회 고정). */
+        private double hpMultiplier = 1.0;
+        private double atkMultiplier = 1.0;
+        /** 0.14.4: 리쉬(나팔 위치 48m 이탈 회복) 상태 — 몹 UUID → 회복 시작 시각(ms). */
+        private final Map<UUID, Long> leashSinceMillis = new HashMap<>();
+        private double leashHealed;
 
         private WaveSession(UUID waveId, World world, Location center, UUID starterId,
                             int totalWaves, int timeLimitSeconds, long startedAtMillis) {
@@ -215,6 +224,21 @@ public final class WaveService {
 
         public Set<UUID> bossUuids() {
             return Collections.unmodifiableSet(new LinkedHashSet<>(bossUuids));
+        }
+
+        /** 0.14.4: 이 세션에 적용된 파티 체력 배율. */
+        public double hpMultiplier() {
+            return hpMultiplier;
+        }
+
+        /** 0.14.4: 이 세션에 적용된 파티 공격력 배율. */
+        public double atkMultiplier() {
+            return atkMultiplier;
+        }
+
+        /** 0.14.4 진단용: 이 세션에서 리쉬로 회복된 누적 체력. */
+        public double leashHealed() {
+            return leashHealed;
         }
     }
 
@@ -457,6 +481,9 @@ public final class WaveService {
         for (UUID id : session.participants) {
             participantIndex.put(id, session.waveId);
         }
+        // 0.14.4: 웨이브 전용 파티 난이도 배율 — 파티 인원수(참가자 수)로 계산해 시작 시 1회 고정
+        session.hpMultiplier = plugin.rpgConfig().wavePartyHpMultiplier(session.participants.size());
+        session.atkMultiplier = plugin.rpgConfig().wavePartyAtkMultiplier(session.participants.size());
         forceLoadChunks(session);
 
         // 보스바 준비 + 기존 XP 보스바 숨김(웨이브 진행 중 억제)
@@ -480,7 +507,9 @@ public final class WaveService {
         Map<String, String> startedPlaceholders = Map.of(
                 "waves", String.valueOf(session.totalWaves),
                 "time", String.valueOf(session.timeLimitSeconds),
-                "participants", String.valueOf(session.participants.size()));
+                "participants", String.valueOf(session.participants.size()),
+                "hp_mult", formatMultiplier(session.hpMultiplier),
+                "atk_mult", formatMultiplier(session.atkMultiplier));
         for (UUID id : session.participants) {
             Player player = lookupPlayer(id);
             if (player == null || !player.isOnline()) {
@@ -491,14 +520,17 @@ public final class WaveService {
             } else {
                 Msg.send(player, plugin, "wave-joined", Map.of(
                         "player", starter.getName() == null ? "?" : starter.getName(),
-                        "waves", String.valueOf(session.totalWaves)));
+                        "waves", String.valueOf(session.totalWaves),
+                        "hp_mult", formatMultiplier(session.hpMultiplier),
+                        "atk_mult", formatMultiplier(session.atkMultiplier)));
             }
             player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6F, 1.4F);
         }
         plugin.getLogger().info("Frontier Wave 시작: waveId=" + session.waveId + " starter=" + starter.getName()
                 + " participants=" + session.participants.size() + " world=" + world.getName()
                 + " center=" + fmtLoc(center) + " totalWaves=" + session.totalWaves
-                + " timeLimit=" + session.timeLimitSeconds + "s");
+                + " timeLimit=" + session.timeLimitSeconds + "s"
+                + " hpMult=" + formatMultiplier(session.hpMultiplier) + " atkMult=" + formatMultiplier(session.atkMultiplier));
         beginWave(session, 1);
         return StartOutcome.STARTED;
     }
@@ -669,6 +701,9 @@ public final class WaveService {
             }
         }
 
+        // 1-2) 0.14.4: 웨이브 리쉬 — 나팔 위치에서 48블록 이상 이탈한 몹은 초당 최대 체력 5%씩 서서히 회복(지형 변경·텔레포트 없음)
+        tickLeash(session, now);
+
         // 2) 스폰 큐 처리 — 동시 생존 상한(max-alive-mobs)까지 batch-size마리씩
         int batch = plugin.rpgConfig().waveSpawnBatch();
         int maxAlive = plugin.rpgConfig().waveMaxAliveMobs();
@@ -789,6 +824,10 @@ public final class WaveService {
         if (mob == null) {
             return null;
         }
+        // 0.14.4: 낮 햇빛 화상 면역(바닐라 shouldBurnInDay=false + WaveListener 의 EntityCombustEvent 취소 이중 방어)
+        disableDaylightBurn(mob);
+        // 0.14.4: 웨이브 전용 파티 난이도 배율(체력·공격력) 적용 — 생성 직후 1회
+        applyPartyScaling(session, mob);
         try {
             mob.getPersistentDataContainer().set(WaveItemFactory.PDC_WAVE_MOB, PersistentDataType.STRING,
                     session.waveId.toString());
@@ -837,6 +876,128 @@ public final class WaveService {
             plugin.getLogger().warning("Wave 몹 소환 실패: " + type + " @ " + loc + " — " + ex.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 0.14.4: 웨이브 몹 낮 햇빛 화상 면역 — 좀비 계열(좀비·허스크·드라운드 등)·스켈레톤 계열(스켈레톤·스트레이·보그드)·팬텀은
+     * 바닐라 {@code shouldBurnInDay=false} 로, 나머지는 {@code WaveListener} 의 EntityCombustEvent 취소로 이중 차단합니다.
+     */
+    private static void disableDaylightBurn(LivingEntity mob) {
+        try {
+            if (mob instanceof Zombie zombie) {
+                zombie.setShouldBurnInDay(false);
+            } else if (mob instanceof AbstractSkeleton skeleton) {
+                skeleton.setShouldBurnInDay(false);
+            } else if (mob instanceof Phantom phantom) {
+                phantom.setShouldBurnInDay(false);
+            }
+        } catch (RuntimeException ignored) {
+            // 일부 구현체 미지원 — EntityCombustEvent 취소가 받아줍니다
+        }
+    }
+
+    /**
+     * 0.14.4: 웨이브 전용 파티 난이도 배율 — 세션 시작 시 파티 인원수로 고정한 체력/공격력 배율을
+     * 생성된 몹의 MAX_HEALTH · ATTACK_DAMAGE 기본값에 곱합니다(탑 applyScaling 과 동일 패턴 · 체력은 최대치로 채움).
+     */
+    private void applyPartyScaling(WaveSession session, LivingEntity mob) {
+        if (mob == null || session == null) {
+            return;
+        }
+        double hpMult = session.hpMultiplier;
+        double atkMult = session.atkMultiplier;
+        try {
+            AttributeInstance maxHp = mob.getAttribute(Attribute.MAX_HEALTH);
+            if (maxHp != null) {
+                double base = maxHp.getBaseValue();
+                maxHp.setBaseValue(base * hpMult);
+                try {
+                    mob.setHealth(maxHp.getValue());
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+            AttributeInstance atk = mob.getAttribute(Attribute.ATTACK_DAMAGE);
+            if (atk != null) {
+                atk.setBaseValue(atk.getBaseValue() * atkMult);
+            }
+        } catch (RuntimeException ignored) {
+            // 속성 미지원 몹 — 무시
+        }
+    }
+
+    /**
+     * 0.14.4: 웨이브 리쉬 — 웨이브 시작(나팔 분) 좌표({@code session.center})에서
+     * {@code wave.leash.max-distance}(기본 48블록 · 3D) 이상 이탈한 웨이브 몹이
+     * 초당 최대 체력의 {@code wave.leash.heal-percent-per-second}(기본 5%) 씩 서서히 회복합니다.
+     * 지형 변경·텔레포트는 없음. 범위 안으로 돌아오면 즉시 중지.
+     */
+    private void tickLeash(WaveSession session, long now) {
+        if (!plugin.rpgConfig().waveLeashEnabled()) {
+            session.leashSinceMillis.clear();
+            return;
+        }
+        double maxDist = plugin.rpgConfig().waveLeashMaxDistance();
+        double maxDistSq = maxDist * maxDist;
+        double pct = plugin.rpgConfig().waveLeashHealPercentPerSecond();
+        for (UUID mobId : new ArrayList<>(session.aliveMobs)) {
+            Entity entity = Bukkit.getEntity(mobId);
+            if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+                session.leashSinceMillis.remove(mobId);
+                continue;
+            }
+            boolean beyond = false;
+            try {
+                if (living.getWorld() == session.world) {
+                    beyond = living.getLocation().distanceSquared(session.center) > maxDistSq;
+                }
+            } catch (RuntimeException ex) {
+                beyond = false;
+            }
+            double maxHp;
+            AttributeInstance maxAttr = living.getAttribute(Attribute.MAX_HEALTH);
+            if (maxAttr != null && maxAttr.getValue() > 0.0) {
+                maxHp = maxAttr.getValue();
+            } else {
+                maxHp = Math.max(1.0, living.getHealth());
+            }
+            double hp = living.getHealth();
+            if (!beyond || pct <= 0.0 || hp >= maxHp - 1.0e-6) {
+                session.leashSinceMillis.remove(mobId);
+                continue;
+            }
+            Long since = session.leashSinceMillis.get(mobId);
+            if (since == null) {
+                session.leashSinceMillis.put(mobId, now);
+                continue;
+            }
+            double dtSec = (now - since) / 1000.0;
+            if (dtSec <= 0.0) {
+                continue;
+            }
+            double heal = maxHp * (pct / 100.0) * dtSec;
+            if (heal > 0.0) {
+                double next = Math.min(maxHp, hp + heal);
+                try {
+                    living.setHealth(next);
+                    session.leashHealed += (next - hp);
+                    session.leashSinceMillis.put(mobId, now);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+        }
+        session.leashSinceMillis.keySet().removeIf(id -> !session.aliveMobs.contains(id));
+    }
+
+    /** 0.14.4: 배율 표시용 문자열 — 정수값도 소수 첫째 자리까지 보여줍니다(1.0 · 1.5 · 2.0 · 2.5). */
+    public static String formatMultiplier(double multiplier) {
+        java.math.BigDecimal bd = java.math.BigDecimal.valueOf(multiplier).setScale(2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        if (bd.scale() < 1) {
+            bd = bd.setScale(1, java.math.RoundingMode.UNNECESSARY);
+        }
+        return bd.toPlainString();
     }
 
     private void fireBossEvent(WaveSession session, LivingEntity boss) {

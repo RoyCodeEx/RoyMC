@@ -963,14 +963,45 @@ public final class RpgConfig {
         return getString("wave.waves.final.boss-element", "IRON");
     }
 
-    /** 정예 처치 시 도전장의 뿔피리 드롭 확률 (기본 0.20 = 20%). */
+    /** 정예 처치 시 도전장의 뿔피리 드롭 확률 (0.14.4: 0.20 → 0.05 = 5%). */
     public double waveDropEliteHornChance() {
-        return Math.max(0.0, Math.min(1.0, getDouble("wave.drops.elite-horn-chance", 0.20)));
+        return Math.max(0.0, Math.min(1.0, getDouble("wave.drops.elite-horn-chance", 0.05)));
     }
 
-    /** 보스 처치 시 도전장의 뿔피리 드롭 확률 (기본 1.0 = 100%). */
+    /** 보스 처치 시 도전장의 뿔피리 드롭 확률 (0.14.4: 1.0 → 0.30 = 30%). */
     public double waveDropBossHornChance() {
-        return Math.max(0.0, Math.min(1.0, getDouble("wave.drops.boss-horn-chance", 1.0)));
+        return Math.max(0.0, Math.min(1.0, getDouble("wave.drops.boss-horn-chance", 0.30)));
+    }
+
+    // --- 0.14.4 웨이브 전용 파티 난이도 배율 (tower.scaling.party-hp-multiplier 와 동일 패턴) ---
+    /** 웨이브 파티 인원별 체력 배율 (기본 1인 1.0 / 2인 1.5 / 3인 2.0 / 4인 2.5). */
+    public double wavePartyHpMultiplier(int members) {
+        int count = Math.max(1, Math.min(8, members));
+        double fallback = count <= 1 ? 1.0 : count == 2 ? 1.5 : count == 3 ? 2.0 : 2.5;
+        return Math.max(1.0, getDouble("wave.party-hp-multiplier." + count, fallback));
+    }
+
+    /** 웨이브 파티 인원별 공격력 배율 (기본 1인 1.0 / 2인 1.1 / 3인 1.2 / 4인 1.3). */
+    public double wavePartyAtkMultiplier(int members) {
+        int count = Math.max(1, Math.min(8, members));
+        double fallback = count <= 1 ? 1.0 : count == 2 ? 1.1 : count == 3 ? 1.2 : 1.3;
+        return Math.max(1.0, getDouble("wave.party-atk-multiplier." + count, fallback));
+    }
+
+    // --- 0.14.4 웨이브 나팔 위치 이탈 회복(리쉬) ---
+    /** 웨이브 리쉬(나팔 위치에서 max-distance 이상 이탈한 웨이브 몹이 초당 heal-percent-per-second% 서서히 회복) ON/OFF. */
+    public boolean waveLeashEnabled() {
+        return getBoolean("wave.leash.enabled", true);
+    }
+
+    /** 웨이브 시작(나팔) 위치에서 이 거리(블록 · 3D)를 넘어가면 리쉬 발동 (기본 48.0). */
+    public double waveLeashMaxDistance() {
+        return Math.max(4.0, getDouble("wave.leash.max-distance", 48.0));
+    }
+
+    /** 웨이브 리쉬 중 초당 최대 체력의 이 비율(%) 만큼 서서히 회복 (기본 5.0 = 5%/s). */
+    public double waveLeashHealPercentPerSecond() {
+        return Math.max(0.0, Math.min(100.0, getDouble("wave.leash.heal-percent-per-second", 5.0)));
     }
 
     public int waveRewardCoinMin() {

@@ -23,6 +23,11 @@ public final class BossKeys {
     public static final NamespacedKey PDC_DROP_REWARD = new NamespacedKey("roymc", "drop_reward");
     /** 0.2.2 별칭(호환용): PDC_BOSS 가 없는 경우에만 읽는 보스 ID 키. */
     public static final NamespacedKey PDC_BOSS_ALIAS = new NamespacedKey("roymc", "mob_boss_id");
+    /**
+     * 0.3.0 보스 등급 — {@code "true"}(진(眞) 보스) 또는 {@code "normal"}(일반 보스).
+     * 청크 언로드·재시작·리로드로 active 맵이 비워진 뒤 처치해도 진 보스 확정 보상(에고 무기)을 복원하기 위해 PDC 에 저장합니다.
+     */
+    public static final NamespacedKey PDC_TIER = new NamespacedKey("roymc", "mob_tier");
 
     private BossKeys() {
     }

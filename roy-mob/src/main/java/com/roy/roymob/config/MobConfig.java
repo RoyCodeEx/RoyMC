@@ -196,15 +196,46 @@ public final class MobConfig {
     }
 
     public String bossName(BossType type) {
+        return bossName(type, false);
+    }
+
+    /** 0.3.0: 등급별 보스 표시 이름 — 진(眞) 보스는 bosses.<id>.true-name (기본 {@code [진] <이름>}). */
+    public String bossName(BossType type, boolean trueBoss) {
+        if (trueBoss) {
+            return getString("bosses." + type.id() + ".true-name",
+                    "<bold>[진] " + type.defaultName() + "</bold>");
+        }
         return getString("bosses." + type.id() + ".name",
                 "<bold>" + type.defaultName() + "</bold>");
     }
 
     public String bossBarTitle(BossType type) {
-        return getString("bosses." + type.id() + ".bar-title", bossName(type));
+        return bossBarTitle(type, false);
+    }
+
+    /** 0.3.0: 등급별 보스바 제목 — 진(眞) 보스는 bosses.<id>.true-bar-title (기본 보라색 💜 [진] …). */
+    public String bossBarTitle(BossType type, boolean trueBoss) {
+        if (trueBoss) {
+            return getString("bosses." + type.id() + ".true-bar-title",
+                    "<gradient:#c084fc:#7c3aed><bold>💜 [진] " + type.defaultName() + "</bold></gradient>");
+        }
+        return getString("bosses." + type.id() + ".bar-title", bossName(type, false));
     }
 
     public BossBar.Color bossBarColor(BossType type) {
+        return bossBarColor(type, false);
+    }
+
+    /** 0.3.0: 등급별 보스바 색 — 진(眞) 보스 기본 PURPLE (bosses.<id>.true-bar-color). */
+    public BossBar.Color bossBarColor(BossType type, boolean trueBoss) {
+        if (trueBoss) {
+            String rawTrue = getString("bosses." + type.id() + ".true-bar-color", "PURPLE");
+            try {
+                return BossBar.Color.valueOf(rawTrue.trim().toUpperCase(Locale.ROOT));
+            } catch (RuntimeException ex) {
+                return BossBar.Color.PURPLE;
+            }
+        }
         String raw = getString("bosses." + type.id() + ".bar-color", type.defaultBarColor().name());
         try {
             return BossBar.Color.valueOf(raw.trim().toUpperCase(Locale.ROOT));
@@ -407,5 +438,104 @@ public final class MobConfig {
     /** 보스바 거리 접미사 형식 (visual.bossbar.distance-format · {distance} = 미터 정수). */
     public String bossbarDistanceFormat() {
         return getString("visual.bossbar.distance-format", " <white>[{distance}m]</white>");
+    }
+
+    // ---------------------------------------------------------------- 0.3.0 진(眞) 보스 (true-boss.*)
+
+    /** 진(眞) 보스 최대 체력 (기본 1024 = 바닐라 MAX_HEALTH 상한). */
+    public double trueBossMaxHealth() {
+        return Math.max(1.0, Math.min(1024.0, getDouble("true-boss.max-health", 1024.0)));
+    }
+
+    /** 진(眞) 보스 공격력 (기본 24.0). */
+    public double trueBossAttackDamage() {
+        return Math.max(0.0, getDouble("true-boss.attack-damage", 24.0));
+    }
+
+    /** 진(眞) 보스 방어력 (기본 14.0). */
+    public double trueBossArmor() {
+        return Math.max(0.0, getDouble("true-boss.armor", 14.0));
+    }
+
+    /** 진(眞) 보스 크기 배율 (기본 3.0). */
+    public double trueBossScale() {
+        return Math.max(0.5, Math.min(8.0, getDouble("true-boss.scale", 3.0)));
+    }
+
+    /** 진(眞) 보스 넉백 저항 (true-boss.knockback-resistance, 없으면 boss.base 값). */
+    public double trueBossKnockbackResistance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("true-boss.knockback-resistance", bossBaseKnockbackResistance())));
+    }
+
+    /** 진(眞) 보스 이동 속도 (true-boss.movement-speed, 없으면 boss.base 값). */
+    public double trueBossMovementSpeed() {
+        return Math.max(0.05, getDouble("true-boss.movement-speed", bossBaseMovementSpeed()));
+    }
+
+    /** 진(眞) 보스 추적 범위 (true-boss.follow-range, 없으면 boss.base 값). */
+    public double trueBossFollowRange() {
+        return Math.max(8.0, getDouble("true-boss.follow-range", bossBaseFollowRange()));
+    }
+
+    /** 진(眞) 보스 패턴 주기(틱) — 일반 보스(46)보다 더 잦습니다 (기본 34). */
+    public long trueBossPatternIntervalTicks() {
+        return Math.max(10, Math.min(600, getInt("true-boss.pattern-interval-ticks", 34)));
+    }
+
+    /** 진(眞) 보스 패턴 피해 배율 (기본 1.35 = +35%). */
+    public double trueBossPatternDamageMultiplier() {
+        return Math.max(0.1, Math.min(10.0, getDouble("true-boss.pattern-damage-multiplier", 1.35)));
+    }
+
+    /** 진(眞) 보스 발광 윤곽선 색 이름 (true-boss.glow-color, 기본 DARK_PURPLE → 팀 roymob_boss_dpur). */
+    public String trueBossGlowColorName() {
+        String raw = getString("true-boss.glow-color", "DARK_PURPLE");
+        return raw == null || raw.isBlank() ? "DARK_PURPLE" : raw.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /** 진(眞) 보스 발광 윤곽선 색 — 알 수 없는 이름이면 DARK_PURPLE. */
+    public NamedTextColor trueBossGlowColor() {
+        NamedTextColor parsed = NamedTextColor.NAMES.value(trueBossGlowColorName().toLowerCase(Locale.ROOT));
+        return parsed == null ? NamedTextColor.DARK_PURPLE : parsed;
+    }
+
+    /** 진(眞) 보스 빛기둥 색 (true-boss.pillar-color, 기본 "#9B30FF" = rgb 155,48,255). */
+    public String trueBossPillarColorHex() {
+        String raw = getString("true-boss.pillar-color", "#9B30FF");
+        if (raw == null || raw.isBlank()) {
+            return "#9B30FF";
+        }
+        return raw.trim();
+    }
+
+    /** 진(眞) 보스 빛기둥 RGB 정수 — 파싱 실패 시 0x9B30FF. */
+    public int trueBossPillarRgb() {
+        String hex = trueBossPillarColorHex();
+        if (hex.startsWith("#")) {
+            hex = hex.substring(1);
+        }
+        try {
+            return Integer.parseInt(hex, 16) & 0xFFFFFF;
+        } catch (NumberFormatException ex) {
+            return 0x9B30FF;
+        }
+    }
+
+    /** 일반 보스 처치 시 각성석 확률 드랍 (boss.normal-awakening-stone-chance, 기본 0.25 · 0 이면 비활성). */
+    public double normalBossAwakeningStoneChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("boss.normal-awakening-stone-chance", 0.25)));
+    }
+
+    /** 필드 보스 출현 시 진(眞) 보스 승격 확률 (field-boss.true-boss-chance, 기본 0.15). */
+    public double fieldTrueBossChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("field-boss.true-boss-chance", 0.15)));
+    }
+
+    /**
+     * 다음 3단계(전설 방어구 세트)를 위한 자리 — true-boss.legendary-armor-drop-chance (기본 0.35).
+     * 아직 전설 방어구 아이템이 없으므로 현재는 확률만 읽고 드랍은 건너뜁니다(오류 0).
+     */
+    public double trueBossLegendaryArmorDropChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("true-boss.legendary-armor-drop-chance", 0.35)));
     }
 }

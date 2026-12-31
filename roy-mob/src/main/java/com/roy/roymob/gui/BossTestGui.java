@@ -24,15 +24,18 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
- * /roymob gui — OP용 보스 테스트 GUI (27칸).
- * [10..13] 4종 보스 즉시 소환 (ignis · gigantos · ragnar · nivea) · [15] 활성 보스 일괄 제거 · [22] 닫기.
+ * /roymob gui — OP용 보스 테스트 GUI (0.3.0: 36칸).
+ * [10..13] 일반 보스 4종 즉시 소환 (ignis · gigantos · ragnar · nivea) · [15] 활성 보스 일괄 제거 ·
+ * [19..22] 진(眞) 보스 4종 즉시 소환 (0.3.0) · [31] 닫기.
  */
 public final class BossTestGui implements Listener {
-    public static final int SIZE = 27;
+    public static final int SIZE = 36;
     public static final int SLOT_INFO = 4;
     public static final int[] SLOT_BOSSES = {10, 11, 12, 13};
+    /** 0.3.0: 진(眞) 보스 4종 즉시 소환 슬롯 (ignis · gigantos · ragnar · nivea). */
+    public static final int[] SLOT_TRUE_BOSSES = {19, 20, 21, 22};
     public static final int SLOT_CLEAR = 15;
-    public static final int SLOT_CLOSE = 22;
+    public static final int SLOT_CLOSE = 31;
 
     public static final class Holder implements InventoryHolder {
         private Inventory inventory;
@@ -85,6 +88,8 @@ public final class BossTestGui implements Listener {
                         "<gray>보스 4종은 동급 기본 스펙 · 지형 파괴/화재 OFF.</gray>",
                         "<gray>기본 HP <white>" + cfg.bossBaseMaxHealth() + "</white> · 공격력 <white>" + cfg.bossBaseAttackDamage()
                                 + "</white> · 스케일 <white>" + cfg.bossBaseScale() + "</white></gray>",
+                        "<gray>진(眞) 보스: HP <white>" + cfg.trueBossMaxHealth() + "</white> · 공격력 <white>" + cfg.trueBossAttackDamage()
+                                + "</white> · 방어 <white>" + cfg.trueBossArmor() + "</white> · 스케일 <white>" + cfg.trueBossScale() + "</white></gray>",
                         "<gray>활성 보스: <white>" + plugin.bossManager().activeCount() + "마리</white></gray>",
                         "<dark_gray>OP 또는 roymob.admin 권한 전용</dark_gray>")));
         BossType[] types = BossType.values();
@@ -115,6 +120,36 @@ public final class BossTestGui implements Listener {
                 icon.setItemMeta(meta);
             }
             inventory.setItem(SLOT_BOSSES[i], icon);
+        }
+        // 0.3.0: 진(眞) 보스 4종 즉시 소환 버튼 — 같은 재료 아이콘에 진(眞) 이름·보라 안내
+        for (int i = 0; i < SLOT_TRUE_BOSSES.length && i < types.length; i++) {
+            BossType type = types[i];
+            ItemStack icon = plugin.items().createMaterial(type.id(), 1);
+            if (icon == null) {
+                icon = item(cfg.materialMaterial(cfg.bossMaterialId(type)),
+                        cfg.bossName(type, true), List.of());
+            } else {
+                icon = icon.clone();
+            }
+            ItemMeta meta = icon.getItemMeta();
+            if (meta != null) {
+                List<String> lore = new ArrayList<>();
+                lore.add("<dark_purple>💜 진(眞) 보스 — 일반 보스보다 훨씬 강력합니다.</dark_purple>");
+                lore.add("<gray>HP <white>" + cfg.trueBossMaxHealth() + "</white> · 공격력 <white>" + cfg.trueBossAttackDamage()
+                        + "</white> · 방어 <white>" + cfg.trueBossArmor() + "</white> · 스케일 <white>" + cfg.trueBossScale() + "</white></gray>");
+                lore.add("<gray>패턴 주기 <white>" + cfg.trueBossPatternIntervalTicks() + "틱</white> · 피해 <white>×" + cfg.trueBossPatternDamageMultiplier() + "</white> · 보라 보스바/발광/빛기둥 · 2배 오라</gray>");
+                lore.add("<gray>확정 드랍: <white>" + plugin.items().materialPlainName(type.id()) + "</white> + <light_purple>" + egoWeaponLabel(type) + "</light_purple> (0강 에고 무기)</gray>");
+                lore.add("<dark_gray>──────────────</dark_gray>");
+                lore.add(Msg.template(plugin, "gui-true-spawn-hint", "<light_purple>▶ 클릭: 진(眞) 보스 즉시 소환</light_purple>"));
+                meta.displayName(Msg.parse(cfg.bossName(type, true), Map.of()));
+                List<net.kyori.adventure.text.Component> loreComponents = new ArrayList<>();
+                for (String line : lore) {
+                    loreComponents.add(Msg.parse(line, Map.of()));
+                }
+                meta.lore(loreComponents);
+                icon.setItemMeta(meta);
+            }
+            inventory.setItem(SLOT_TRUE_BOSSES[i], icon);
         }
         inventory.setItem(SLOT_CLEAR, item(Material.BARRIER,
                 Msg.template(plugin, "gui-clear-name", "<red><bold>🗑 활성 보스 일괄 제거</bold></red>"),
@@ -164,6 +199,27 @@ public final class BossTestGui implements Listener {
             return true;
         }
         BossType[] types = BossType.values();
+        for (int i = 0; i < SLOT_TRUE_BOSSES.length && i < types.length; i++) {
+            if (SLOT_TRUE_BOSSES[i] == slot) {
+                BossType type = types[i];
+                Location spot = spawnLocation(player);
+                java.util.UUID id = plugin.bossManager().spawnBoss(type, spot, 1.0, BossManager.SOURCE_COMMAND, true,
+                        BossManager.TIER_TRUE);
+                if (id == null) {
+                    Msg.send(player, plugin, "spawn-failed", Map.of("boss", Msg.plain(plugin.mobConfig().bossName(type, true), Map.of())));
+                    return false;
+                }
+                Msg.send(player, plugin, "spawn-success", Map.of(
+                        "boss", Msg.plain(plugin.mobConfig().bossName(type, true), Map.of()),
+                        "world", spot.getWorld() == null ? "?" : spot.getWorld().getName(),
+                        "x", String.valueOf(spot.getBlockX()),
+                        "y", String.valueOf(spot.getBlockY()),
+                        "z", String.valueOf(spot.getBlockZ()),
+                        "multiplier", "1.0"));
+                fill(player, inventory);
+                return true;
+            }
+        }
         for (int i = 0; i < SLOT_BOSSES.length && i < types.length; i++) {
             if (SLOT_BOSSES[i] == slot) {
                 BossType type = types[i];
@@ -185,6 +241,16 @@ public final class BossTestGui implements Listener {
             }
         }
         return false;
+    }
+
+    /** 0.3.0: 진(眞) 보스 확정 드랍 에고 무기 이름(안내 문구용). */
+    private static String egoWeaponLabel(BossType type) {
+        return switch (type) {
+            case IGNIS -> "[에고] 적염도";
+            case GIGANTOS -> "[에고] 진천";
+            case RAGNAR -> "[에고] 천뢰부";
+            case NIVEA -> "[에고] 빙월궁";
+        };
     }
 
     /** 플레이어 앞 8블록(바라보는 블록이 있으면 그 위) 소환 좌표. */

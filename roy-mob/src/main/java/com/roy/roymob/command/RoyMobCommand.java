@@ -97,14 +97,28 @@ public final class RoyMobCommand implements TabExecutor {
             Msg.send(sender, plugin, "spawn-usage", Map.of());
             return;
         }
+        // 0.3.0: 선택 3번째 인자 [true|normal] — 기존 2인자 호출(일반 보스) 하위 호환 유지
+        String tier = BossManager.TIER_NORMAL;
+        if (args.length >= 4) {
+            String rawTier = args[3].trim().toLowerCase(Locale.ROOT);
+            if ("true".equals(rawTier)) {
+                tier = BossManager.TIER_TRUE;
+            } else if ("normal".equals(rawTier)) {
+                tier = BossManager.TIER_NORMAL;
+            } else {
+                Msg.send(sender, plugin, "spawn-usage", Map.of());
+                return;
+            }
+        }
+        boolean trueBoss = BossManager.TIER_TRUE.equals(tier);
         Location spot = com.roy.roymob.gui.BossTestGui.spawnLocation(player);
-        java.util.UUID id = plugin.bossManager().spawnBoss(type, spot, multiplier, BossManager.SOURCE_COMMAND, true);
+        java.util.UUID id = plugin.bossManager().spawnBoss(type, spot, multiplier, BossManager.SOURCE_COMMAND, true, tier);
         if (id == null) {
-            Msg.send(sender, plugin, "spawn-failed", Map.of("boss", Msg.plain(plugin.mobConfig().bossName(type), Map.of())));
+            Msg.send(sender, plugin, "spawn-failed", Map.of("boss", Msg.plain(plugin.mobConfig().bossName(type, trueBoss), Map.of())));
             return;
         }
         Msg.send(sender, plugin, "spawn-success", Map.of(
-                "boss", Msg.plain(plugin.mobConfig().bossName(type), Map.of()),
+                "boss", Msg.plain(plugin.mobConfig().bossName(type, trueBoss), Map.of()),
                 "world", spot.getWorld() == null ? "?" : spot.getWorld().getName(),
                 "x", String.valueOf(spot.getBlockX()),
                 "y", String.valueOf(spot.getBlockY()),
@@ -122,7 +136,9 @@ public final class RoyMobCommand implements TabExecutor {
         MobConfig cfg = plugin.mobConfig();
         for (ActiveBossInfo info : list) {
             BossType type = BossType.byIdOrNull(info.bossId());
-            String bossName = type == null ? info.bossId() : Msg.plain(cfg.bossName(type), Map.of());
+            String tier = plugin.bossManager().tierOf(info.entityId());
+            boolean trueBoss = BossManager.TIER_TRUE.equals(tier);
+            String bossName = type == null ? info.bossId() : Msg.plain(cfg.bossName(type, trueBoss), Map.of());
             Msg.raw(sender, plugin, "list-entry", Map.of(
                     "boss", bossName,
                     "id", info.bossId(),
@@ -193,6 +209,13 @@ public final class RoyMobCommand implements TabExecutor {
             out.add("1.0");
             out.add("1.5");
             out.add("2.0");
+        } else if (args.length == 4 && args[0].equalsIgnoreCase("spawn")) {
+            String p = args[3].toLowerCase(Locale.ROOT);
+            for (String t : List.of("normal", "true")) {
+                if (t.startsWith(p)) {
+                    out.add(t);
+                }
+            }
         }
         return out;
     }

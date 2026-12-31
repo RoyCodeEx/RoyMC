@@ -6,6 +6,30 @@
 
 ---
 
+## 0.3.0 — 진(眞) 보스 시스템 (`config-version 5`)
+
+Roy님 확정 스펙(1~2단계 묶음): **진(眞) 보스 4종**(`tier=true` · 표시명 `[진] …`)을 추가하고 일반 보스에는 에고 각성석 확률 드랍을 붙였습니다. **RoyCore 1.7.5 · RoyVisual 0.2.1 · 리소스팩 `v2.5.0` 무변경.** `RoyRPG 0.14.4` 와 함께 배포됩니다.
+
+| 항목 | 내용 |
+|---|---|
+| 진(眞) 보스 스펙 (`tier=true`) | **HP 1024**(바닐라 `MAX_HEALTH` 상한) · **공격력 24.0** · **방어 14.0** · **SCALE 3.0** · 넉백저항·이동속도·추적거리는 `boss.base` 값 사용(모두 `true-boss.*` 로 설정 가능). 배율(multiplier) 적용: HP = `1024 × 배율`(1024 클램프) · 공격력 = `24 × (1 + (배율−1)×0.5)`. |
+| 진(眞) 보스 패턴 | **패턴 주기 34틱**(일반 46틱) · **패턴 피해 ×1.35**(`true-boss.pattern-damage-multiplier` · `BossPatterns.damage` · 니베아 얼음 창 포함). 최종 페이즈(HP ≤ 30%) 주기 감소는 기존 그대로. 패턴 구성·지형 파괴/화재 0 원칙 동일. |
+| 진(眞) 보스 외형 | **`DARK_PURPLE` 발광 팀 `roymob_boss_dpur`**(`true-boss.glow-color`, `setGlowing(true)` · 사망/제거/종료 시 팀 엔트리 100% 제거) · **보라 보스바(`BossBar.Color.PURPLE`)** · **보라 빛기둥 `#9B30FF`**(rgb 155,48,255 · 동일 2~10블록 수직 빔) · **2배 오라**: 기존 속성 파티클 count ×2 + `DRAGON_BREATH`(Float 데이터 1.0f) 12 + `WITCH` 10 (예: ignis 18 → 58개/펄스 · 4종 모두 정확히 2배 이상). 표시명/보스바 제목: `bosses.<id>.true-name` · `true-bar-title` (기본 `[진] <이름>`). |
+| 필드 진(眞) 보스 승격 | `field-boss.true-boss-chance: 0.15`(15%) — 필드 보스 스폰 시 확률로 `tier=true` 승격 + **서버 전체 특별 경고 알림**(`messages.field-true-boss-spawn` · 보라색 `💜 [진] 진(眞) 보스 출현!! {boss} — {world} {x}, {z} 부근` + 위더 소환 사운드, 좌표 숨김이면 `field-true-boss-spawn-hint`). 로그에 `tier=true` 기록. |
+| 진(眞) 보스 확정 드랍 | 처치 시 **짝꿍 0강 에고 무기 1자루 확정 지급** — `ignis→[에고] 적염도(flame_sword)` · `gigantos→[에고] 진천(jincheon)` · `ragnar→[에고] 천뢰부(thunder_axe)` · `nivea→[에고] 빙월궁(frost_bow)` + 전용 재료 1개. 미귀속(owner_uuid 빈 값) 0강 아이템을 `RoyCore.grantItemsSafely`(인벤 → 대기 보관함 폴백 · `/royrpg ego claim`) · `drop.mode: ground`/killer 없음이면 바닥 드롭. **별도 획득 채팅 알림 100%**: `💜 진(眞) 보스 보상 획득: [에고] 적염도 (0강 에고 무기 · 인벤토리)` / 대기 보관함 `true-boss-reward-pending` / 바닥 `true-boss-reward-ground`. 전용 재료 메시지·기존 처치 방송 유지. **`dropReward=false`(탑 보스)면 자체 지급 없음.** PDC `roymc:mob_tier` 저장 → 청크 언로드·재시작·리로드 뒤(`active` 맵 비어 있음) 처치해도 PDC 복원으로 확정 보상. **RoyRPG 미설치/구버전이면 에고 무기 없이 전용 재료만 지급하는 안전 폴백**(예외 0). |
+| 일반 보스 각성석 확률 드랍 | `boss.normal-awakening-stone-chance: 0.25`(25% · 0이면 비활성) — 일반 보스(`tier=normal` · `dropReward=true`) 처치 시 확률로 에고 각성석 1개 추가 지급 + `✨ 보상 획득: 각성석 x1 (인벤토리)` 계열 메시지(`awakening-stone-received/pending/ground`). 진(眞) 보스는 각성석 확률 드랍 없음(무기 확정 대신). |
+| 다음 3단계 훅 | `true-boss.legendary-armor-drop-chance: 0.35` — 아직 전설 방어구 아이템이 없어 확률만 굴리고 드랍은 건너뜁니다(오류 0 · 로그 기록). |
+| 명령어 · GUI | `/roymob spawn <id> [배율] [true\|normal]` — 기존 2인자 호출(일반 보스) 100% 하위 호환 · 잘못된 등급은 사용법 안내. `/roymob list` 는 진(眞) 보스 이름 표시. `/roymob gui` **36칸**으로 확대: `[10..13]` 일반 보스 4종 · **`[19..22]` 진(眞) 보스 4종 즉시 소환**(확정 드랍·스펙 로어) · `[15]` 일괄 제거 · `[31]` 닫기. |
+| API | `RoyMobApi.spawnBoss(bossId, loc, multiplier, source, dropReward, String tier)` 오버로드 · `bossPlainName(bossId, boolean trueBoss)` · `bossTier(entityId)` · **새 `com.roy.roymob.api.EgoRewardApi`**(RoyRPG 0.14.4 가 구현·ServicesManager 등록: `createEgoWeapon(egoId, level)` · `createAwakeningStone(amount)` · 표시 이름 2종) · `BossManager.normalizeTier/tierOf` · `setRewardRoll(DoubleSupplier)`(검증용) · `FieldBossService.rollTrueBoss/setTrueBossRoll/spawnFieldBoss(…, tier)` · `BossVisualService.auraParticleAmount(type[,trueBoss]) · highlightTruePillarPulses() · isTrueBossVisual(uuid)` · `BossKeys.PDC_TIER(roymc:mob_tier)`. |
+| 설정 | **`config-version 4 → 5`**(0.2.2 config 는 **`config-v0.2.2.bak.yml`** 자동 백업 후 교체 · 0.2.1 이하 백업 이름 그대로) · 새 키 `true-boss.*`(max-health 1024 · attack-damage 24 · armor 14 · scale 3.0 · pattern-interval-ticks 34 · pattern-damage-multiplier 1.35 · glow-color DARK_PURPLE · pillar-color "#9B30FF" · legendary-armor-drop-chance 0.35) · `boss.normal-awakening-stone-chance: 0.25` · `field-boss.true-boss-chance: 0.15` · `bosses.<id>.{true-name,true-bar-title,true-bar-color}` · 새 메시지 `true-boss-reward-{received,pending,ground}` · `awakening-stone-{received,pending,ground}` · `field-true-boss-spawn(-hint)` · `gui-true-spawn-hint` · `spawn-usage/unknown-command` 갱신. 기동 로그에 `진(眞)보스=HP…/ATK…/ARMOR…/SCALE…/패턴…/발광…/필드…%/일반각성석…%` 추가. |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시 **`T023Test` 155/155 PASS · 예외 0**(진 보스 4종 HP 1024·ATK 24·ARMOR 14·SCALE 3.0·`[진]` 이름·PDC tier · `roymob_boss_dpur`(DARK_PURPLE)+발광+제거 정리 · 보라 보스바 PURPLE+`[진]`+거리 · 2배 오라(ignis 18→58 · 4종 모두 ≥2배 · DRAGON_BREATH/WITCH 유효) · 보라 빛기둥 0x9B30FF 상수·카운터 · 패턴 주기 34/46·피해 ×1.35 반영 · 확정 드랍 4종 0강·미귀속·ego_level=0 + 재료 + 채팅 알림 · 인벤 가득 참 → 대기 보관함 2개 → claim 수령 · PDC 복원(true/normal) · 일반 보스 각성석 roll 0.0/0.99/chance 0 게이트 · 필드 15% 승격·경계 0.10/0.20·실제 스폰 tier·경고 설정 · `/roymob gui` 진 보스 버튼 4종·클릭 소환 · 지형 FIRE 0·잔여 ItemDisplay 0) · **`T023OldCfg` 16/16 PASS**(0.2.2 config-version 4 → `config-v0.2.2.bak.yml` SHA-256 동일 백업 + config-version 5 + 새 키 · 같이 검증한 RoyRPG 0.14.3 → 0.14.4 승계 포함) · **`T022Test` 회귀 102/107**(실패 5건은 고정 버전·config-version 단정뿐) · **`T021Test` 회귀 129/135**(실패 6건은 고정 버전·config-version 단정뿐) · RoyRPG 단독(RoyMob 미설치) 기동 예외 0 · `./gradlew clean build --offline` 성공(`RoyMob-0.3.0.jar` · 경고·에러 0) |
+
+> **업그레이드 참고 (0.2.2 → 0.3.0)**
+> - jar 교체 + `RoyRPG-0.14.4.jar` 동반. `plugins/RoyMob/config.yml`(config-version 4)은 **`config-v0.2.2.bak.yml`** 로 자동 백업되고 0.3.0 기본 config 가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요. PDC 데이터·기존 보상 흐름은 그대로입니다.
+> - 진 보스 확정 에고 무기는 **RoyRPG 0.14.4+** 와 함께 쓸 때 지급됩니다(RoyRPG 가 `EgoRewardApi` 를 등록). 구버전 RoyRPG·미설치 서버에서도 전용 재료만 정상 지급됩니다.
+
+---
+
 ## 0.2.2 — 보스 리쉬 · 처치 보상 안내/PDC 복원 · 패턴 밸런스 (`config-version 4`)
 
 인게임 피드백 반영: “네더라이트에 마법부여된 셋트로 혼자 잡기 쉽더라고... 보스는 스킬을 좀 자주 쓰게하고 피해도 살짝 올리면 될듯” · “인벤토리 비워져 있는데 뇌신 필드보스 잡고 아무것도 안 들어옴!”. 리소스팩 **`v2.5.0`**(정예 `elite_crest` 추가 — 기존 파일 100% 보존)과 짝을 이룹니다. RoyCore 1.7.5 · RoyVisual 0.2.1 무변경.

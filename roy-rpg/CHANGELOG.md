@@ -6,6 +6,27 @@
 
 ---
 
+## 0.14.4 패치 요약 (0.14.3 → 0.14.4 — 웨이브 4종 개선 · 보스 테스트 페이지 진(眞) 보스 버튼 · RoyMob 0.3.0 연동 서비스 · `config-version 23`)
+
+`RoyMob 0.3.0`(진(眞) 보스 시스템)과 짝을 이루는 업데이트입니다. **RoyCore 1.7.5 · RoyVisual 0.2.1 · 리소스팩 `v2.5.0` 무변경 · DB 변경 없음.**
+
+| 항목 | 내용 |
+|---|---|
+| ① 낮 햇빛 화상 면역 | 웨이브 몹(PDC `roymc:wave_mob`)은 태양에 타지 않습니다 — `WaveListener.onWaveMobCombust`가 **`EntityCombustEvent` 취소**(HIGHEST · 웨이브 몹만 · 일반 좀비는 그대로 탐) + `WaveService.spawnMob`에서 `Zombie`/`AbstractSkeleton`/`Phantom` 은 `setShouldBurnInDay(false)`(이중 차단). `EntityDeathEvent`·기존 추적 로직 변화 없음. |
+| ② 나팔 위치 이탈 회복(리쉬) | `wave.leash.{enabled: true, max-distance: 48.0, heal-percent-per-second: 5.0}` — 웨이브 시작(나팔 분) 좌표(`session.center`)에서 **48블록(3D) 이상 이탈**한 웨이브 몹은 **초당 최대 체력의 5%씩 서서히 회복**(`tickSession`의 `tickLeash` — 실시간 경과 비례 누적 · 최대 체력 상한 · 범위 안으로 돌아오면 즉시 중지). **지형 변경·텔레포트 없음.** 진단 `WaveSession.leashHealed()`. |
+| ③ 도전장의 뿔피리 드랍 확률 하향 | `wave.drops.elite-horn-chance: 0.20 → 0.05`(5%) · `wave.drops.boss-horn-chance: 1.0 → 0.30`(30%) — `RpgConfig` 기본값·`config.yml` 동시 갱신(정예/보스 처치 드랍 `SpecialMobListener.rollWaveHornDrop`). |
+| ④ 웨이브 전용 파티 난이도 배율 | `wave.party-hp-multiplier: {"1":1.0, "2":1.5, "3":2.0, "4":2.5}` · `wave.party-atk-multiplier: {"1":1.0, "2":1.1, "3":1.2, "4":1.3}` (5인 이상은 4인 값 폴백 · `tower.scaling.party-hp-multiplier` 와 동일 패턴). 웨이브 시작 시 참가자(파티 자동 참여 포함) 수로 계산해 세션에 1회 고정 → `spawnMob`의 `applyPartyScaling`이 생성 몹의 `MAX_HEALTH`·`ATTACK_DAMAGE` 기본값에 곱하고 체력을 최대치로 채웁니다. **시작 안내 메시지에 배율 표시**: `🌊 Frontier Wave 시작! 총 {waves}웨이브 · 제한 {time}초 · 참가자 {participants}명 · 난이도 HP ×{hp_mult} / 공격 ×{atk_mult}` (합류 안내 `wave-joined`에도 동일 표시 · `WaveService.formatMultiplier`). 진단 `WaveSession.hpMultiplier()/atkMultiplier()`. |
+| ⑤ `/royrpg test` 👹 보스 테스트 페이지 | 서브페이지 **36칸**으로 확대 + **진(眞) 보스 4종 즉시 소환 버튼 `[19..22]`**(ignis · gigantos · ragnar · nivea — `[진]` 이름 · 확정 0강 에고 무기 로어 · `RoyMobHook.spawnBoss(…, "true")` · 구버전 RoyMob 이면 실패 안내). 기존 일반 보스 `[10..13]` · 일괄 제거 `[15]` 유지, 돌아가기 `27` · 닫기 `31` 로 이동. `EgoTestPanelGui.trueBossIdForSlot(slot)` 공개. |
+| ⑥ RoyMob 0.3.0 연동 (`EgoRewardApi`) | 새 `com.roy.roymob.api.EgoRewardApi` 구현 `com.roy.royrpg.ego.EgoRewardApiImpl`(0강 미귀속 에고 무기 `createEgoWeapon(egoId, level)` · 각성석 `createAwakeningStone(amount)` · 표시 이름 2종)을 `RoyMobEgoRewardRegistrar` 가 ServicesManager 에 등록합니다. RoyMob 은 softdepend 라 RoyRPG 다음에 활성화될 수 있어 **1틱 뒤부터 10틱 간격으로 최대 40회 재시도**(`registerEgoRewardWhenReady` · RoyMob 미설치면 첫 시도에서 중단 · Registrar/EgoRewardApi 클래스 자체를 로드하지 않아 안전). `onDisable`에서 `ServicesManager.unregisterAll(this)`. `RoyMobHook.spawnBoss(…, tier)` · `trueBossPlainName(bossId)` · `registerEgoRewardService(plugin)` 추가. |
+| 설정·메시지 | **`config-version 22 → 23`**(0.14.3 config 는 **`config-v0.14.3.bak.yml`** 자동 백업 후 교체 · DB 유지) · 새 키 `wave.leash.*` · `wave.party-hp-multiplier` · `wave.party-atk-multiplier` · `wave.drops.elite-horn-chance: 0.05` · `boss-horn-chance: 0.30` · `wave-started`/`wave-joined` 메시지에 `{hp_mult}`/`{atk_mult}` 추가 · `RpgConfig` 접근자 `wavePartyHpMultiplier/AtkMultiplier` · `waveLeashEnabled/MaxDistance/HealPercentPerSecond`. |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시 **`T023Test` 155/155 PASS**(웨이브: `shouldBurnInDay=false` · `EntityCombustEvent` 캔슬(웨이브 몹만) · 4인 파티 세션 hp 2.5/atk 1.3 + 시작 메시지 `난이도 HP ×2.5 / 공격 ×1.3` + 좀비 HP 20→50 · ATK ×1.3 · 60m 이탈 후 1초(~5%/s) 회복·텔레포트 없음 → 범위 복귀 후 회복 중지 · 뿔피리 기본 0.05/0.30·게이트(1.0/0.0)·표본 300/150 · `/royrpg test` 보스 서브페이지 36칸·진 보스 슬롯 19~22·클릭 소환 · `EgoRewardApi` 등록) · **`T023OldCfg` 16/16 PASS**(0.14.3 config-version 22 → `config-v0.14.3.bak.yml` SHA-256 동일 백업 + config-version 23 + 새 키 · RoyMob 0.2.2→0.3.0 승계 포함) · **`T022Test` 회귀 102/107**(실패 5건은 고정 버전·config-version 단정뿐) · **`T021Test` 회귀 129/135**(실패 6건은 고정 버전·config-version 단정뿐) · **RoyRPG 단독(RoyMob 미설치) 기동 예외 0** · `./gradlew clean build --offline` 성공(`RoyRPG-0.14.4.jar` · 경고·에러 0) |
+
+> **업그레이드 참고 (0.14.3 → 0.14.4)**
+> - jar 교체 + `RoyMob-0.3.0.jar` 동반. `plugins/RoyRPG/config.yml`(config-version 22)은 **`config-v0.14.3.bak.yml`** 로 자동 백업되고 0.14.4 기본 config 가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요. DB는 그대로입니다.
+> - 웨이브 난이도가 파티 인원에 따라 오르므로 혼자 하던 플레이어는 기존과 동일(`×1.0`), 4인 파티는 체력 2.5배·공격 1.3배가 됩니다. `wave.party-*-multiplier` 로 언제든 조정할 수 있습니다.
+
+---
+
 ## 0.14.3 패치 요약 (0.14.2 → 0.14.3 — XP 보스바 ↔ RoyMob 보스바 충돌 해소 · 정예 ELITE 외형 · 정예 처치 시 마을 귀환 주문서 확률 드랍 · `config-version 22`)
 
 인게임 피드백: “보스 잡을 때 경험치 보스바가 보스바랑 겹친다” · “정예가 보스랑 비슷해서 구분이 안 된다” · “정예 잡으면 가끔 뿔피리 같은 거 주잖아? 마을 귀환 주문서도 가끔 드랍되게 해줘”. 리소스팩 **`v2.5.0`**(정예 전용 투구 `roymc:elite_crest` 64×64 추가)과 짝을 이룹니다. **RoyCore 1.7.5 · RoyVisual 0.2.1 무변경 · DB 변경 없음.**

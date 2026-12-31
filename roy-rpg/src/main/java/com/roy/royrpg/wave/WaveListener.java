@@ -11,6 +11,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -100,6 +101,17 @@ public final class WaveListener implements Listener {
             } else {
                 player.getInventory().setItemInOffHand(stack);
             }
+        }
+    }
+
+    /**
+     * 0.14.4: 웨이브 몹(PDC roymc:wave_mob)은 낮 햇빛에 타지 않습니다 — EntityCombustEvent 취소.
+     * (Zombie/AbstractSkeleton/Phantom 은 WaveService.spawnMob 에서 shouldBurnInDay=false 이중 차단)
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onWaveMobCombust(EntityCombustEvent event) {
+        if (event.getEntity() != null && WaveService.isWaveMob(event.getEntity())) {
+            event.setCancelled(true);
         }
     }
 

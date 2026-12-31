@@ -65,14 +65,16 @@ public final class EgoTestPanelGui implements Listener {
     public static final int SLOT_BOSS_TEST = 44;
     public static final int SLOT_CLOSE = 49;
 
-    // 0.14.0 보스 서브페이지 (27칸)
-    public static final int BOSS_SIZE = 27;
+    // 0.14.0 → 0.14.4 보스 서브페이지 (0.14.4: 36칸 — 진(眞) 보스 4종 버튼 추가)
+    public static final int BOSS_SIZE = 36;
     public static final int SLOT_BOSS_INFO = 4;
     /** 보스 4종 슬롯 — ignis · gigantos · ragnar · nivea (BossType 순서). */
     public static final int[] SLOT_BOSSES = {10, 11, 12, 13};
+    /** 0.14.4: 진(眞) 보스 4종 슬롯 — ignis · gigantos · ragnar · nivea. */
+    public static final int[] SLOT_TRUE_BOSSES = {19, 20, 21, 22};
     public static final int SLOT_BOSS_CLEAR = 15;
-    public static final int SLOT_BOSS_BACK = 18;
-    public static final int SLOT_BOSS_CLOSE = 22;
+    public static final int SLOT_BOSS_BACK = 27;
+    public static final int SLOT_BOSS_CLOSE = 31;
     public static final String[] BOSS_IDS = {"ignis", "gigantos", "ragnar", "nivea"};
 
     /** OP 테스트 패널 지급 수량. */
@@ -339,6 +341,7 @@ public final class EgoTestPanelGui implements Listener {
                 List.of(Msg.template(plugin, "test-boss-info",
                                 "<gray>RoyMob 보스 4종을 즉시 소환해 패턴·보스바를 시험합니다.</gray>"),
                         "<gray>동급 기본 스펙 · 지형 파괴/화재 OFF · 최종 페이즈 HP 30% 이하</gray>",
+                        "<dark_purple>0.14.4: 아래 보라색 진(眞) 보스 버튼 — HP 1024 · 공격력 24 · 방어 14 · 확정 [에고] 무기 0강</dark_purple>",
                         "<gray>활성 보스: <white>" + RoyMobHook.activeCount() + "마리</white></gray>",
                         mob ? "<gold>[OP 테스트]</gold> <yellow>▶ 보스 아이콘 클릭: 즉시 소환</yellow>"
                                 : "<red>RoyMob 플러그인이 설치되어 있지 않습니다.</red>"),
@@ -364,6 +367,33 @@ public final class EgoTestPanelGui implements Listener {
                     icon.setItemMeta(meta);
                 }
                 inventory.setItem(SLOT_BOSSES[i], icon);
+            }
+            // 0.14.4: 진(眞) 보스 4종 즉시 소환 버튼 (RoyMob 0.3.0+ — 구버전 RoyMob 이면 소환 실패 안내)
+            for (int i = 0; i < SLOT_TRUE_BOSSES.length && i < BOSS_IDS.length; i++) {
+                String bossId = BOSS_IDS[i];
+                String plain = RoyMobHook.trueBossPlainName(bossId);
+                if (plain == null || plain.isBlank()) {
+                    plain = RoyMobHook.bossPlainName(bossId);
+                }
+                ItemStack icon = RoyMobHook.createMaterial(bossId, 1);
+                if (icon == null) {
+                    icon = ItemUtil.create(Material.REDSTONE_TORCH, 1, plain, List.of(), false, -1, false, Map.of());
+                } else {
+                    icon = icon.clone();
+                }
+                ItemMeta meta = icon.getItemMeta();
+                if (meta != null) {
+                    List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
+                    lore.add(Msg.parse("<dark_purple>💜 진(眞) 보스 — 일반 보스보다 훨씬 강력합니다.</dark_purple>", Map.of()));
+                    lore.add(Msg.parse("<gray>HP 1024 · 공격력 24 · 방어 14 · 패턴 더 잗고 강함 · 보라 보스바/발광/빛기둥 · 2배 오라</gray>", Map.of()));
+                    lore.add(Msg.parse("<gray>확정 드랍: <white>" + RoyMobHook.materialPlainName(bossId) + "</white> + <light_purple>0강 에고 무기</light_purple></gray>", Map.of()));
+                    lore.add(Msg.parse("<dark_gray>──────────────</dark_gray>", Map.of()));
+                    lore.add(Msg.parse("<gold>[OP 테스트]</gold> <light_purple>▶ 클릭: 진(眞) 보스 즉시 소환</light_purple>", Map.of()));
+                    meta.displayName(Msg.parse(plain, Map.of()));
+                    meta.lore(lore);
+                    icon.setItemMeta(meta);
+                }
+                inventory.setItem(SLOT_TRUE_BOSSES[i], icon);
             }
         }
         inventory.setItem(SLOT_BOSS_CLEAR, ItemUtil.create(Material.TNT, 1,
@@ -639,6 +669,38 @@ public final class EgoTestPanelGui implements Listener {
             fillBossInventory(player, inventory);
             return true;
         }
+        String trueBossId = trueBossIdForSlot(slot);
+        if (trueBossId != null) {
+            if (!RoyMobHook.available()) {
+                Msg.send(player, plugin, "test-boss-unavailable", Map.of());
+                return false;
+            }
+            Location spot = bossSpawnLocation(player);
+            java.util.UUID id = RoyMobHook.spawnBoss(trueBossId, spot, 1.0, "command", true, "true");
+            String display = RoyMobHook.trueBossPlainName(trueBossId);
+            if (id == null) {
+                Msg.send(player, plugin, "test-boss-spawn-failed", Map.of("boss", display));
+                return false;
+            }
+            Msg.send(player, plugin, "test-boss-spawned", Map.of(
+                    "boss", display,
+                    "world", spot.getWorld() == null ? "?" : spot.getWorld().getName(),
+                    "x", String.valueOf(spot.getBlockX()),
+                    "y", String.valueOf(spot.getBlockY()),
+                    "z", String.valueOf(spot.getBlockZ())));
+            fillBossInventory(player, inventory);
+            return true;
+        }
         return false;
+    }
+
+    /** 0.14.4: 이 슬롯이 진(眞) 보스 4종 버튼이면 그 보스 ID, 아니면 null. */
+    public static String trueBossIdForSlot(int slot) {
+        for (int i = 0; i < SLOT_TRUE_BOSSES.length && i < BOSS_IDS.length; i++) {
+            if (SLOT_TRUE_BOSSES[i] == slot) {
+                return BOSS_IDS[i];
+            }
+        }
+        return null;
     }
 }

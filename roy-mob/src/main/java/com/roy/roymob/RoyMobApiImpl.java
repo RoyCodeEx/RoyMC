@@ -40,7 +40,24 @@ public final class RoyMobApiImpl implements RoyMobApi {
 
     @Override
     public UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward) {
-        return plugin.bossManager().spawnBoss(BossType.byIdOrNull(bossId), location, multiplier, source, dropReward);
+        return plugin.bossManager().spawnBoss(BossType.byIdOrNull(bossId), location, multiplier, source, dropReward, BossManager.TIER_NORMAL);
+    }
+
+    @Override
+    public UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward, String tier) {
+        return plugin.bossManager().spawnBoss(BossType.byIdOrNull(bossId), location, multiplier, source, dropReward, tier);
+    }
+
+    @Override
+    public String bossPlainName(String bossId, boolean trueBoss) {
+        BossType type = BossType.byIdOrNull(bossId);
+        return type == null ? bossId
+                : com.roy.roymob.util.Msg.plain(plugin.mobConfig().bossName(type, trueBoss), java.util.Map.of());
+    }
+
+    @Override
+    public String bossTier(UUID entityId) {
+        return plugin.bossManager().tierOf(entityId);
     }
 
     @Override

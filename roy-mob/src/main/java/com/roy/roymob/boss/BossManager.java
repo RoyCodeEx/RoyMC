@@ -2,6 +2,7 @@ package com.roy.roymob.boss;
 
 import com.roy.roymob.RoyMobPlugin;
 import com.roy.roymob.api.ActiveBossInfo;
+import com.roy.roymob.api.EgoRewardApi;
 import com.roy.roymob.config.MobConfig;
 import com.roy.roymob.item.MobItemFactory;
 import com.roy.roymob.util.Msg;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -45,8 +47,17 @@ public final class BossManager {
     public static final String SOURCE_COMMAND = "command";
     public static final String SOURCE_FIELD = "field";
     public static final String SOURCE_TOWER = "tower";
+    /** 0.3.0: 일반 보스 등급. */
+    public static final String TIER_NORMAL = "normal";
+    /** 0.3.0: 진(眞) 보스 등급. */
+    public static final String TIER_TRUE = "true";
     /** 바닐라 MAX_HEALTH 속성 상한 (이 이상은 체력이 오르지 않음). */
     public static final double MAX_HEALTH_CAP = 1024.0;
+
+    /** 0.3.0: 등급 문자열 정규화 — "true"(대소문자 무관)만 진(眞) 보스, 나머지는 normal. */
+    public static String normalizeTier(String tier) {
+        return tier != null && "true".equalsIgnoreCase(tier.trim()) ? TIER_TRUE : TIER_NORMAL;
+    }
 
     /** 활성 보스 1마리. */
     public static final class ActiveBoss {
@@ -56,6 +67,8 @@ public final class BossManager {
         public final double multiplier;
         public final String source;
         public final boolean dropReward;
+        /** 0.3.0: 보스 등급 — {@link #TIER_NORMAL} 또는 {@link #TIER_TRUE}. */
+        public final String tier;
         /** 0.2.1: 플레이어별 보스바(viewer UUID → 그 플레이어 전용 BossBar — 제목에 거리 표시). */
         final Map<UUID, BossBar> bars = new HashMap<>();
         final Set<UUID> viewers = new HashSet<>();
@@ -79,6 +92,11 @@ public final class BossManager {
 
         ActiveBoss(UUID instanceId, BossType type, LivingEntity entity, double multiplier, String source,
                    boolean dropReward, double maxHealth, Location origin) {
+            this(instanceId, type, entity, multiplier, source, dropReward, maxHealth, origin, TIER_NORMAL);
+        }
+
+        ActiveBoss(UUID instanceId, BossType type, LivingEntity entity, double multiplier, String source,
+                   boolean dropReward, double maxHealth, Location origin, String tier) {
             this.instanceId = instanceId;
             this.type = type;
             this.entity = entity;
@@ -87,6 +105,22 @@ public final class BossManager {
             this.dropReward = dropReward;
             this.maxHealth = maxHealth;
             this.origin = origin == null ? null : origin.clone();
+            this.tier = normalizeTier(tier);
+        }
+
+        /** 0.3.0: 진(眞) 보스 여부. */
+        public boolean isTrueBoss() {
+            return TIER_TRUE.equals(tier);
+        }
+
+        /** 0.3.0: 이 보스의 패턴 피해 배율 — 진(眞) 보스는 1.35(기본), 일반 보스는 1.0. */
+        double patternDamageScale(MobConfig config) {
+            return isTrueBoss() ? config.trueBossPatternDamageMultiplier() : 1.0;
+        }
+
+        /** 0.3.0: 이 보스의 기본 패턴 주기(틱) — 진(眞) 보스 34, 일반 보스 46(기본). */
+        long patternIntervalTicks(MobConfig config) {
+            return isTrueBoss() ? config.trueBossPatternIntervalTicks() : config.patternIntervalTicks();
         }
 
         public UUID entityId() {
@@ -115,6 +149,8 @@ public final class BossManager {
     private final Map<UUID, ActiveBoss> active = new LinkedHashMap<>();
     private final Set<UUID> fallingBlocks = new HashSet<>();
     private final Set<UUID> projectiles = new HashSet<>();
+    /** 0.3.0: 확률 드랍 롤(일반 보스 각성석 · 전설 방어구 훅) — 자동 검증에서 교체할 수 있습니다. */
+    private volatile java.util.function.DoubleSupplier rewardRoll = () -> ThreadLocalRandom.current().nextDouble();
     private BukkitTask tickTask;
 
     public BossManager(RoyMobPlugin plugin, MobConfig config, MobItemFactory items) {
@@ -138,6 +174,23 @@ public final class BossManager {
         stop();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 10L, 10L);
         visuals.start();
+    }
+
+    /** 0.3.0: 확률 드랍 롤 함수 교체(자동 검증용 · null 이면 기본 ThreadLocalRandom). */
+    public void setRewardRoll(java.util.function.DoubleSupplier roll) {
+        this.rewardRoll = roll == null ? () -> ThreadLocalRandom.current().nextDouble() : roll;
+    }
+
+    /** 0.3.0: RoyRPG 연동(EgoRewardApi) 조회 — 미설치·구버전이면 null (전용 재료만 지급하는 안전 폴백). */
+    private EgoRewardApi egoRewardApi() {
+        try {
+            if (Bukkit.getPluginManager().getPlugin("RoyRPG") == null) {
+                return null;
+            }
+            return Bukkit.getServicesManager().load(EgoRewardApi.class);
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
     }
 
     public void stop() {
@@ -190,9 +243,20 @@ public final class BossManager {
     // ------------------------------------------------------------------
 
     public UUID spawnBoss(BossType type, Location location, double multiplier, String source, boolean dropReward) {
+        return spawnBoss(type, location, multiplier, source, dropReward, TIER_NORMAL);
+    }
+
+    /**
+     * 0.3.0: 등급 지정 소환 — {@code tier} 가 "true" 면 진(眞) 보스(HP 1024 · 공격력 24 · 방어 14 · SCALE 3.0 ·
+     * 패턴 주기 34틱 · 패턴 피해 ×1.35 · DARK_PURPLE 발광 · 보라 보스바 · 보라 빛기둥 · 2배 오라),
+     * 그 외에는 기존 일반 보스와 100% 동일합니다.
+     */
+    public UUID spawnBoss(BossType type, Location location, double multiplier, String source, boolean dropReward, String tier) {
         if (type == null || location == null || location.getWorld() == null) {
             return null;
         }
+        String safeTier = normalizeTier(tier);
+        boolean trueBoss = TIER_TRUE.equals(safeTier);
         World world = location.getWorld();
         double mult = Double.isFinite(multiplier) ? Math.max(0.1, Math.min(50.0, multiplier)) : 1.0;
         EntityType entityType = config.bossEntity(type);
@@ -220,8 +284,15 @@ public final class BossManager {
         }
         UUID instanceId = UUID.randomUUID();
         // 바닐라 MAX_HEALTH 속성 상한은 1024 — 그 이상은 적용되지 않으므로 배율 결과를 1024로 고정합니다.
-        double maxHealth = Math.max(1.0, Math.min(MAX_HEALTH_CAP, config.bossBaseMaxHealth() * mult));
+        double baseHp = trueBoss ? config.trueBossMaxHealth() : config.bossBaseMaxHealth();
+        double maxHealth = Math.max(1.0, Math.min(MAX_HEALTH_CAP, baseHp * mult));
         double atkScale = Math.max(0.1, 1.0 + (mult - 1.0) * config.multiplierAtkFactor());
+        double baseAtk = trueBoss ? config.trueBossAttackDamage() : config.bossBaseAttackDamage();
+        double armor = trueBoss ? config.trueBossArmor() : config.bossBaseArmor();
+        double scale = trueBoss ? config.trueBossScale() : config.bossBaseScale();
+        double kbResist = trueBoss ? config.trueBossKnockbackResistance() : config.bossBaseKnockbackResistance();
+        double moveSpeed = trueBoss ? config.trueBossMovementSpeed() : config.bossBaseMovementSpeed();
+        double followRange = trueBoss ? config.trueBossFollowRange() : config.bossBaseFollowRange();
         try {
             var pdc = entity.getPersistentDataContainer();
             pdc.set(BossKeys.PDC_BOSS, PersistentDataType.STRING, type.id());
@@ -229,19 +300,21 @@ public final class BossManager {
             pdc.set(BossKeys.PDC_SOURCE, PersistentDataType.STRING, source == null ? SOURCE_COMMAND : source);
             // 0.2.2: 처치 보상 지급 여부를 PDC에 영구 저장 — active 맵이 비워진 뒤(언로드·재시작·리로드)에도 보상 재현
             pdc.set(BossKeys.PDC_DROP_REWARD, PersistentDataType.STRING, dropReward ? "1" : "0");
+            // 0.3.0: 등급을 PDC 에 저장 — active 맵이 비워진 뒤에도 진 보스 확정 보상(에고 무기)을 복원
+            pdc.set(BossKeys.PDC_TIER, PersistentDataType.STRING, safeTier);
             entity.setPersistent(true);
             entity.setRemoveWhenFarAway(false);
-            entity.customName(Msg.parse(config.bossName(type), Map.of()));
+            entity.customName(Msg.parse(config.bossName(type, trueBoss), Map.of()));
             entity.setCustomNameVisible(true);
             entity.setFireTicks(0);
             entity.setFallDistance(0.0f);
             setAttr(entity, Attribute.MAX_HEALTH, maxHealth);
-            setAttr(entity, Attribute.ATTACK_DAMAGE, config.bossBaseAttackDamage() * atkScale);
-            setAttr(entity, Attribute.ARMOR, config.bossBaseArmor());
-            setAttr(entity, Attribute.KNOCKBACK_RESISTANCE, config.bossBaseKnockbackResistance());
-            setAttr(entity, Attribute.MOVEMENT_SPEED, config.bossBaseMovementSpeed());
-            setAttr(entity, Attribute.FOLLOW_RANGE, config.bossBaseFollowRange());
-            setAttr(entity, Attribute.SCALE, config.bossBaseScale());
+            setAttr(entity, Attribute.ATTACK_DAMAGE, baseAtk * atkScale);
+            setAttr(entity, Attribute.ARMOR, armor);
+            setAttr(entity, Attribute.KNOCKBACK_RESISTANCE, kbResist);
+            setAttr(entity, Attribute.MOVEMENT_SPEED, moveSpeed);
+            setAttr(entity, Attribute.FOLLOW_RANGE, followRange);
+            setAttr(entity, Attribute.SCALE, scale);
             try {
                 entity.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE,
                         PotionEffect.INFINITE_DURATION, 0, true, false, false));
@@ -272,13 +345,13 @@ public final class BossManager {
             plugin.getLogger().warning("보스 속성 적용 실패: " + type.id() + " — " + ex.getMessage());
         }
         ActiveBoss boss = new ActiveBoss(instanceId, type, entity, mult,
-                source == null ? SOURCE_COMMAND : source, dropReward, maxHealth, location.clone());
-        boss.nextPatternTick = Bukkit.getCurrentTick() + config.patternIntervalTicks();
+                source == null ? SOURCE_COMMAND : source, dropReward, maxHealth, location.clone(), safeTier);
+        boss.nextPatternTick = Bukkit.getCurrentTick() + boss.patternIntervalTicks(config);
         boss.lastCombatTick = Bukkit.getCurrentTick();
         active.put(entity.getUniqueId(), boss);
-        visuals.apply(boss); // 0.2.0 외형 장비 장착 + (기간토스) 투구 ItemDisplay · 상태 등록 + 0.2.1 발광 윤곽선
-        updateViewers(boss); // 0.2.1: 플레이어별 보스바(거리 표시) 표시/갱신
-        Player nearest = nearestPlayer(location, config.bossBaseFollowRange());
+        visuals.apply(boss); // 0.2.0 외형 장비 장착 + (기간토스) 투구 ItemDisplay · 상태 등록 + 0.2.1 발광 윤곽선 (0.3.0 등급별 색)
+        updateViewers(boss); // 0.2.1: 플레이어별 보스바(거리 표시) 표시/갱신 (0.3.0 진 보스 = 보라 보스바)
+        Player nearest = nearestPlayer(location, followRange);
         if (nearest != null && entity instanceof Mob mob) {
             try {
                 mob.setTarget(nearest);
@@ -286,7 +359,7 @@ public final class BossManager {
                 // 일부 몹은 setTarget 불가 — 무시
             }
         }
-        plugin.getLogger().info("RoyMob 보스 소환: " + type.id() + " world=" + world.getName()
+        plugin.getLogger().info("RoyMob 보스 소환: " + type.id() + " tier=" + safeTier + " world=" + world.getName()
                 + " at=" + fmt(location) + " mult=" + mult + " source=" + boss.source);
         return entity.getUniqueId();
     }
@@ -303,7 +376,18 @@ public final class BossManager {
     }
 
     public UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward) {
-        return spawnBoss(BossType.byIdOrNull(bossId), location, multiplier, source, dropReward);
+        return spawnBoss(BossType.byIdOrNull(bossId), location, multiplier, source, dropReward, TIER_NORMAL);
+    }
+
+    /** 0.3.0: 등급 지정 소환 (문자열 bossId). */
+    public UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward, String tier) {
+        return spawnBoss(BossType.byIdOrNull(bossId), location, multiplier, source, dropReward, tier);
+    }
+
+    /** 0.3.0 진단용: 이 보스의 등급("true"/"normal"), 없으면 null. */
+    public String tierOf(UUID entityId) {
+        ActiveBoss b = activeOf(entityId);
+        return b == null ? null : b.tier;
     }
 
     public boolean removeBoss(UUID entityId) {
@@ -553,7 +637,7 @@ public final class BossManager {
     }
 
     private void announceLeash(ActiveBoss b, boolean strayed) {
-        String bossPlain = Msg.plain(config.bossName(b.type), Map.of());
+        String bossPlain = Msg.plain(config.bossName(b.type, b.isTrueBoss()), Map.of());
         String tpl = Msg.template(plugin, "boss-leash",
                 "<yellow><bold>⚠ {boss}</bold>가 전장을 벗어나 체력을 회복합니다!</yellow>");
         Component msg = Msg.parse(tpl, Map.of("boss", bossPlain));
@@ -571,7 +655,7 @@ public final class BossManager {
     }
 
     private void sendLeashActionBar(ActiveBoss b, double maxHp, double hp) {
-        String bossPlain = Msg.plain(config.bossName(b.type), Map.of());
+        String bossPlain = Msg.plain(config.bossName(b.type, b.isTrueBoss()), Map.of());
         int percent = (int) Math.round(Math.max(0.0, Math.min(1.0, hp / maxHp)) * 100.0);
         String tpl = Msg.template(plugin, "boss-leash-actionbar",
                 "<yellow>⚠ {boss} 체력 회복 중</yellow> <white>({percent}%)</white>");
@@ -688,7 +772,7 @@ public final class BossManager {
                         plugin.getLogger().log(Level.WARNING, "보스 패턴 처리 오류: " + b.type.id(), ex);
                     }
                     b.patternIndex++;
-                    long interval = config.patternIntervalTicks();
+                    long interval = b.patternIntervalTicks(config);
                     if (b.finalPhase) {
                         interval = Math.max(10L, Math.round(interval * config.finalPhaseIntervalFactor()));
                     }
@@ -720,7 +804,7 @@ public final class BossManager {
         Location loc = b.entity.getLocation();
         String tpl = Msg.template(plugin, "final-phase",
                 "<red><bold>⚠ {boss} — 최종 페이즈!</bold></red>");
-        Component msg = Msg.parse(tpl, Map.of("boss", Msg.plain(config.bossName(b.type), Map.of())));
+        Component msg = Msg.parse(tpl, Map.of("boss", Msg.plain(config.bossName(b.type, b.isTrueBoss()), Map.of())));
         for (Player p : playersNear(loc, 48.0)) {
             try {
                 p.sendMessage(msg);
@@ -777,10 +861,31 @@ public final class BossManager {
         if (b.dropReward && config.dropMaterialAmount() > 0) {
             ItemStack material = items.createMaterial(b.type.id(), config.dropMaterialAmount());
             if (material != null) {
-                grantBossReward(b, material, loc, recipient);
+                String materialId = config.bossMaterialId(b.type);
+                // 메시지에는 장식 이모지(⚡·❄·🔥·🪨)를 뺀 재료 이름만 사용 — 예: "뇌신의 정수 x1"
+                String materialPlain = Msg.plain(config.materialName(materialId), Map.of())
+                        .replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
+                grantRewardItem(material, loc, recipient, materialPlain, RewardKind.MATERIAL);
             }
         }
-        String bossPlain = Msg.plain(config.bossName(b.type), Map.of());
+        // 0.3.0: 진(眞) 보스 확정 드랍 — 짝꿍 0강 에고 무기 1자루 (RoyRPG 미설치 시 예외 없이 전용 재료만 지급)
+        if (b.isTrueBoss() && b.dropReward) {
+            grantTrueBossEgoWeapon(b, loc, recipient);
+            // 다음 3단계(전설 방어구 세트)를 위한 훅 — 아직 아이템이 없으므로 확률만 굴리고 드랍은 건너뜁니다(오류 0).
+            double armorChance = config.trueBossLegendaryArmorDropChance();
+            if (armorChance > 0.0 && rollChance(armorChance)) {
+                plugin.getLogger().info("RoyMob 진 보스 전설 방어구 드랍 훅: 확률 적중 (아이템 미구현 — 3단계에서 연결 예정) boss="
+                        + b.type.id());
+            }
+        }
+        // 0.3.0: 일반 보스 선택적 각성석 확률 드랍 — boss.normal-awakening-stone-chance (기본 0.25)
+        if (!b.isTrueBoss() && b.dropReward) {
+            double stoneChance = config.normalBossAwakeningStoneChance();
+            if (stoneChance > 0.0 && rollChance(stoneChance)) {
+                grantAwakeningStone(loc, recipient);
+            }
+        }
+        String bossPlain = Msg.plain(config.bossName(b.type, b.isTrueBoss()), Map.of());
         String tpl = Msg.template(plugin, "boss-defeated", "<gold><bold>☠ {boss}</bold> 처치 완료!</gold>");
         Component msg = Msg.parse(tpl, Map.of("boss", bossPlain, "player", killer == null ? "?" : killer.getName()));
         for (Player p : playersNear(loc, 48.0)) {
@@ -791,20 +896,234 @@ public final class BossManager {
                 // 무시
             }
         }
-        plugin.getLogger().info("RoyMob 보스 처치: " + b.type.id()
+        plugin.getLogger().info("RoyMob 보스 처치: " + b.type.id() + " tier=" + b.tier
                 + " killer=" + (killer == null ? "-" : killer.getName()) + " source=" + b.source
                 + " pdcRestored=" + restoredFromPdc);
+    }
+
+    /** 0.3.0: 확률 롤 — 자동 검증에서는 setRewardRoll 로 고정할 수 있습니다. */
+    private boolean rollChance(double chance) {
+        if (chance <= 0.0) {
+            return false;
+        }
+        if (chance >= 1.0) {
+            return true;
+        }
+        double roll;
+        try {
+            roll = rewardRoll.getAsDouble();
+        } catch (RuntimeException ex) {
+            roll = ThreadLocalRandom.current().nextDouble();
+        }
+        return roll < chance;
+    }
+
+    /** 0.3.0: 진(眞) 보스 확정 보상 — 짝꿍 에고 무기(id) 0강 1자루. RoyRPG 미설치·구버전이면 조용히 건너뜁니다. */
+    private void grantTrueBossEgoWeapon(ActiveBoss b, Location loc, Player recipient) {
+        EgoRewardApi egoApi = egoRewardApi();
+        if (egoApi == null) {
+            plugin.getLogger().info("RoyMob 진 보스 보상: RoyRPG EgoRewardApi 없음 — 에고 무기 지급 생략 (전용 재료만 지급) boss="
+                    + b.type.id());
+            return;
+        }
+        String egoId = b.type.egoWeaponId();
+        ItemStack weapon = null;
+        String plain = null;
+        try {
+            weapon = egoApi.createEgoWeapon(egoId, 0);
+            plain = egoApi.egoWeaponPlainName(egoId, 0);
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().warning("RoyMob 진 보스 에고 무기 생성 실패: " + egoId + " — " + ex);
+        }
+        if (weapon == null) {
+            plugin.getLogger().warning("RoyMob 진 보스 에고 무기 생성 결과 null: boss=" + b.type.id() + " ego=" + egoId);
+            return;
+        }
+        if (plain == null || plain.isBlank()) {
+            plain = weapon.getType().name();
+        }
+        grantRewardItem(weapon, loc, recipient, plain, RewardKind.TRUE_BOSS_EGO);
+    }
+
+    /** 0.3.0: 일반 보스 각성석 확률 드랍 보상. RoyRPG 미설치·구버전이면 조용히 건너뜁니다. */
+    private void grantAwakeningStone(Location loc, Player recipient) {
+        EgoRewardApi egoApi = egoRewardApi();
+        if (egoApi == null) {
+            return;
+        }
+        ItemStack stone = null;
+        String plain = null;
+        try {
+            stone = egoApi.createAwakeningStone(1);
+            plain = egoApi.awakeningStonePlainName();
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().warning("RoyMob 각성석 생성 실패 — " + ex);
+        }
+        if (stone == null) {
+            return;
+        }
+        if (plain == null || plain.isBlank()) {
+            plain = "각성석";
+        }
+        grantRewardItem(stone, loc, recipient, plain, RewardKind.AWAKENING_STONE);
+    }
+
+    /** 0.3.0: 보스 보상 종류 — 메시지 키/사운드 구분용. */
+    private enum RewardKind {
+        MATERIAL, AWAKENING_STONE, TRUE_BOSS_EGO
+    }
+
+    /**
+     * 0.2.2 → 0.3.0: 보스 처치 보상 지급 — drop.mode(inventory|ground) 에 따라 지급하고,
+     * 어느 경우든 채팅 안내 + 사운드/반짝임을 보냅니다. killer 가 없으면 바닥 드롭(유실 0).
+     * kind 별 메시지 키: MATERIAL(boss-reward-*) · AWAKENING_STONE(awakening-stone-*) · TRUE_BOSS_EGO(true-boss-reward-*).
+     */
+    private void grantRewardItem(ItemStack item, Location loc, Player recipient, String plainName, RewardKind kind) {
+        if (item == null) {
+            return;
+        }
+        int amount = item.getAmount();
+        boolean weaponKind = kind == RewardKind.TRUE_BOSS_EGO;
+        Map<String, String> placeholders = weaponKind
+                ? Map.of("weapon", plainName, "material", plainName, "amount", String.valueOf(amount))
+                : Map.of("material", plainName, "amount", String.valueOf(amount));
+        String keyPrefix = switch (kind) {
+            case MATERIAL -> "boss-reward";
+            case AWAKENING_STONE -> "awakening-stone";
+            case TRUE_BOSS_EGO -> "true-boss-reward";
+        };
+        String fallbackGround = switch (kind) {
+            case MATERIAL -> "<gold>🎁 보스 재료가 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>";
+            case AWAKENING_STONE -> "<gold>✨ 보스 보상이 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>";
+            case TRUE_BOSS_EGO -> "<gold>💜 진(眞) 보스 보상이 바닥에 떨어졌습니다: <white>{weapon}</white> ({x}, {y}, {z})</gold>";
+        };
+        String fallbackPending = switch (kind) {
+            case MATERIAL -> "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
+            case AWAKENING_STONE -> "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
+            case TRUE_BOSS_EGO -> "<yellow>📦 인벤토리가 가득 차 <white>{weapon}</white>(0강 에고 무기)이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
+        };
+        String fallbackReceived = switch (kind) {
+            case MATERIAL -> "<green>🎁 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>";
+            case AWAKENING_STONE -> "<green>✨ 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>";
+            case TRUE_BOSS_EGO -> "<gradient:#c084fc:#7c3aed><bold>💜 진(眞) 보스 보상 획득:</bold></gradient> <white>{weapon}</white> <gray>(0강 에고 무기 · 인벤토리)</gray>";
+        };
+        boolean groundMode = config.dropModeGround();
+        if (groundMode || recipient == null) {
+            dropRewardOnGround(item, loc);
+            Map<String, String> groundPh = new java.util.HashMap<>(placeholders);
+            groundPh.put("x", String.valueOf(loc.getBlockX()));
+            groundPh.put("y", String.valueOf(loc.getBlockY()));
+            groundPh.put("z", String.valueOf(loc.getBlockZ()));
+            String tpl = Msg.template(plugin, keyPrefix + "-ground", fallbackGround);
+            Component msg = Msg.parse(tpl, groundPh);
+            List<Player> targets = recipient != null ? List.of(recipient) : playersNear(loc, 48.0);
+            for (Player p : targets) {
+                try {
+                    p.sendMessage(msg);
+                    p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.2f);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+            if (targets.isEmpty()) {
+                plugin.getLogger().info("RoyMob 보스 보상 바닥 드롭: " + plainName + " x" + amount
+                        + " (kind=" + kind + " · " + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")");
+            }
+            return;
+        }
+        boolean pending = false;
+        boolean delivered = false;
+        boolean coreHandled = false;
+        if (Bukkit.getPluginManager().getPlugin("RoyCore") != null) {
+            try {
+                RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+                if (core != null && core.getAttendanceService() != null) {
+                    var attendance = core.getAttendanceService();
+                    int before = attendance.getPendingCount(recipient.getUniqueId());
+                    boolean ok = attendance.grantItemsSafely(recipient, List.of(item.clone()), "roymob:boss-drop");
+                    int after = attendance.getPendingCount(recipient.getUniqueId());
+                    if (ok) {
+                        coreHandled = true;
+                        if (after > before) {
+                            pending = true;
+                        } else {
+                            delivered = true;
+                        }
+                    }
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                coreHandled = false;
+            }
+        }
+        if (!coreHandled) {
+            try {
+                Map<Integer, ItemStack> leftover = recipient.getInventory().addItem(item.clone());
+                int leftoverAmount = 0;
+                if (leftover != null) {
+                    for (ItemStack rest : leftover.values()) {
+                        leftoverAmount += rest.getAmount();
+                    }
+                }
+                if (leftoverAmount <= 0) {
+                    delivered = true;
+                } else if (leftoverAmount < amount) {
+                    for (ItemStack rest : leftover.values()) {
+                        dropRewardOnGround(rest, loc);
+                    }
+                    delivered = true; // 일부는 인벤토리 · 남은 건 바닥 드롭(유실 0)
+                } else {
+                    delivered = false; // 하나도 못 넣음 — 아래에서 바닥 드롭 1회 + 바닥 드롭 메시지
+                }
+            } catch (RuntimeException ignored) {
+                delivered = false;
+            }
+        }
+        if (!delivered && !pending) {
+            // 모든 경로 실패 — 바닥 드롭으로 유실 0 보장
+            dropRewardOnGround(item, loc);
+            Map<String, String> groundPh = new java.util.HashMap<>(placeholders);
+            groundPh.put("x", String.valueOf(loc.getBlockX()));
+            groundPh.put("y", String.valueOf(loc.getBlockY()));
+            groundPh.put("z", String.valueOf(loc.getBlockZ()));
+            String tpl = Msg.template(plugin, keyPrefix + "-ground", fallbackGround);
+            try {
+                recipient.sendMessage(Msg.parse(tpl, groundPh));
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+            return;
+        }
+        String key = keyPrefix + (pending ? "-pending" : "-received");
+        String fallback = pending ? fallbackPending : fallbackReceived;
+        String tpl = Msg.template(plugin, key, fallback);
+        Component msg = Msg.parse(tpl, placeholders);
+        try {
+            recipient.sendMessage(msg);
+            if (weaponKind) {
+                recipient.playSound(recipient.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.6f);
+                recipient.playSound(recipient.getLocation(), org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.3f);
+            } else {
+                recipient.playSound(recipient.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
+            }
+            if (recipient.getWorld() != null) {
+                recipient.getWorld().spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER,
+                        recipient.getLocation().add(0, 1.0, 0), weaponKind ? 32 : 16, 0.4, 0.4, 0.4, 0.0);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
     }
 
     /**
      * 0.2.2: active 맵에 없는 보스(언로드·재시작·리로드)의 엔티티 PDC에서 ActiveBoss 를 복원합니다.
      * 읽는 키: {@code roymc:mob_boss}(또는 별칭 {@code roymc:mob_boss_id}) · {@code roymc:mob_source} ·
-     * {@code roymc:drop_reward}("1"/"0" · 없으면 true).
+     * {@code roymc:drop_reward}("1"/"0" · 없으면 true) · 0.3.0 {@code roymc:mob_tier}("true"/"normal").
      */
     private ActiveBoss reconstructFromPdc(LivingEntity entity) {
         String bossId = null;
         String source = SOURCE_COMMAND;
         boolean dropReward = true;
+        String tier = TIER_NORMAL;
         try {
             var pdc = entity.getPersistentDataContainer();
             bossId = pdc.get(BossKeys.PDC_BOSS, PersistentDataType.STRING);
@@ -823,6 +1142,10 @@ public final class BossManager {
                 String f = flag.trim();
                 dropReward = !("0".equals(f) || "false".equalsIgnoreCase(f));
             }
+            String savedTier = pdc.get(BossKeys.PDC_TIER, PersistentDataType.STRING);
+            if (savedTier != null) {
+                tier = normalizeTier(savedTier);
+            }
         } catch (RuntimeException ex) {
             return null;
         }
@@ -830,7 +1153,8 @@ public final class BossManager {
         if (type == null) {
             return null;
         }
-        double maxHp = config.bossBaseMaxHealth();
+        boolean trueBoss = TIER_TRUE.equals(tier);
+        double maxHp = trueBoss ? config.trueBossMaxHealth() : config.bossBaseMaxHealth();
         try {
             AttributeInstance attr = entity.getAttribute(Attribute.MAX_HEALTH);
             if (attr != null && attr.getValue() > 0.0) {
@@ -841,9 +1165,10 @@ public final class BossManager {
         }
         Location at = entity.getLocation();
         ActiveBoss b = new ActiveBoss(UUID.randomUUID(), type, entity, 1.0, source, dropReward,
-                Math.max(1.0, maxHp), at == null ? null : at.clone());
+                Math.max(1.0, maxHp), at == null ? null : at.clone(), tier);
         b.lastCombatTick = Bukkit.getCurrentTick();
-        plugin.getLogger().info("RoyMob 보스 PDC 복원: " + type.id() + " source=" + source + " dropReward=" + dropReward);
+        plugin.getLogger().info("RoyMob 보스 PDC 복원: " + type.id() + " tier=" + tier + " source=" + source
+                + " dropReward=" + dropReward);
         return b;
     }
 
@@ -872,121 +1197,6 @@ public final class BossManager {
             }
         }
         return null;
-    }
-
-    /**
-     * 0.2.2: 보스 처치 보상 지급 — drop.mode(inventory|ground) 에 따라 지급하고,
-     * 어느 경우든 채팅 안내 + 사운드/반짝임을 보냅니다. killer 가 없으면 바닥 드롭(유실 0).
-     */
-    private void grantBossReward(ActiveBoss b, ItemStack material, Location loc, Player recipient) {
-        String materialId = config.bossMaterialId(b.type);
-        // 메시지에는 장식 이모지(⚡·❄·🔥·🪨)를 뺀 재료 이름만 사용 — 예: "뇌신의 정수 x1"
-        String materialPlain = Msg.plain(config.materialName(materialId), Map.of()).replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
-        int amount = material.getAmount();
-        boolean groundMode = config.dropModeGround();
-        if (groundMode || recipient == null) {
-            dropRewardOnGround(material, loc);
-            String tpl = Msg.template(plugin, "boss-reward-ground",
-                    "<gold>🎁 보스 재료가 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>");
-            Component msg = Msg.parse(tpl, Map.of(
-                    "material", materialPlain,
-                    "amount", String.valueOf(amount),
-                    "x", String.valueOf(loc.getBlockX()),
-                    "y", String.valueOf(loc.getBlockY()),
-                    "z", String.valueOf(loc.getBlockZ())));
-            List<Player> targets = recipient != null ? List.of(recipient) : playersNear(loc, 48.0);
-            for (Player p : targets) {
-                try {
-                    p.sendMessage(msg);
-                    p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.2f);
-                } catch (RuntimeException ignored) {
-                    // 무시
-                }
-            }
-            if (targets.isEmpty()) {
-                plugin.getLogger().info("RoyMob 보스 보상 바닥 드롭: " + materialPlain + " x" + amount
-                        + " (" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")");
-            }
-            return;
-        }
-        boolean pending = false;
-        boolean delivered = false;
-        boolean coreHandled = false;
-        if (Bukkit.getPluginManager().getPlugin("RoyCore") != null) {
-            try {
-                RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
-                if (core != null && core.getAttendanceService() != null) {
-                    var attendance = core.getAttendanceService();
-                    int before = attendance.getPendingCount(recipient.getUniqueId());
-                    boolean ok = attendance.grantItemsSafely(recipient, List.of(material.clone()), "roymob:boss-drop");
-                    int after = attendance.getPendingCount(recipient.getUniqueId());
-                    if (ok) {
-                        coreHandled = true;
-                        if (after > before) {
-                            pending = true;
-                        } else {
-                            delivered = true;
-                        }
-                    }
-                }
-            } catch (RuntimeException | LinkageError ignored) {
-                coreHandled = false;
-            }
-        }
-        if (!coreHandled) {
-            try {
-                Map<Integer, ItemStack> leftover = recipient.getInventory().addItem(material.clone());
-                int leftoverAmount = 0;
-                if (leftover != null) {
-                    for (ItemStack rest : leftover.values()) {
-                        leftoverAmount += rest.getAmount();
-                    }
-                }
-                if (leftoverAmount <= 0) {
-                    delivered = true;
-                } else if (leftoverAmount < amount) {
-                    for (ItemStack rest : leftover.values()) {
-                        dropRewardOnGround(rest, loc);
-                    }
-                    delivered = true; // 일부는 인벤토리 · 남은 건 바닥 드롭(유실 0)
-                } else {
-                    delivered = false; // 하나도 못 넣음 — 아래에서 바닥 드롭 1회 + 바닥 드롭 메시지
-                }
-            } catch (RuntimeException ignored) {
-                delivered = false;
-            }
-        }
-        if (!delivered && !pending) {
-            // 모든 경로 실패 — 바닥 드롭으로 유실 0 보장
-            dropRewardOnGround(material, loc);
-            String tpl = Msg.template(plugin, "boss-reward-ground",
-                    "<gold>🎁 보스 재료가 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>");
-            try {
-                recipient.sendMessage(Msg.parse(tpl, Map.of(
-                        "material", materialPlain, "amount", String.valueOf(amount),
-                        "x", String.valueOf(loc.getBlockX()), "y", String.valueOf(loc.getBlockY()),
-                        "z", String.valueOf(loc.getBlockZ()))));
-            } catch (RuntimeException ignored) {
-                // 무시
-            }
-            return;
-        }
-        String key = pending ? "boss-reward-pending" : "boss-reward-received";
-        String fallback = pending
-                ? "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow>"
-                : "<green>🎁 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>";
-        String tpl = Msg.template(plugin, key, fallback);
-        Component msg = Msg.parse(tpl, Map.of("material", materialPlain, "amount", String.valueOf(amount)));
-        try {
-            recipient.sendMessage(msg);
-            recipient.playSound(recipient.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
-            if (recipient.getWorld() != null) {
-                recipient.getWorld().spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER,
-                        recipient.getLocation().add(0, 1.0, 0), 16, 0.4, 0.4, 0.4, 0.0);
-            }
-        } catch (RuntimeException ignored) {
-            // 무시
-        }
     }
 
     private static void dropRewardOnGround(ItemStack material, Location loc) {
@@ -1021,7 +1231,14 @@ public final class BossManager {
                 }
             }
             if (type == BossType.NIVEA) {
-                double amount = config.patternValue("ice-spear-damage", 6.0) * config.damageMultiplier() * scale;
+                double pScale = 1.0;
+                for (ActiveBoss nb : active.values()) {
+                    if (nb.type == type && nb.entity != null && nb.entity.isValid()) {
+                        pScale = nb.patternDamageScale(config);
+                        break;
+                    }
+                }
+                double amount = config.patternValue("ice-spear-damage", 6.0) * config.damageMultiplier() * scale * pScale;
                 try {
                     player.damage(amount);
                 } catch (RuntimeException ignored) {
@@ -1163,7 +1380,7 @@ public final class BossManager {
             BossBar bar = b.bars.get(e.getKey());
             Component title = bossBarTitle(b, dist);
             if (bar == null) {
-                bar = BossBar.bossBar(title, progress, config.bossBarColor(b.type), BossBar.Overlay.PROGRESS);
+                bar = BossBar.bossBar(title, progress, config.bossBarColor(b.type, b.isTrueBoss()), BossBar.Overlay.PROGRESS);
                 b.bars.put(e.getKey(), bar);
                 b.viewers.add(e.getKey());
                 try {
@@ -1206,7 +1423,8 @@ public final class BossManager {
 
     /** 0.2.1: 보스바 제목 + 플레이어별 거리 접미사(예: {@code … [42m]}). */
     private Component bossBarTitle(ActiveBoss b, double distance) {
-        Component base = Msg.parse(config.bossBarTitle(b.type), Map.of());
+        String rawTitle = config.bossBarTitle(b.type, b.isTrueBoss());
+        Component base = Msg.parse(rawTitle, Map.of());
         if (!config.bossbarShowDistance()) {
             return base;
         }

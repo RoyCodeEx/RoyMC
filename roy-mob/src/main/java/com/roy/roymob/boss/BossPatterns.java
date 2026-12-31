@@ -84,7 +84,7 @@ public final class BossPatterns {
         if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
             return;
         }
-        double amount = base * config.damageMultiplier() * b.attackScale(config);
+        double amount = base * config.damageMultiplier() * b.attackScale(config) * b.patternDamageScale(config);
         try {
             p.damage(amount, b.entity);
         } catch (RuntimeException ex) {

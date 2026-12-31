@@ -2,6 +2,7 @@ package com.roy.royrpg.mob;
 
 import java.util.List;
 import java.util.UUID;
+import com.roy.royrpg.RoyRPGPlugin;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -81,6 +82,50 @@ public final class RoyMobHook {
             return RoyMobBridge.spawnBoss(bossId, location, multiplier, source, dropReward);
         } catch (RuntimeException | LinkageError ex) {
             return null;
+        }
+    }
+
+    /**
+     * 0.14.4: 등급 지정 소환 — {@code tier} 가 "true" 면 진(眞) 보스(RoyMob 0.3.0+).
+     * 구버전 RoyMob(오버로드 없음) · 미설치 · 오류 시 null (호출부에서 안내).
+     */
+    public static UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward, String tier) {
+        if (!available() || bossId == null) {
+            return null;
+        }
+        try {
+            return RoyMobBridge.spawnBoss(bossId, location, multiplier, source, dropReward, tier);
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    /** 0.14.4: 진(眞) 보스 표시 이름(색 제거) — 구버전 RoyMob 이면 일반 이름으로 폴백. */
+    public static String trueBossPlainName(String bossId) {
+        if (!available() || bossId == null) {
+            return "";
+        }
+        try {
+            String name = RoyMobBridge.bossPlainName(bossId, true);
+            return name == null || name.isBlank() ? bossPlainName(bossId) : name;
+        } catch (RuntimeException | LinkageError ex) {
+            return bossPlainName(bossId);
+        }
+    }
+
+    /**
+     * 0.14.4: RoyMob 0.3.0 이 진(眞) 보스 확정 보상(0강 에고 무기) · 일반 보스 각성석을 만들 수 있도록
+     * EgoRewardApi 서비스를 등록합니다. RoyMob 미설치 시에는 Registrar 클래스 자체를 로드하지 않습니다.
+     */
+    public static boolean registerEgoRewardService(RoyRPGPlugin plugin) {
+        if (!available() || plugin == null) {
+            return false;
+        }
+        try {
+            return RoyMobBridge.registerEgoRewardService(plugin);
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().warning("RoyMob EgoRewardApi 서비스 등록 중 오류 — " + ex);
+            return false;
         }
     }
 

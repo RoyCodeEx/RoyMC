@@ -153,6 +153,7 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.14.4 config-version 23 (0.14.3의 config-version 22는 config-v0.14.3.bak.yml로 백업 후 교체 — wave.leash.* · wave.party-hp-multiplier / party-atk-multiplier · wave.drops.elite-horn-chance 0.05 · boss-horn-chance 0.30 · wave-started 메시지 배율 표시 · DB 변경 없음).
      * 0.14.3 config-version 22 (0.14.2의 config-version 21은 config-v0.14.2.bak.yml로 백업 후 교체 — xp-bossbar.hide-during-boss · special.elite.visual.* · special.elite.return-scroll-chance · DB 변경 없음).
      * 0.14.2 config-version 21 (0.14.1의 config-version 20은 config-v0.14.1.bak.yml로 백업 후 교체 — quests.daily.reroll-limit 기본 2 · quest-reroll-success/used 메시지 갱신 · DB 변경 없음).
      * 0.14.1 config-version 20 (0.14.0의 config-version 19는 config-v0.14.0.bak.yml로 백업 후 교체 — ego.enhance.material-mode · ego.weapons.<id>.boss-material-id · 새 메시지 ego-enhance-need-material/ego-enhance-wrong-material/ego-enhance-wrong-stone-tier).
@@ -171,7 +172,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 22;
+    public static final int CURRENT_CONFIG_VERSION = 23;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -324,6 +325,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
         // 0.11.0: 빙월궁 화살 불필요 자체 무한 + 얼음 화살 착탄 · 진천 보조손 봉인
         egoFrostBowService = new com.roy.royrpg.ego.EgoFrostBowService(this, egoService, egoSkills);
         egoJincheonService = new com.roy.royrpg.ego.EgoJincheonService(this, egoService);
+        // 0.14.4: RoyMob 0.3.0 진(眞) 보스 확정 보상(0강 에고 무기) · 일반 보스 각성석 확률 드랍용 EgoRewardApi 등록
+        //          RoyMob 은 소프트 의존이라 RoyRPG 다음에 활성화될 수 있음 → 다음 틱부터 준비될 때까지 재시도
+        //          (RoyMob 미설치 시 Registrar/EgoRewardApi 클래스 자체를 로드하지 않아 안전)
+        registerEgoRewardWhenReady();
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
         getServer().getPluginManager().registerEvents(rootService, this);
@@ -530,8 +535,32 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 }
             }
         } finally {
+            try {
+                getServer().getServicesManager().unregisterAll(this);
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
             instance = null;
         }
+    }
+
+    /**
+     * 0.14.4: RoyMob 0.3.0 이 서비스하는 {@code RoyMobApi} 가 준비되는 즉시 {@code EgoRewardApi} 구현을 등록합니다.
+     * softdepend 특성상 RoyRPG 가 RoyMob 보다 먼저 활성화될 수 있어 1틱 뒤부터 10틱 간격으로 최대 40회(약 20초) 재시도합니다.
+     */
+    private void registerEgoRewardWhenReady() {
+        final int[] tries = {0};
+        getServer().getScheduler().runTaskTimer(this, task -> {
+            tries[0]++;
+            boolean done = com.roy.royrpg.mob.RoyMobHook.registerEgoRewardService(this);
+            boolean absent = getServer().getPluginManager().getPlugin("RoyMob") == null;
+            if (done || absent || tries[0] >= 40) {
+                task.cancel();
+                if (done) {
+                    getLogger().info("RoyMob EgoRewardApi 서비스 등록 완료 (진(眞) 보스 확정 보상 · 일반 보스 각성석)");
+                }
+            }
+        }, 1L, 10L);
     }
 
     private void registerCommand(String name, org.bukkit.command.TabExecutor executor) {
@@ -679,6 +708,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 19 ? "config-v0.14.0.bak.yml"
                 : version == 20 ? "config-v0.14.1.bak.yml"
                 : version == 21 ? "config-v0.14.2.bak.yml"
+                : version == 22 ? "config-v0.14.3.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {

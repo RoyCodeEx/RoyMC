@@ -33,6 +33,21 @@ public interface RoyMobApi {
      */
     UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward);
 
+    /**
+     * 0.3.0: 등급을 지정해 보스를 소환합니다.
+     *
+     * @param tier {@code "true"} = 진(眞) 보스(HP 1024 · 공격력 24 · 방어 14 · SCALE 3.0 · 패턴 주기 34틱 · 피해 ×1.35 ·
+     *             DARK_PURPLE 발광 · 보라 보스바 · 2배 오라 · 확정 에고 무기 보상) · 그 외({@code "normal"}) = 기존 일반 보스.
+     * @return 소환된 엔티티 UUID (실패 시 null)
+     */
+    UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward, String tier);
+
+    /** 0.3.0: 보스 표시 이름(색 제거) — {@code trueBoss} 면 진(眞) 보스 이름(예: {@code [진] 염화의 군주 이그니스}). */
+    String bossPlainName(String bossId, boolean trueBoss);
+
+    /** 0.3.0: 이 활성 보스의 등급("true"/"normal"), 없으면 null. */
+    String bossTier(UUID entityId);
+
     /** 활성 보스를 엔티티 UUID 로 제거합니다. */
     boolean removeBoss(UUID entityId);
 
@@ -61,7 +76,6 @@ public interface RoyMobApi {
 
     /** 보스 표시 이름(색 제거). */
     String bossPlainName(String bossId);
-
     /** 에고 무기 ID 의 전용 강화재료를 주는 보스 ID (flame_sword→ignis · jincheon→gigantos · thunder_axe→ragnar · frost_bow→nivea · god_eater→null). */
     String materialForEgoWeapon(String egoId);
 

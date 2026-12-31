@@ -34,6 +34,18 @@ final class RoyMobBridge {
         return api == null ? null : api.spawnBoss(bossId, location, multiplier, source, dropReward);
     }
 
+    /** 0.14.4: 등급 지정 소환 ("true" = 진(眞) 보스) — 구버전 RoyMob 이면 AbstractMethodError → 호출부에서 null 처리. */
+    static UUID spawnBoss(String bossId, Location location, double multiplier, String source, boolean dropReward, String tier) {
+        RoyMobApi api = api();
+        return api == null ? null : api.spawnBoss(bossId, location, multiplier, source, dropReward, tier);
+    }
+
+    /** 0.14.4: 진(眞) 보스 표시 이름(색 제거) — 구버전 RoyMob 이면 AbstractMethodError → 호출부에서 폴백. */
+    static String bossPlainName(String bossId, boolean trueBoss) {
+        RoyMobApi api = api();
+        return api == null ? null : api.bossPlainName(bossId, trueBoss);
+    }
+
     static boolean removeBoss(UUID entityId) {
         RoyMobApi api = api();
         return api != null && api.removeBoss(entityId);
@@ -125,5 +137,10 @@ final class RoyMobBridge {
     static boolean isBossBarVisibleTo(UUID playerUuid) {
         RoyMobApi api = api();
         return api != null && playerUuid != null && api.isBossBarVisibleTo(playerUuid);
+    }
+
+    /** 0.14.4: RoyMob 0.3.0 EgoRewardApi 서비스 등록 — RoyMob 이 있을 때만 이 메서드가 호출됩니다. */
+    static boolean registerEgoRewardService(com.roy.royrpg.RoyRPGPlugin plugin) {
+        return com.roy.royrpg.mob.RoyMobEgoRewardRegistrar.register(plugin);
     }
 }

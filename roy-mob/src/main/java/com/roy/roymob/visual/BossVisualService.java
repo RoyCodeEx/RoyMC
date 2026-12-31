@@ -59,6 +59,9 @@ public final class BossVisualService {
     /** 0.2.1: 붉은 빛기둥 DUST 색 rgb(255, 45, 45). */
     public static final int HIGHLIGHT_PILLAR_RGB = 0xFF2D2D;
     public static final Color HIGHLIGHT_PILLAR_COLOR = Color.fromRGB(HIGHLIGHT_PILLAR_RGB);
+    /** 0.3.0: 진(眞) 보스 빛기둥 DUST 색 rgb(155, 48, 255) = 0x9B30FF (보라색). */
+    public static final int TRUE_BOSS_PILLAR_RGB = 0x9B30FF;
+    public static final Color TRUE_BOSS_PILLAR_COLOR = Color.fromRGB(TRUE_BOSS_PILLAR_RGB);
     /** 0.2.1: 빛기둥 시작 높이(발밑 + 2블록). */
     public static final double HIGHLIGHT_PILLAR_START_Y = 2.0;
     /** 0.2.1: 빛기둥 끝 높이(발밑 + 10블록). */
@@ -91,15 +94,18 @@ public final class BossVisualService {
     private static final class VisualState {
         final UUID bossId;
         final BossType type;
+        /** 0.3.0: 진(眞) 보스 여부 — DARK_PURPLE 발광 · 보라 빛기둥 · 2배 화려한 오라. */
+        final boolean trueBoss;
         final List<UUID> displays = new ArrayList<>();
         /** 0.2.1: 발광 윤곽선을 등록한 팀 이름(적용 안 함이면 null). */
         String glowTeam;
         /** 0.2.1: setGlowing(true) 를 적용했는지. */
         boolean glowingApplied;
 
-        VisualState(UUID bossId, BossType type) {
+        VisualState(UUID bossId, BossType type, boolean trueBoss) {
             this.bossId = bossId;
             this.type = type;
+            this.trueBoss = trueBoss;
         }
     }
 
@@ -109,10 +115,16 @@ public final class BossVisualService {
     private final Map<UUID, VisualState> states = new LinkedHashMap<>();
     private final Map<String, Long> auraPulsesByType = new LinkedHashMap<>();
     private final Map<String, Long> auraParticleCallsByType = new LinkedHashMap<>();
+    /** 0.3.0: 종류별 누적 파티클 개수(count 합) — 진(眞) 보스 2배 오라 검증용. */
+    private final Map<String, Long> auraParticleAmountByType = new LinkedHashMap<>();
+    /** 0.3.0: 등급별 오라 파티클 개수 — 키 "<typeId>:normal" / "<typeId>:true". */
+    private final Map<String, Long> auraParticleAmountByTier = new LinkedHashMap<>();
     private BukkitTask task;
     private long ticks;
     private long auraPulses;
     private long highlightPillarPulses;
+    /** 0.3.0: 진(眞) 보스 보라 빛기둥 펄스 누적 수. */
+    private long highlightTruePillarPulses;
     private long highlightPillarParticleCalls;
     private long highlightGlowApplied;
 
@@ -123,6 +135,9 @@ public final class BossVisualService {
         for (BossType type : BossType.values()) {
             auraPulsesByType.put(type.id(), 0L);
             auraParticleCallsByType.put(type.id(), 0L);
+            auraParticleAmountByType.put(type.id(), 0L);
+            auraParticleAmountByTier.put(type.id() + ":normal", 0L);
+            auraParticleAmountByTier.put(type.id() + ":true", 0L);
         }
     }
 
@@ -171,7 +186,7 @@ public final class BossVisualService {
             return;
         }
         UUID id = boss.entityId();
-        VisualState st = new VisualState(id, boss.type());
+        VisualState st = new VisualState(id, boss.type(), boss.isTrueBoss());
         states.put(id, st);
         // 0.2.1: 발광 윤곽선 — 장비 설정과 무관하게 적용 (visual.highlight.glowing)
         if (config.visualHighlightGlowing()) {
@@ -227,8 +242,8 @@ public final class BossVisualService {
         if (board == null) {
             return;
         }
-        var color = config.visualHighlightColor();
-        String teamName = highlightTeamName(config.visualHighlightColorName());
+        var color = st.trueBoss ? config.trueBossGlowColor() : config.visualHighlightColor();
+        String teamName = highlightTeamName(st.trueBoss ? config.trueBossGlowColorName() : config.visualHighlightColorName());
         Team team = board.getTeam(teamName);
         if (team == null) {
             try {
@@ -471,14 +486,14 @@ public final class BossVisualService {
             }
             if (auraPulse) {
                 try {
-                    emitAura(st.type, living);
+                    emitAura(st.type, living, st.trueBoss);
                 } catch (RuntimeException ignored) {
                     // 무시
                 }
             }
             if (pillarPulse) {
                 try {
-                    emitHighlightPillar(living);
+                    emitHighlightPillar(living, st.trueBoss);
                 } catch (RuntimeException ignored) {
                     // 무시
                 }
@@ -491,13 +506,14 @@ public final class BossVisualService {
      * {@code DUST}(rgb 255,45,45 · size 1.6)를 띄워 야외에서도 보스 위치를 한눈에 찾게 합니다.
      * 순수 파티클만 사용(블록 변경·화재 없음).
      */
-    private void emitHighlightPillar(LivingEntity boss) {
+    private void emitHighlightPillar(LivingEntity boss, boolean trueBoss) {
         Location loc = boss.getLocation();
         World world = loc.getWorld();
         if (world == null) {
             return;
         }
-        Particle.DustOptions dust = new Particle.DustOptions(HIGHLIGHT_PILLAR_COLOR, HIGHLIGHT_PILLAR_DUST_SIZE);
+        Color color = trueBoss ? Color.fromRGB(config.trueBossPillarRgb()) : HIGHLIGHT_PILLAR_COLOR;
+        Particle.DustOptions dust = new Particle.DustOptions(color, HIGHLIGHT_PILLAR_DUST_SIZE);
         double baseX = loc.getX();
         double baseY = loc.getY();
         double baseZ = loc.getZ();
@@ -506,10 +522,14 @@ public final class BossVisualService {
             highlightPillarParticleCalls++;
         }
         highlightPillarPulses++;
+        if (trueBoss) {
+            highlightTruePillarPulses++;
+        }
     }
 
-    /** 보스 1마리 오라 1펄스 — 종류별 파티클(전부 순수 파티클, 블록 변경·화재 없음). */
-    private void emitAura(BossType type, LivingEntity boss) {
+    /** 보스 1마리 오라 1펄스 — 종류별 파티클(전부 순수 파티클, 블록 변경·화재 없음).
+     * 0.3.0: 진(眞) 보스는 기존 속성 파티클을 2배(count ×2)로 뿌리고 DRAGON_BREATH + WITCH 를 더합니다. */
+    private void emitAura(BossType type, LivingEntity boss, boolean trueBoss) {
         Location loc = boss.getLocation();
         World world = loc.getWorld();
         if (world == null) {
@@ -517,44 +537,69 @@ public final class BossVisualService {
         }
         double r = Math.max(0.8, Math.min(6.0, boss.getWidth() * 0.55)); // 발밑 링 반경 (스케일 반영)
         double h = Math.max(1.0, boss.getHeight());                       // 키 (스케일 반영)
+        int mul = trueBoss ? 2 : 1;
         int calls = 0;
+        int amount = 0;
         switch (type) {
             case IGNIS -> {
-                world.spawnParticle(Particle.FLAME, loc.clone().add(0, 0.3, 0), 10,
+                world.spawnParticle(Particle.FLAME, loc.clone().add(0, 0.3, 0), 10 * mul,
                         r * 0.7, 0.25, r * 0.7, 0.02);
-                world.spawnParticle(Particle.LAVA, loc.clone().add(0, h * 0.35, 0), 3,
+                world.spawnParticle(Particle.LAVA, loc.clone().add(0, h * 0.35, 0), 3 * mul,
                         r * 0.5, h * 0.25, r * 0.5, 0.0);
-                world.spawnParticle(Particle.LARGE_SMOKE, loc.clone().add(0, h * 0.55, 0), 5,
+                world.spawnParticle(Particle.LARGE_SMOKE, loc.clone().add(0, h * 0.55, 0), 5 * mul,
                         r * 0.6, h * 0.2, r * 0.6, 0.01);
                 calls = 3;
+                amount = 18 * mul;
             }
             case GIGANTOS -> {
-                world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.2, 0), 14,
+                world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.2, 0), 14 * mul,
                         r * 0.8, 0.15, r * 0.8, 0.0, new Particle.DustOptions(Color.fromRGB(0xD6B25E), 1.5f));
-                world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.15, 0), 10,
+                world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.15, 0), 10 * mul,
                         r * 0.9, 0.1, r * 0.9, 0.0, new Particle.DustOptions(Color.fromRGB(0x8B6B3B), 2.0f));
-                world.spawnParticle(Particle.BLOCK, loc.clone().add(0, 0.2, 0), 8,
+                world.spawnParticle(Particle.BLOCK, loc.clone().add(0, 0.2, 0), 8 * mul,
                         r * 0.7, 0.2, r * 0.7, 0.0, Material.COARSE_DIRT.createBlockData());
                 calls = 3;
+                amount = 32 * mul;
             }
             case RAGNAR -> {
-                world.spawnParticle(Particle.ELECTRIC_SPARK, loc.clone().add(0, h * 0.4, 0), 10,
+                world.spawnParticle(Particle.ELECTRIC_SPARK, loc.clone().add(0, h * 0.4, 0), 10 * mul,
                         r * 0.7, h * 0.3, r * 0.7, 0.05);
-                world.spawnParticle(Particle.DUST, loc.clone().add(0, h * 0.45, 0), 10,
+                world.spawnParticle(Particle.DUST, loc.clone().add(0, h * 0.45, 0), 10 * mul,
                         r * 0.6, h * 0.3, r * 0.6, 0.0, new Particle.DustOptions(Color.fromRGB(0x7CE8FF), 1.2f));
                 calls = 2;
+                amount = 20 * mul;
             }
             case NIVEA -> {
-                world.spawnParticle(Particle.SNOWFLAKE, loc.clone().add(0, h * 0.35, 0), 12,
+                world.spawnParticle(Particle.SNOWFLAKE, loc.clone().add(0, h * 0.35, 0), 12 * mul,
                         r * 0.7, h * 0.3, r * 0.7, 0.02);
-                world.spawnParticle(Particle.END_ROD, loc.clone().add(0, h * 0.4, 0), 3,
+                world.spawnParticle(Particle.END_ROD, loc.clone().add(0, h * 0.4, 0), 3 * mul,
                         r * 0.5, h * 0.25, r * 0.5, 0.0);
                 calls = 2;
+                amount = 15 * mul;
             }
+        }
+        if (trueBoss) {
+            // 0.3.0: 진(眞) 보스 전역 2종 추가 — 보라 드래곤 브레스(Float 데이터 필수) + 마녀 파티클
+            try {
+                world.spawnParticle(Particle.DRAGON_BREATH, loc.clone().add(0, h * 0.45, 0), 12,
+                        r * 0.7, h * 0.35, r * 0.7, 0.03, 1.0f);
+            } catch (RuntimeException ignored) {
+                // 파티클 데이터 미지원 환경 — 무시하고 나머지 오라만
+            }
+            try {
+                world.spawnParticle(Particle.WITCH, loc.clone().add(0, h * 0.5, 0), 10,
+                        r * 0.75, h * 0.3, r * 0.75, 0.02);
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+            calls += 2;
+            amount += 22;
         }
         auraPulses++;
         auraPulsesByType.merge(type.id(), 1L, Long::sum);
         auraParticleCallsByType.merge(type.id(), (long) calls, Long::sum);
+        auraParticleAmountByType.merge(type.id(), (long) amount, Long::sum);
+        auraParticleAmountByTier.merge(type.id() + (trueBoss ? ":true" : ":normal"), (long) amount, Long::sum);
     }
 
     // ------------------------------------------------------------------
@@ -604,6 +649,27 @@ public final class BossVisualService {
     /** 0.2.1 진단용: 빛기둥 펄스 횟수(보스 1마리당 1펄스 = 1). */
     public long highlightPillarPulses() {
         return highlightPillarPulses;
+    }
+
+    /** 0.3.0 진단용: 진(眞) 보스 보라 빛기둥 펄스 횟수. */
+    public long highlightTruePillarPulses() {
+        return highlightTruePillarPulses;
+    }
+
+    /** 0.3.0 진단용: 종류별 누적 오라 파티클 개수(count 합 · 진(眞) 보스는 2배+추가). */
+    public long auraParticleAmount(BossType type) {
+        return auraParticleAmountByType.getOrDefault(type.id(), 0L);
+    }
+
+    /** 0.3.0 진단용: 등급별 누적 오라 파티클 개수(\"<id>:normal\" · \"<id>:true\"). */
+    public long auraParticleAmount(BossType type, boolean trueBoss) {
+        return auraParticleAmountByTier.getOrDefault(type.id() + (trueBoss ? ":true" : ":normal"), 0L);
+    }
+
+    /** 0.3.0 진단용: 이 보스(엔티티 UUID)가 등록된 발광 팀 이름 — 진(眞) 보스는 roymob_boss_dpur. */
+    public boolean isTrueBossVisual(UUID bossId) {
+        VisualState st = states.get(bossId);
+        return st != null && st.trueBoss;
     }
 
     /** 0.2.1 진단용: 빛기둥 spawnParticle 호출 횟수(1펄스당 17회 — 2..10블록 · 0.5 간격). */

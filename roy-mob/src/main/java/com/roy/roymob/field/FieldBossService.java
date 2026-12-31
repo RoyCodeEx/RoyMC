@@ -41,6 +41,8 @@ public final class FieldBossService {
     private final BossManager bossManager;
     /** 온라인 플레이어 조회 — 자동 검증에서는 가짜 플레이어 목록으로 교체합니다. */
     private volatile Supplier<List<Player>> playerSource = () -> new ArrayList<>(Bukkit.getOnlinePlayers());
+    /** 0.3.0: 진(眞) 보스 승격 확률 롤(0.0~1.0) — 자동 검증에서는 고정값으로 교체할 수 있습니다. */
+    private volatile java.util.function.DoubleSupplier trueBossRoll = () -> ThreadLocalRandom.current().nextDouble();
     private BukkitTask task;
     private long elapsedSeconds;
 
@@ -52,6 +54,29 @@ public final class FieldBossService {
 
     public void setPlayerSource(Supplier<List<Player>> source) {
         this.playerSource = source == null ? () -> new ArrayList<>(Bukkit.getOnlinePlayers()) : source;
+    }
+
+    /** 0.3.0: 진(眞) 보스 승격 확률 롤 교체(자동 검증용 · null 이면 기본 ThreadLocalRandom). */
+    public void setTrueBossRoll(java.util.function.DoubleSupplier roll) {
+        this.trueBossRoll = roll == null ? () -> ThreadLocalRandom.current().nextDouble() : roll;
+    }
+
+    /** 0.3.0: 필드 보스 1마리를 진(眞) 보스로 승격할지 — field-boss.true-boss-chance(기본 0.15) 확률. */
+    public boolean rollTrueBoss() {
+        double chance = config.fieldTrueBossChance();
+        if (chance <= 0.0) {
+            return false;
+        }
+        if (chance >= 1.0) {
+            return true;
+        }
+        double roll;
+        try {
+            roll = trueBossRoll.getAsDouble();
+        } catch (RuntimeException ex) {
+            roll = ThreadLocalRandom.current().nextDouble();
+        }
+        return roll < chance;
     }
 
     public void start() {
@@ -226,8 +251,13 @@ public final class FieldBossService {
         return spawnFieldBoss(type, spot, biomeKey);
     }
 
-    /** 지정 좌표에 필드 보스 1마리를 소환하고 알림을 보냅니다. */
+    /** 지정 좌표에 필드 보스 1마리를 소환하고 알림을 보냅니다 — field-boss.true-boss-chance 확률로 진(眞) 보스 승격. */
     public boolean spawnFieldBoss(BossType type, Location spot, String biomeKey) {
+        return spawnFieldBoss(type, spot, biomeKey, rollTrueBoss() ? BossManager.TIER_TRUE : BossManager.TIER_NORMAL);
+    }
+
+    /** 0.3.0: 등급 지정 필드 보스 소환(자동 검증 · 확률 고정용) — 진(眞) 보스는 서버 전체 특별 경고 알림을 보냅니다. */
+    public boolean spawnFieldBoss(BossType type, Location spot, String biomeKey, String tier) {
         if (type == null || spot == null || spot.getWorld() == null) {
             return false;
         }
@@ -235,22 +265,33 @@ public final class FieldBossService {
         if (!isWorldAllowed(world)) {
             return false; // 이중 방어선 — Homestead 등 금지 월드에서는 절대 소환하지 않음
         }
-        java.util.UUID uuid = bossManager.spawnBoss(type, spot, config.fieldMultiplier(), BossManager.SOURCE_FIELD, true);
+        String safeTier = BossManager.normalizeTier(tier);
+        boolean trueBoss = BossManager.TIER_TRUE.equals(safeTier);
+        java.util.UUID uuid = bossManager.spawnBoss(type, spot, config.fieldMultiplier(), BossManager.SOURCE_FIELD, true, safeTier);
         if (uuid == null) {
             return false;
         }
         plugin.getLogger().info(Msg.template(plugin, "field-boss-spawn-log",
                         "필드 보스 스폰: {boss} world={world} x={x} y={y} z={z} biome={biome}")
-                .replace("{boss}", type.id())
+                .replace("{boss}", type.id() + (trueBoss ? " (tier=true)" : ""))
                 .replace("{world}", world.getName())
                 .replace("{x}", String.valueOf(spot.getBlockX()))
                 .replace("{y}", String.valueOf(spot.getBlockY()))
                 .replace("{z}", String.valueOf(spot.getBlockZ()))
                 .replace("{biome}", biomeKey == null ? "?" : biomeKey));
         if (config.fieldAnnounce()) {
-            String bossPlain = Msg.plain(config.bossName(type), Map.of());
+            String bossPlain = Msg.plain(config.bossName(type, trueBoss), Map.of());
             String tpl;
-            if (config.fieldAnnounceCoordinates()) {
+            if (trueBoss) {
+                // 0.3.0: 진(眞) 보스 승격 — 서버 전체 특별 경고 알림
+                if (config.fieldAnnounceCoordinates()) {
+                    tpl = Msg.template(plugin, "field-true-boss-spawn",
+                            "<gradient:#c084fc:#7c3aed><bold>💜 [진] 진(眞) 보스 출현!!</bold></gradient> <white>{boss}</white> <gray>— {world} {x}, {z} 부근</gray> <newline><dark_purple>강력한 보스입니다. 각오하고 도전하세요!</dark_purple>");
+                } else {
+                    tpl = Msg.template(plugin, "field-true-boss-spawn-hint",
+                            "<gradient:#c084fc:#7c3aed><bold>💜 [진] 진(眞) 보스 출현!!</bold></gradient> <white>{boss}</white> <gray>— {world} 어딘가 (좌표 힌트: {hint})</gray>");
+                }
+            } else if (config.fieldAnnounceCoordinates()) {
                 tpl = Msg.template(plugin, "field-boss-spawn",
                         "<gradient:#ef4444:#f59e0b><bold>👹 필드 보스 출현!</bold></gradient> <white>{boss}</white> <gray>— {world} {x}, {z} 부근</gray>");
             } else {
@@ -268,6 +309,9 @@ public final class FieldBossService {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 try {
                     p.sendMessage(msg);
+                    if (trueBoss) {
+                        p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_WITHER_SPAWN, 0.9f, 0.8f);
+                    }
                 } catch (RuntimeException ignored) {
                     // 무시
                 }
