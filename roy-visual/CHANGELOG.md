@@ -6,6 +6,25 @@
 
 ---
 
+## 2. 0.2.1 — 에고 5종 고유 스킬 연출 (색·형태·스킬키 구분)
+
+`EgoVisualListener`(0.2.0)의 에고별 단일 파티클 버스트를 **에고 5종 고유 연출**로 확장했습니다. 이벤트 계약(`RoyEgoSkillEvent.getEgoId()/getSkillKey()/getLevel()/getOrigin()`, `RoyEgoEnhanceEvent.isSuccess()`)은 0.12.2 그대로이며 시그니처 변경이 없습니다. 파티클은 시전자 본인에게만 `player.spawnParticle`로 전송하고, 개인 토글(`/royvisual particles on|low|off` → PDC `royvisual:season_particles`)을 그대로 존중합니다(off 0개 · low 각 count의 1/2 최소 1 · on 전체). `getLevel()`(강화 단계 0~5)이 높을수록 count가 커집니다.
+
+| 에고 (`getEgoId()`) | 파티클 | DUST 색 | 스킬키별 형태 |
+|---|---|---|---|
+| `flame_sword` (적염도) | `FLAME` `SOUL_FIRE_FLAME` `LAVA` | `#FF7A1A` `#FFC24A` | `flame_path` 전방 불길(FLAME+SMALL_FLAME) · `flame_whirlwind` 반경 3.0 불길 고리 |
+| `thunder_axe` (천뢰부) | `ELECTRIC_SPARK` `END_ROD` | `#7CE8FF` `#FFFFFF` | `chain_lightning` 전방 지그재그 번개줄기 · `thunder_strike` 낙뢰 기둥 + 반경 3.0 고리 |
+| `frost_bow` (빙월궁) | `SNOWFLAKE` `WHITE_ASH` | `#E0F2FE` `#38BDF8` | `frost_burst` 전방 직선 연발 · `frost_field` 반경 3.0 서리 장판 고리 |
+| `jincheon` (진천) | `CRIT` `SWEEP_ATTACK` `CLOUD` | `#C9A227` `#8A6A12` `#F2F2F2` | `shockwave` 반경 3.5 충격파 고리 + `EXPLOSION` · `cheonbung` 회오리(CLOUD+암금 DUST 나선) |
+| `god_eater` (갓이터) | `SMOKE` `WITCH` `SCULK_SOUL` | `#7B3FE4` `#B47CFF` | `corrosive_slash` 전방 부채꼴 참격(SWEEP_ATTACK) · `devour` 회복 오라(`REVERSE_PORTAL` `HEART` `#E2CCFF`) |
+| 그 외/빈 값 | `CRIT` | — | 0.2.0 폴백 그대로 (`60 + 강화단계×15`, offset 1.2·0.8·1.2, extra 0.06) |
+
+- 강화(`RoyEgoEnhanceEvent`)는 0.2.0 그대로입니다 — 성공 `FIREWORK` · 실패 `SMOKE`, 플레이어 위치 `+1.5`, on 120 / low 40 / off 0.
+- 자동 검증: Paper 26.3 build 278(RoyCore 1.7.3 + RoyRPG 0.12.2 + RoyVisual 0.2.1 + T016Test) **153/153 ALL PASS**, 예외 0건(에고 5종×스킬 10종 시그니처·스킬키 구분, on/low/off/미설정/혼합 토글, 강화, 폴백, 타인 0개, DUST 색상 포함).
+- 버전: `roy-visual/build.gradle.kts` `0.2.0 → 0.2.1`. `RoyRPG` 미설치 단독 로드에서는 0.2.0과 동일하게 `EgoVisualListener`를 등록하지 않습니다.
+
+---
+
 ## 2. 0.2.0 — 에고 스킬·강화 연출
 
 `EgoVisualListener`가 RoyRPG의 에고 이벤트 2종을 받아 발동 순간 1회성 버스트를 추가합니다. RoyRPG의 기존 상시 오라(`EgoAuraService`)·스킬 자체 파티클(`EgoSkillService`)과 겹치지 않게 짧은 버스트만 얹습니다. `RoyVisualPlugin.onEnable()`의 RoyRPG 활성 블록에서 `new EgoVisualListener(this::effectToggle)`로 등록합니다(`RoyRPG` 미설치 단독 로드에서는 등록하지 않음).

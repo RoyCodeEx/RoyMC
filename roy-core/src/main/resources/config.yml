@@ -671,6 +671,14 @@ zones:
   preview:
     height: 10
     step: 2
+  # 1.7.3 경계 벽 미리보기 (/roycore zone show · 생성/확장/이전 자동 · 약 5초간 반짝임)
+  #  - 4면 벽: 플레이어 Y 기준 ±half-height칸, 모서리 기둥: baseY+pillar-top칸까지 솟아 Y 무제한 보호를 표시
+  #  - step: 테두리를 따라 파티클을 놓는 간격(블록) · cooldown-ms: 수동 show 쿨타임(자동 표시는 항상 실행)
+  boundary:
+    half-height: 4
+    pillar-top: 8
+    step: 2
+    cooldown-ms: 2000
 
 # ------------------------------------------------------------
 # 메시지 (MiniMessage)
@@ -864,7 +872,7 @@ messages:
   # ---- 1.7.0 개인 구역 보호 (/roycore zone) ----
   roycore-help-12: "<yellow>/roycore zone [create|wand|pos1|pos2|move|expand|setentrance|ticket|delete|admin]</yellow> <dark_gray>-</dark_gray> <gray>개인 구역 보호 (내 구역 GUI는 /roycore zone)</gray>"
   info-zones: "<gray>개인 구역: <white>{zones}</white></gray>"
-  zone-usage: "<yellow>/roycore zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|admin]</yellow>"
+  zone-usage: "<yellow>/roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|admin]</yellow>"
   zone-help-1: "<yellow>/roycore zone</yellow> <dark_gray>-</dark_gray> <gray>내 구역 GUI 열기 (없으면 구역 만들기 화면)</gray>"
   zone-help-2: "<yellow>/roycore zone wand</yellow> <dark_gray>-</dark_gray> <gray>지정 막대 받기 (좌클릭 1번 · 우클릭 2번 꼭짓점)</gray>"
   zone-help-3: "<yellow>/roycore zone create</yellow> <dark_gray>-</dark_gray> <gray>선택한 2점(중앙 기준 기본 크기)으로 구역 생성</gray>"
@@ -874,7 +882,7 @@ messages:
   zone-help-7: "<yellow>/roycore zone move</yellow> <dark_gray>-</dark_gray> <gray>선택한 자리로 구역 이전 (확장 크기 유지)</gray>"
   zone-help-8: "<yellow>/roycore zone delete confirm</yellow> <dark_gray>-</dark_gray> <gray>구역 삭제 (확인 단계)</gray>"
   zone-help-9: "<yellow>/roycore zone admin</yellow> <dark_gray>-</dark_gray> <gray>OP 관리자 설정 GUI (기본값·한도·전체 구역 강제 삭제)</gray>"
-  zone-help-10: "<yellow>/roycore zone pos1 | pos2 | preview | info | members | visitors | help</yellow>"
+  zone-help-10: "<yellow>/roycore zone pos1 | pos2 | preview | show | info | members | visitors | help</yellow> <dark_gray>(show: 내/방문 중 구역 경계 5초 미리보기)</dark_gray>"
   zone-created: "<green>개인 구역을 만들었습니다!</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"
   zone-world-not-allowed: "<red>이 월드({world})에서는 구역을 만들 수 없습니다.</red> <gray>가능한 월드: {worlds}</gray>"
   zone-selection-missing: "<red>먼저 1번·2번 꼭짓점을 지정하세요.</red> <gray>/roycore zone wand 로 지정 막대를 받을 수 있습니다.</gray>"
@@ -904,6 +912,8 @@ messages:
   zone-pos-too-large-hint: "<yellow>선택 영역이 기준 크기({size}칸)를 넘습니다.</yellow> <gray>선택: X {xLen}칸 × Z {zLen}칸</gray>"
   zone-wand-given: "<green>구역 지정 막대를 받았습니다.</green> <gray>좌클릭=1번 꼭짓점 · 우클릭=2번 꼭짓점 · Y는 무시되고 X·Z만 사용됩니다.</gray>"
   zone-preview-done: "<aqua>미리보기 파티클을 표시했습니다.</aqua> <gray>(X {minX}~{maxX} · Z {minZ}~{maxZ})</gray>"
+  zone-boundary-shown: "<aqua>구역 경계를 5초간 표시합니다.</aqua> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size} · Y 무제한)</gray>"
+  zone-boundary-cooldown: "<yellow>경계 미리보기는 잠시 후 다시 표시할 수 있습니다.</yellow> <gray>({seconds}초 남음)</gray>"
   zone-selection-cleared: "<gray>꼭짓점 선택을 초기화했습니다.</gray>"
   zone-entry-denied: "<red>{owner}님의 구역입니다.</red> <gray>입구로 이동했습니다.</gray>"
   zone-visit-expired: "<red>{owner}님의 구역 방문 시간이 끝났습니다.</red> <gray>입구로 이동했습니다.</gray>"

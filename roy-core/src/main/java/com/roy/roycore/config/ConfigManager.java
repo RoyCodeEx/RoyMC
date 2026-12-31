@@ -18,6 +18,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.7.3도 12 유지 (새 메시지 키 zone-boundary-shown · zone-boundary-cooldown 은 코드 DEFAULT_MESSAGES 기본값으로 동작 —
+     * zones.boundary.* 새 설정도 코드 기본값으로 동작).
      * 1.7.2는 12 유지 (새 메시지 키 shop-block-* · quest-* · vault-move-* 는 코드 DEFAULT_MESSAGES 기본값으로 동작 —
      * 기존 config-version 12 파일을 새로 쓰지 않아도 기능이 그대로 동작합니다).
      * 1.7.0에서 12로 올림 (개인 구역 보호 zones.* · roycore_zones/roycore_zone_* 테이블 · zone-* 메시지, config-version 11 → 12).
@@ -248,6 +250,8 @@ public final class ConfigManager {
             Map.entry("zone-pos-too-large-hint", "<yellow>선택 영역이 기준 크기({size}칸)를 넘습니다.</yellow> <gray>선택: X {xLen}칸 × Z {zLen}칸</gray>"),
             Map.entry("zone-wand-given", "<green>구역 지정 막대를 받았습니다.</green> <gray>좌클릭=1번 꼭짓점 · 우클릭=2번 꼭짓점 · Y는 무시되고 X·Z만 사용됩니다.</gray>"),
             Map.entry("zone-preview-done", "<aqua>미리보기 파티클을 표시했습니다.</aqua> <gray>(X {minX}~{maxX} · Z {minZ}~{maxZ})</gray>"),
+            Map.entry("zone-boundary-shown", "<aqua>구역 경계를 5초간 표시합니다.</aqua> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size} · Y 무제한)</gray>"),
+            Map.entry("zone-boundary-cooldown", "<yellow>경계 미리보기는 잠시 후 다시 표시할 수 있습니다.</yellow> <gray>({seconds}초 남음)</gray>"),
             Map.entry("zone-selection-cleared", "<gray>꼭짓점 선택을 초기화했습니다.</gray>"),
             Map.entry("zone-entry-denied", "<red>{owner}님의 구역입니다.</red> <gray>입구로 이동했습니다.</gray>"),
             Map.entry("zone-visit-expired", "<red>{owner}님의 구역 방문 시간이 끝났습니다.</red> <gray>입구로 이동했습니다.</gray>"),

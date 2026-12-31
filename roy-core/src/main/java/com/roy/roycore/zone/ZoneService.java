@@ -59,6 +59,13 @@ public final class ZoneService {
     /** 미리보기 파티클 간격(틱). */
     public static final long PREVIEW_PERIOD_TICKS = 10L;
 
+    /** 1.7.3 경계 벽 미리보기 지속 시간(틱) — 약 5초. */
+    public static final int BOUNDARY_DURATION_TICKS = 100;
+    /** 1.7.3 경계 벽 미리보기 반짝임 갱신 주기(틱) — 0.5초. */
+    public static final long BOUNDARY_PERIOD_TICKS = 10L;
+    /** 1.7.3 경계 벽 미리보기 기본 쿨타임(ms) — 2초(같은 플레이어 연속 요청 차단). */
+    public static final long BOUNDARY_COOLDOWN_MS = 2000L;
+
     public enum Code {
         SUCCESS,
         WORLD_NOT_ALLOWED,
@@ -84,6 +91,7 @@ public final class ZoneService {
         TICKET_ZONE_GONE,
         TICKET_OWN_ZONE,
         PLAYER_NOT_FOUND,
+        PREVIEW_COOLDOWN,
         DB_ERROR
     }
 
@@ -135,6 +143,7 @@ public final class ZoneService {
             case TICKET_ZONE_GONE -> "zone-ticket-zone-gone";
             case TICKET_OWN_ZONE -> "zone-ticket-own-zone";
             case PLAYER_NOT_FOUND -> "player-not-found";
+            case PREVIEW_COOLDOWN -> "zone-boundary-cooldown";
             case DB_ERROR -> "zone-db-error";
         };
     }
@@ -261,6 +270,8 @@ public final class ZoneService {
     private final Set<UUID> teleportGuards = ConcurrentHashMap.newKeySet();
     /** 미리보기 반복 작업. */
     private final Map<UUID, BukkitTask> previewTasks = new ConcurrentHashMap<>();
+    /** 1.7.3 경계 벽 미리보기 쿨타임: 플레이어 UUID → 마지막 표시 시각(ms). */
+    private final Map<UUID, Long> boundaryLastAt = new ConcurrentHashMap<>();
 
     private BukkitTask expireTask;
 
@@ -405,6 +416,7 @@ public final class ZoneService {
         lastTeleportAt.clear();
         messageThrottle.clear();
         teleportGuards.clear();
+        boundaryLastAt.clear();
     }
 
     private static UUID parseUuid(String raw) {
@@ -980,6 +992,145 @@ public final class ZoneService {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 1.7.3 — 구역 경계 벽 미리보기 (/roycore zone show · 생성/확장/이전 자동)
+    // ------------------------------------------------------------------
+
+    /**
+     * /roycore zone show — 경계를 미리 볼 구역을 고릅니다.
+     * 이 월드의 <b>본인 구역</b>이 있으면 그 구역, 없으면 현재 서 있는 <b>방문 중인 구역</b>을 사용합니다.
+     */
+    public Result showBoundary(Player player) {
+        if (player == null) {
+            return Result.of(Code.NOT_FOUND);
+        }
+        World world = player.getWorld();
+        if (world == null) {
+            return fail(player, Code.NOT_FOUND, Map.of());
+        }
+        Zone zone = zoneOwnedInWorld(player.getUniqueId(), world.getName());
+        if (zone == null) {
+            Location loc = player.getLocation();
+            zone = loc == null ? null : zoneAt(world, loc.getBlockX(), loc.getBlockZ());
+        }
+        if (zone == null) {
+            return fail(player, Code.NOT_FOUND, Map.of());
+        }
+        return showBoundary(player, zone);
+    }
+
+    /** 지정 구역의 X·Z 4면 경계 벽 + 모서리 기둥을 약 5초간 반짝이며 보여 줍니다(쿨타임 적용). */
+    public Result showBoundary(Player player, Zone zone) {
+        if (player == null || zone == null) {
+            return Result.of(Code.NOT_FOUND);
+        }
+        World world = Bukkit.getWorld(zone.world());
+        if (world == null) {
+            return fail(player, Code.SELECTION_WORLD_MISMATCH, Map.of());
+        }
+        UUID id = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        long cooldown = Math.max(0L, plugin.configManager().getLong("zones.boundary.cooldown-ms", BOUNDARY_COOLDOWN_MS));
+        Long last = boundaryLastAt.get(id);
+        if (last != null && cooldown > 0 && now - last < cooldown) {
+            long remainMs = cooldown - (now - last);
+            long seconds = Math.max(1L, (remainMs + 999L) / 1000L);
+            return fail(player, Code.PREVIEW_COOLDOWN, Map.of("seconds", String.valueOf(seconds)));
+        }
+        startBoundaryPreview(player, world, zone.minX(), zone.minZ(), zone.maxX(), zone.maxZ());
+        Map<String, String> ph = boundsPh(zone.world(), zone.minX(), zone.minZ(), zone.maxX(), zone.maxZ(), zone.unlockedSize());
+        plugin.configManager().send(player, "zone-boundary-shown", ph);
+        return Result.ok(ph);
+    }
+
+    /**
+     * 1.7.3 — X·Z 4면 경계 벽(플레이어 Y 기준 ±{@code zones.boundary.half-height}칸)과
+     * 모서리 기둥(위로 {@code zones.boundary.pillar-top}칸까지 솟아 Y 무제한 보호를 표시)을
+     * 약 5초(100틱) 동안 반짝이며 보여 줍니다.
+     *
+     * <ul>
+     *   <li>파티클은 {@code player.spawnParticle} 로 <b>해당 플레이어에게만</b> 전송합니다(서버 전체 브로드캐스트 금지).</li>
+     *   <li>같은 플레이어의 기존 미리보기/경계 태스크는 취소해 중복 실행을 막습니다.</li>
+     *   <li>쿨타임({@code zones.boundary.cooldown-ms}, 기본 2000ms)은 수동 {@code /roycore zone show} 에만 적용되고,
+     *       생성·확장·이전 직후 자동 표시는 항상 실행됩니다(연속 동작이므로 기존 태스크만 교체).</li>
+     * </ul>
+     */
+    public void startBoundaryPreview(Player player, World world, int minX, int minZ, int maxX, int maxZ) {
+        if (player == null || world == null) {
+            return;
+        }
+        UUID id = player.getUniqueId();
+        cancelPreview(id); // 기존 선택 미리보기·경계 미리보기 태스크 중복 취소
+        boundaryLastAt.put(id, System.currentTimeMillis());
+        int baseY = player.getLocation() == null ? 64 : player.getLocation().getBlockY();
+        int totalFrames = (int) Math.max(1L, BOUNDARY_DURATION_TICKS / BOUNDARY_PERIOD_TICKS); // 10프레임 × 10틱 ≈ 5초
+        int[] frame = {0};
+        BukkitTask[] holder = new BukkitTask[1];
+        holder[0] = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (frame[0] >= totalFrames || !player.isOnline()) {
+                cancelPreview(id);
+                return;
+            }
+            drawBoundary(player, world, minX, minZ, maxX, maxZ, baseY, frame[0]);
+            frame[0]++;
+        }, 1L, BOUNDARY_PERIOD_TICKS);
+        previewTasks.put(id, holder[0]);
+    }
+
+    /**
+     * 경계 벽 한 프레임을 그립니다. 반환값은 전송한 파티클 개수(자동 검증용).
+     * 짝수 프레임은 END_ROD, 홀수 프레임(반짝임)은 END_ROD + GLOW 를 섞습니다.
+     */
+    public int drawBoundary(Player player, World world, int minX, int minZ, int maxX, int maxZ, int baseY, int frame) {
+        if (player == null || world == null) {
+            return 0;
+        }
+        int half = Math.max(1, Math.min(16, plugin.configManager().getInt("zones.boundary.half-height", 4)));
+        int pillarTop = Math.max(half + 1, Math.min(24, plugin.configManager().getInt("zones.boundary.pillar-top", 8)));
+        int step = Math.max(1, Math.min(8, plugin.configManager().getInt("zones.boundary.step", 2)));
+        boolean twinkle = (frame % 2 == 1);
+        int y0 = baseY - half;
+        int y1 = baseY + half;
+        int sent = 0;
+        try {
+            // X·Z 4면 벽
+            for (int x = minX; x <= maxX; x += step) {
+                sent += boundaryColumn(player, x, minZ, y0, y1, twinkle, false);
+                sent += boundaryColumn(player, x, maxZ, y0, y1, twinkle, false);
+            }
+            for (int z = minZ; z <= maxZ; z += step) {
+                sent += boundaryColumn(player, minX, z, y0, y1, twinkle, false);
+                sent += boundaryColumn(player, maxX, z, y0, y1, twinkle, false);
+            }
+            // 모서리 기둥 — 벽 위로 더 솟아 Y 무제한 보호를 직관적으로 보여 준다
+            sent += boundaryColumn(player, minX, minZ, y0, baseY + pillarTop, twinkle, true);
+            sent += boundaryColumn(player, maxX, minZ, y0, baseY + pillarTop, twinkle, true);
+            sent += boundaryColumn(player, minX, maxZ, y0, baseY + pillarTop, twinkle, true);
+            sent += boundaryColumn(player, maxX, maxZ, y0, baseY + pillarTop, twinkle, true);
+        } catch (RuntimeException ex) {
+            return sent;
+        }
+        return sent;
+    }
+
+    /** 한 칸 기둥(세로)에 파티클을 쏩니다. 기둥(pillar)은 꼭대기에 GLOW 를 더해 강조합니다. */
+    private int boundaryColumn(Player player, int x, int z, int y0, int y1, boolean twinkle, boolean pillar) {
+        int sent = 0;
+        for (int y = y0; y <= y1; y++) {
+            player.spawnParticle(Particle.END_ROD, x + 0.5, y + 0.5, z + 0.5, 1, 0.0, 0.0, 0.0, 0.0);
+            sent++;
+            if (twinkle && (y % 3 == 0)) {
+                player.spawnParticle(Particle.GLOW, x + 0.5, y + 0.5, z + 0.5, 1, 0.0, 0.0, 0.0, 0.0);
+                sent++;
+            }
+            if (pillar && y >= y1 - 2) {
+                player.spawnParticle(Particle.GLOW, x + 0.5, y + 0.5, z + 0.5, 1, 0.0, 0.0, 0.0, 0.0);
+                sent++;
+            }
+        }
+        return sent;
+    }
+
     /**
      * 사각형 둘레에 파티클 경계 기둥을 세웁니다. 기준 높이에서 위로 {@code zones.preview.height}칸.
      * 반환값은 뿌린 파티클 개수(자동 검증용).
@@ -1216,6 +1367,8 @@ public final class ZoneService {
         cancelPreview(id);
         Map<String, String> ph = boundsPh(world.getName(), b[0], b[1], b[2], b[3], size);
         plugin.configManager().send(player, "zone-created", ph);
+        // 1.7.3 — 구역 생성 직후 X·Z 4면 경계 벽 + 모서리 기둥을 약 5초간 자동 미리보기
+        startBoundaryPreview(player, world, b[0], b[1], b[2], b[3]);
         Map<String, String> res = new LinkedHashMap<>(ph);
         res.put("id", String.valueOf(newId));
         return Result.ok(res);
@@ -1328,6 +1481,8 @@ public final class ZoneService {
         ph.put("cost", String.valueOf(adminFree ? 0 : cost));
         ph.put("costText", costText);
         plugin.configManager().send(player, "zone-expanded", ph);
+        // 1.7.3 — 확장 직후 새 경계를 약 5초간 자동 미리보기
+        startBoundaryPreview(player, world, nMinX, nMinZ, nMaxX, nMaxZ);
         if (entranceCleared) {
             plugin.configManager().send(player, "zone-entrance-cleared", Map.of());
         }
@@ -1434,6 +1589,8 @@ public final class ZoneService {
         cancelPreview(id);
         Map<String, String> ph = boundsPh(zone.world(), b[0], b[1], b[2], b[3], size);
         plugin.configManager().send(player, "zone-moved", ph);
+        // 1.7.3 — 이전 직후 새 경계를 약 5초간 자동 미리보기
+        startBoundaryPreview(player, world, b[0], b[1], b[2], b[3]);
         if (entranceCleared) {
             plugin.configManager().send(player, "zone-entrance-cleared", Map.of());
         }

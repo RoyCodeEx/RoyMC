@@ -47,7 +47,7 @@ import org.bukkit.inventory.ItemStack;
  * /roycore shop setnpc | setnpcname &lt;이름&gt; | removenpc | setblock | removeblock | blockinfo | info  출석 상점 장식 NPC·오픈 블록 (1.5.1/1.7.2 · OP)
  * /roycore quest setnpc | setnpcname &lt;이름&gt; | removenpc | info    마을 퀘스트 장식 NPC (1.7.2 · OP)
  * /roycore vault register | unregister | move [번호] | info | cleardisplays  공용 개인 금고 (1.6.0/1.7.2 · OP)
- * /roycore zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info]  개인 구역 (1.7.0 · roycore.zone.use)
+ * /roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info]  개인 구역 (1.7.0 · roycore.zone.use · 1.7.3 show)
  * /roycore zone admin                          OP 구역 관리자 설정 GUI
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
@@ -155,6 +155,7 @@ public final class RoyCoreCommand implements TabExecutor {
                 zones.selectPos(player, target, action.equals("pos1") ? 1 : 2);
             }
             case "preview" -> zones.preview(player);
+            case "show" -> zones.showBoundary(player);
             case "clear" -> zones.clearSelection(player);
             case "create" -> zones.create(player);
             case "expand" -> zones.expand(player);
@@ -1320,7 +1321,7 @@ public final class RoyCoreCommand implements TabExecutor {
 
     private List<String> zoneTabComplete(CommandSender sender, String[] args) {
         if (args.length == 2) {
-            List<String> subs = new ArrayList<>(List.of("help", "wand", "pos1", "pos2", "preview", "clear", "create",
+            List<String> subs = new ArrayList<>(List.of("help", "wand", "pos1", "pos2", "preview", "show", "clear", "create",
                     "expand", "setentrance", "move", "delete", "ticket", "members", "visitors", "info"));
             if (sender.hasPermission("roycore.admin")) {
                 subs.add("admin");

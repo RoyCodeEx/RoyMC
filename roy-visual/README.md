@@ -1,4 +1,4 @@
-# roy-visual — RoyVisual 0.2.0 (Paper 26.3 / Java 25)
+# roy-visual — RoyVisual 0.2.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 3차 모듈입니다. **계절 파티클**과 RoyRPG가 발행하는 **Frontier Wave 연출**, **무한의 탑 연출**, **에고 스킬·강화 연출**을 담당합니다.
 연출은 타이틀·파티클·사운드만 실행하며 게임 상태(웨이브·탑 진행)는 판단하지 않습니다.
@@ -7,9 +7,9 @@
 |---|---|
 | 모듈 이름 | `roy-visual` (Gradle 프로젝트 `:roy-visual`) |
 | 플러그인 이름 (`plugin.yml` `name`) | **RoyVisual** |
-| 현재 버전 | **0.2.0** (`roy-visual/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
+| 현재 버전 | **0.2.1** (`roy-visual/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
 | 의존 | `compileOnly(project(":roy-core"))`, `compileOnly(project(":roy-rpg"))`, `plugin.yml`의 `depend: [RoyCore]` + `softdepend: [RoyRPG]` |
-| 서버 설치 | `plugins/`에 `RoyCore-1.7.2.jar` · `RoyRPG-0.12.2.jar` · `RoyVisual-0.2.0.jar`를 함께 |
+| 서버 설치 | `plugins/`에 `RoyCore-1.7.3.jar` · `RoyRPG-0.12.2.jar` · `RoyVisual-0.2.1.jar`를 함께 |
 
 RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG가 있으면 Wave/Tower/Ego 연출 리스너가 함께 등록됩니다.
 
@@ -35,10 +35,16 @@ RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG
 - 부활: 대상 `부활!` 타이틀 + 토템 소리 + `TOTEM_OF_UNDYING`, 부활시킨 사람(대상과 다를 때)은 종소리 + `HEART`.
 - 종료: 결과별 타이틀·사운드, `신기록!`이면 `FIREWORK`.
 
-### 에고 스킬·강화 연출 (RoyRPG `RoyEgo{Skill,Enhance}Event`, 0.2.0)
-- 스킬(`RoyEgoSkillEvent`): 시전자 위치 `origin + (0,1,0)`에 에고별 파티클 1회 버스트 — `flame_sword`=`FLAME` · `thunder_axe`=`ELECTRIC_SPARK` · `frost_bow`=`SNOWFLAKE` · `god_eater`=`SMOKE` · `jincheon` 포함 그 외=`CRIT`.
-- 강화(`RoyEgoEnhanceEvent`): `isSuccess()`가 `true`면 `FIREWORK`, `false`면 `SMOKE`를 플레이어 위치 `+1.5`에 1회 버스트.
-- 두 연출 모두 개인 토글(`on|low|off`)을 따르고, 파티클은 해당 플레이어에게만 표시됩니다.
+### 에고 스킬·강화 연출 (RoyRPG `RoyEgo{Skill,Enhance}Event`, 0.2.0 → 0.2.1)
+- 스킬(`RoyEgoSkillEvent`): 시전자 위치 `origin + (0,1,0)`에 **에고 5종 고유 연출**(파티클 종류·DUST 색·형태)을 1회 실행하고 `getSkillKey()`로 같은 무기의 두 스킬도 구분합니다.
+  - 🔥 `flame_sword`(적염도): `FLAME`·`SOUL_FIRE_FLAME`·`LAVA` + 주황 DUST `#FF7A1A`/`#FFC24A` — `flame_path`는 전방 불길(FLAME+SMALL_FLAME), `flame_whirlwind`는 반경 3.0 불길 고리.
+  - ⚡ `thunder_axe`(천뢰부): `ELECTRIC_SPARK`·`END_ROD` + 청백 DUST `#7CE8FF`/`#FFFFFF` — `chain_lightning`은 전방 지그재그 번개줄기, `thunder_strike`는 낙뢰 기둥 + 반경 3.0 고리.
+  - ❄ `frost_bow`(빙월궁): `SNOWFLAKE`·`WHITE_ASH` + 서리 DUST `#E0F2FE`/`#38BDF8` — `frost_burst`는 전방 직선 연발, `frost_field`는 반경 3.0 서리 장판 고리.
+  - ⚔ `jincheon`(진천): `CRIT`·`SWEEP_ATTACK`·`CLOUD` + 암금색 DUST `#C9A227`/`#8A6A12`·백색 `#F2F2F2` — `shockwave`는 반경 3.5 충격파 고리 + `EXPLOSION`, `cheonbung`은 중심으로 휘몰리는 회오리.
+  - 🌑 `god_eater`(갓이터): `SMOKE`·`WITCH`·`SCULK_SOUL` + 보라 DUST `#7B3FE4`/`#B47CFF` — `corrosive_slash`(부식의 참격)는 전방 부채꼴 참격(`SWEEP_ATTACK`), `devour`(포식)는 회복 오라(`REVERSE_PORTAL`·`HEART`·연자주 DUST `#E2CCFF`).
+  - 알 수 없는 `egoId`는 `CRIT` 폴백(60 + 강화단계×15).
+- 강화(`RoyEgoEnhanceEvent`, 0.2.0 그대로): `isSuccess()`가 `true`면 `FIREWORK`, `false`면 `SMOKE`를 플레이어 위치 `+1.5`에 1회 버스트(on 120 / low 40 / off 0).
+- 개인 토글(`/royvisual particles on|low|off`)을 그대로 존중합니다 — `off` 0개, `low` 각 count의 1/2(최소 1), `on` 전체. 파티클은 해당 플레이어에게만 표시됩니다.
 
 ### 개인 토글 (유지)
 - `/royvisual particles <on|low|off>` — 플레이어 PDC `royvisual:season_particles`에 저장(기본값 1).
@@ -51,7 +57,7 @@ RoyRPG가 설치되지 않아도 계절 파티클은 정상 동작하며, RoyRPG
 
 버전별 상세 변경 이력은 [`roy-visual/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다.
 
-- **현재 버전**: `0.2.0` — 에고 스킬·강화 연출
+- **현재 버전**: `0.2.1` — 에고 5종 고유 스킬 연출(색·형태·스킬키 구분, 갓이터 `corrosive_slash`/`devour` 포함)
 
 ---
 
@@ -77,6 +83,6 @@ Tower/Wave 파티클 count는 설정 파일이 아니라 리스너의 `PARTICLE_
 ./gradlew clean build           # 3개 모듈 전체 (roy-core + roy-rpg + roy-visual)
 ```
 
-→ `roy-visual/build/libs/RoyVisual-0.2.0.jar`가 생성됩니다. Paper 26.3 서버 `plugins/`에 `RoyCore-1.7.2.jar` · `RoyRPG-0.12.2.jar`와 함께 넣고 서버를 재시작하세요. jar는 저장소에 커밋하지 않습니다(zip 미생성).
+→ `roy-visual/build/libs/RoyVisual-0.2.1.jar`가 생성됩니다. Paper 26.3 서버 `plugins/`에 `RoyCore-1.7.3.jar` · `RoyRPG-0.12.2.jar`와 함께 넣고 서버를 재시작하세요. jar는 저장소에 커밋하지 않습니다(zip 미생성).
 
 ---

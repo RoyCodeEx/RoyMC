@@ -6,6 +6,25 @@
 
 ---
 
+## 1.7.3 변경 요약 (1.7.2 → 1.7.3 — 개인 구역 경계 파티클 미리보기)
+
+`config-version: 12` 유지 — 기존 1.7.0~1.7.2 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 설정 `zones.boundary.*`·새 메시지 키 `zone-boundary-shown`·`zone-boundary-cooldown` 은 코드 기본값으로 동작). DB 스키마 변경 없음. **roy-rpg/roy-visual·리소스팩 변경 중 이 기능과 관련된 것 없음(RoyVisual 0.2.1 · 리소스팩 v2.2.1은 별도 항목).**
+
+| 항목 | 내용 |
+|---|---|
+| 자동 미리보기 | 구역 **생성(`create`)·확장(`expand`)·이전(`move`)** 직후 X·Z 4면 경계 벽을 **약 5초(100틱 · 10틱 간격 10프레임)** 동안 반짝이는 파티클로 자동 표시합니다. 플레이어 Y 기준 **±4칸 벽**(`zones.boundary.half-height`) + 4개 **모서리 기둥은 Y+8칸까지 솟아** Y 무제한 보호를 직관적으로 보여 줍니다(`zones.boundary.pillar-top`). |
+| 수동 미리보기 | **`/roycore zone show`** (`roycore.zone.use` · 탭 완성 포함) — 이 월드의 **본인 구역**, 없으면 현재 서 있는 **방문 중인 구역**(`zoneAt`)의 경계를 5초간 표시. 구역이 없으면 `zone-not-found`. |
+| 반짝임·파티클 | 짝수 프레임 `END_ROD`, 홀수 프레임은 `END_ROD` + `GLOW`(반짝임) · 모서리 기둥 꼭대기 3칸은 `GLOW` 강조. 테두리 간격 `zones.boundary.step`(기본 2블록). |
+| 성능 안전장치 | ① 파티클은 `player.spawnParticle`로 **해당 플레이어 본인에게만** 전송(월드 전체 브로드캐스트 없음) ② 수동 show 쿨타임 `zones.boundary.cooldown-ms`(기본 **2000ms** — 남은 초를 `{seconds}`로 안내) ③ 같은 플레이어의 기존 선택 미리보기·경계 미리보기 태스크를 **취소 후 시작**(중복 실행·파티클 2배 없음) ④ 표시 종료·로그아웃·플러그인 종료 시 태스크 자동 정리. |
+| 명령어·메시지 | `/roycore zone show` 추가 · `zone-usage`·`zone-help-10`·`plugin.yml` usage 갱신 · 새 메시지 `zone-boundary-shown`(구역 좌표·크기·Y 무제한) · `zone-boundary-cooldown`(`{seconds}초 남음`) · 새 결과 코드 `ZoneService.Code.PREVIEW_COOLDOWN`. |
+| 공개 API | `ZoneService.showBoundary(Player)` · `showBoundary(Player, Zone)` · `startBoundaryPreview(Player, World, minX, minZ, maxX, maxZ)` · `drawBoundary(Player, World, minX, minZ, maxX, maxZ, baseY, frame)` · 상수 `BOUNDARY_DURATION_TICKS=100` · `BOUNDARY_PERIOD_TICKS=10` · `BOUNDARY_COOLDOWN_MS=2000`. |
+| 자동 검증 | Paper 26.3 build 278(RoyCore 1.7.3 + RoyRPG 0.12.2 + RoyVisual 0.2.1 + T016Test) **153/153 PASS**, 예외 0건 — 생성 자동 미리보기(벽 Y±4 · 기둥 Y+8 · 테두리만 · 타인 0개) · 쿨타임 `PREVIEW_COOLDOWN` · 방문 중 구역 수동 show · 5초 후 자동 종료(태스크 제거·카운트 정지) · 쿨타임 후 재표시 · 중복 시작 시 태스크 1개·프레임 수 정확히 3프레임(2배 아님) · expand/move 자동 미리보기(새 경계 기준) · 탭 완성 `show` · 구역 없음 `NOT_FOUND`. 컴파일 경고·에러 0건. |
+
+> **업그레이드 참고 (1.7.2 → 1.7.3)**
+> - jar만 교체하면 됩니다. `config.yml`·DB·기존 구역·등록 데이터 그대로이며 새 설정은 기본값으로 동작합니다. (원한다면 `zones.boundary.*`·새 메시지 2개를 config.yml에 추가해 값을 바꿀 수 있습니다.)
+
+---
+
 ## 1.7.2 변경 요약 (1.7.1 → 1.7.2 — 상점/퀘스트 장식 NPC(상호작용 OFF · 이름) + 아무 블록 상점 + 금고 이동)
 
 `config-version: 12` 유지 — 기존 1.7.0~1.7.1 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 메시지 키 `shop-block-*` · `quest-*` · `vault-move-*` 는 코드 `DEFAULT_MESSAGES` 기본값으로 동작 · `quest.npc.*`는 코드 기본값). DB: `roycore_shop_npc.custom_name` 컬럼 자동 추가(`ALTER TABLE` · 기존 행·좌표 유지), 신규 `roycore_quest_npc` · `roycore_shop_block` 테이블. **roy-rpg/roy-visual/resourcepack 변경 없음.**
