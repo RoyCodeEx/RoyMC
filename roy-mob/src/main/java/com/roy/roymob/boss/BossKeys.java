@@ -16,6 +16,13 @@ public final class BossKeys {
     public static final NamespacedKey PDC_MOB_PROJECTILE = new NamespacedKey("roymc", "mob_projectile");
     /** 0.2.0 보스 외형 ItemDisplay 표식 — 값 = 보스 ID (기간토스 투구 추적용). */
     public static final NamespacedKey PDC_MOB_EQUIP_DISPLAY = new NamespacedKey("roymc", "mob_equip_display");
+    /**
+     * 0.2.2 처치 보상 플래그 — "1"(기본) 이면 처치 시 전용 재료 지급, "0" 이면 지급하지 않음
+     * (무한의 탑 보스는 RoyRPG가 파티원에게 개별 지급).
+     */
+    public static final NamespacedKey PDC_DROP_REWARD = new NamespacedKey("roymc", "drop_reward");
+    /** 0.2.2 별칭(호환용): PDC_BOSS 가 없는 경우에만 읽는 보스 ID 키. */
+    public static final NamespacedKey PDC_BOSS_ALIAS = new NamespacedKey("roymc", "mob_boss_id");
 
     private BossKeys() {
     }

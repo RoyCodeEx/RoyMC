@@ -6,6 +6,20 @@
 
 ---
 
+## 0.14.3 패치 요약 (0.14.2 → 0.14.3 — XP 보스바 ↔ RoyMob 보스바 충돌 해소 · 정예 ELITE 외형 · 정예 처치 시 마을 귀환 주문서 확률 드랍 · `config-version 22`)
+
+인게임 피드백: “보스 잡을 때 경험치 보스바가 보스바랑 겹친다” · “정예가 보스랑 비슷해서 구분이 안 된다” · “정예 잡으면 가끔 뿔피리 같은 거 주잖아? 마을 귀환 주문서도 가끔 드랍되게 해줘”. 리소스팩 **`v2.5.0`**(정예 전용 투구 `roymc:elite_crest` 64×64 추가)과 짝을 이룹니다. **RoyCore 1.7.5 · RoyVisual 0.2.1 무변경 · DB 변경 없음.**
+
+| 항목 | 내용 |
+|---|---|
+| ① XP 보스바 충돌 해소 | `RoyMob`(0.2.2)의 `RoyMobApi.isBossBarVisibleTo(uuid)` 를 `RoyMobHook`/`RoyMobBridge` 로 softdepend 조회(미설치·구버전 RoyMob·LinkageError 시 false → 기존과 100% 동일). `XpBossBarService`에 5틱 주기 감시 태스크 추가(`start()`/`stop()`/`isBossSuppressionTaskRunning()`): 보스바가 보이면 현재 경험치 보스바를 `hideBossBar` 로 숨기고(보던 문구·진행률 보관 · 보스전 중 획득 XP 는 최신 문구만 보관하고 표시 보류), 보스가 죽거나 플레이어가 64블록 밖으로 벗어나 보스바가 사라지면 `false` 가 되어 **보관해 둔 경험치 보스바를 자동으로 다시 표시**(`show` 재사용 · 60틱 타이머 재시작). `xp-bossbar.hide-during-boss: true`(기본) · 설정 OFF 면 숨기지 않음 · 진단 `isBossSuppressed(uuid)` · `refreshBossSuppression(player)` (public — 자동 검증용). Wave 보스바 억제(0.8.0)보다 뒤에 적용되며 Wave 참여 중이면 복구하지 않음. |
+| ② 정예(ELITE) 외형 | 새 `com.roy.royrpg.special.EliteVisualService` — `ELITE` 승격 시(`SpecialMobFactory.promote`) **전용 투구 `roymc:elite_crest`**(base `PAPER` + `item_model` · `attribute_modifiers` 제거 → **스탯 변동 0** · `setDropChance(HEAD, 0.0f)` · PDC **`roymc:elite_equip`** 사망 드랍 목록 이중 제거 → 드랍 0% 절대 보장) + 메인 스코어보드 전용 팀 **`royrpg_elite_gold`**(`NamedTextColor.GOLD`) 등록 + `setGlowing(true)` — 보스 `RED` 와 색으로 구분. 팀 이름은 `royrpg_elite_<색 소문자>`(설정 색 변경 시). **사망(`handleSpecialDeath`) · 무효화 틱(`auraTick`) · 서버 종료(`stop` → `cleanupAll`) 시 팀 엔트리 100% 제거**, 기동 시 잔여 `royrpg_elite_*` 엔트리 청소, 청크 재로드(`registerIfSpecial`) 시 ELITE 외형 재적용. `BOSS` 등급엔 미적용. `special.elite.visual.{enabled: true, glowing: true, glow-color: GOLD, helm-model: "roymc:elite_crest"}`. |
+| ③ 정예 처치 시 마을 귀환 주문서 확률 드랍 | `SpecialMobListener.handleSpecialDeath`(ELITE 한정) — `special.elite.return-scroll-chance`(기본 **0.15** · 0 이면 비활성) 확률로 `RoyCore` `PortalItemFactory.createScrolls(1)` 재사용한 마을 귀환 주문서 1장을 기존 뿔피리(`rollWaveHornDrop`)와 같은 드랍 목록에 추가(RoyCore 미초기화 시 안전 생략). 실제 `EntityDeathEvent` 경로와 `handleSpecialDeath` 직접 호출 모두 동작. |
+| 설정·코드 | **`config-version 21 → 22`**(0.14.2 config 는 **`config-v0.14.2.bak.yml`** 자동 백업 후 교체 · DB 유지) · 새 키 `xp-bossbar.hide-during-boss` · `special.elite.return-scroll-chance` · `special.elite.visual.*` · `RpgConfig` 접근자 `xpBossBarHideDuringBoss()` · `specialEliteVisualEnabled()/Glowing()/GlowColorName()/GlowColor()/HelmModel()` · `specialEliteReturnScrollChance()`. `RoyRPGPlugin.specialMobListener()` 공개. |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시 **`T022Test` 107/107 PASS**(xp 보스바: 보스바 표시 중 숨김 · 보스전 중 XP 획득 보류 · 보스 제거 시 최신 문구로 복구 · 64블록 이탈 시 복구 · 설정 OFF 시 숨기지 않음 · 태스크 동작 / 정예 외형: `elite_crest` item_model·이름·PDC·attribute_modifiers 빈값·HEAD 드랍확률 0.0f · `royrpg_elite_gold`(GOLD) 엔트리·setGlowing · 사망 시 장비 드랍 제거·팀 엔트리 100% 제거·cleanupAll · BOSS 등급 미적용 · 설정 OFF / 귀환 주문서: 확률 1.0 시 1장(`isScroll`·이름) · 0.0 시 0장 · 실제 사망 이벤트 드랍 Entity 1개) · **`T022NoMob` 10/10 PASS**(RoyMob 미설치 폴백 — XP 보스바 정상 표시·억제 안 함·예외 0) · **`T022OldCfg` 13/13 PASS**(0.14.2 config SHA-256 동일 백업 + `config-version 22` + 새 키) · **`T021Test` 회귀 129/135**(실패 6건은 고정 버전·config-version 단정뿐) · `./gradlew clean build --offline` 경고·에러 0건(`RoyRPG-0.14.3.jar`). |
+
+---
+
 ## 0.14.2 패치 요약 (0.14.1 → 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 상향 · `config-version 21`)
 
 Roy님 요청: "하는김에 일일 퀘스트 리롤을 1회 -> 2회로 늘리는것도 같이" — 0.12.1에서 만든 슬롯 2 일일 리롤(`royrpg_daily_quest_meta` · 게시판 🔄 버튼 · `/royrpg quest reroll`)의 기본 하루 횟수를 **1 → 2회**로 올렸습니다. **RoyCore 1.7.5**(일일 무료 귀환주문서)·**RoyMob 0.2.1**(보스 위치 표시)은 이번 배포의 별도 항목이며 리소스팩(`v2.4.2`)·RoyVisual(0.2.1) 변경 없음. DB 스키마 변경 없음(테이블 20개 그대로).

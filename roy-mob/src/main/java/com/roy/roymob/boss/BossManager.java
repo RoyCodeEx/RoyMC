@@ -60,12 +60,25 @@ public final class BossManager {
         final Map<UUID, BossBar> bars = new HashMap<>();
         final Set<UUID> viewers = new HashSet<>();
         public final double maxHealth;
+        /** 0.2.2: 보스 스폰 지점(리쉬 거리 계산 기준). */
+        public final Location origin;
         int patternIndex;
         long nextPatternTick;
         boolean finalPhase;
+        /** 0.2.2: 마지막 전투(피해/공격) 서버 틱 · 마지막 플레이어 공격자 UUID. */
+        long lastCombatTick;
+        UUID lastDamager;
+        Player lastDamagerPlayer;
+        /** 0.2.2: 리쉬(체력 회복) 상태. */
+        boolean leashing;
+        boolean leashAnnounced;
+        long lastLeashTick;
+        long lastLeashNoticeTick;
+        double leashHealed;
+        int leashAnnounceCount;
 
         ActiveBoss(UUID instanceId, BossType type, LivingEntity entity, double multiplier, String source,
-                   boolean dropReward, double maxHealth) {
+                   boolean dropReward, double maxHealth, Location origin) {
             this.instanceId = instanceId;
             this.type = type;
             this.entity = entity;
@@ -73,6 +86,7 @@ public final class BossManager {
             this.source = source;
             this.dropReward = dropReward;
             this.maxHealth = maxHealth;
+            this.origin = origin == null ? null : origin.clone();
         }
 
         public UUID entityId() {
@@ -213,6 +227,8 @@ public final class BossManager {
             pdc.set(BossKeys.PDC_BOSS, PersistentDataType.STRING, type.id());
             pdc.set(BossKeys.PDC_BOSS_UID, PersistentDataType.STRING, instanceId.toString());
             pdc.set(BossKeys.PDC_SOURCE, PersistentDataType.STRING, source == null ? SOURCE_COMMAND : source);
+            // 0.2.2: 처치 보상 지급 여부를 PDC에 영구 저장 — active 맵이 비워진 뒤(언로드·재시작·리로드)에도 보상 재현
+            pdc.set(BossKeys.PDC_DROP_REWARD, PersistentDataType.STRING, dropReward ? "1" : "0");
             entity.setPersistent(true);
             entity.setRemoveWhenFarAway(false);
             entity.customName(Msg.parse(config.bossName(type), Map.of()));
@@ -256,8 +272,9 @@ public final class BossManager {
             plugin.getLogger().warning("보스 속성 적용 실패: " + type.id() + " — " + ex.getMessage());
         }
         ActiveBoss boss = new ActiveBoss(instanceId, type, entity, mult,
-                source == null ? SOURCE_COMMAND : source, dropReward, maxHealth);
+                source == null ? SOURCE_COMMAND : source, dropReward, maxHealth, location.clone());
         boss.nextPatternTick = Bukkit.getCurrentTick() + config.patternIntervalTicks();
+        boss.lastCombatTick = Bukkit.getCurrentTick();
         active.put(entity.getUniqueId(), boss);
         visuals.apply(boss); // 0.2.0 외형 장비 장착 + (기간토스) 투구 ItemDisplay · 상태 등록 + 0.2.1 발광 윤곽선
         updateViewers(boss); // 0.2.1: 플레이어별 보스바(거리 표시) 표시/갱신
@@ -356,8 +373,252 @@ public final class BossManager {
     }
 
     // ------------------------------------------------------------------
-    // 임시 연출 엔티티 추적
+    // 0.2.2 보스바 가시성 조회 (RoyRPG XpBossBarService 연동)
     // ------------------------------------------------------------------
+
+    /**
+     * 0.2.2: 이 플레이어에게 지금 RoyMob 보스바(보스 HP 바)가 표시 중인지 여부.
+     * 활성 보스 중 하나라도 그 플레이어에게 보스바를 보여주고 있으면 true.
+     */
+    public boolean isBossBarVisibleTo(UUID playerUuid) {
+        if (playerUuid == null) {
+            return false;
+        }
+        for (ActiveBoss b : active.values()) {
+            if (b.bars.containsKey(playerUuid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 0.2.2: 이 플레이어에게 표시 중인 RoyMob 보스바가 하나라도 있는지. */
+    public boolean hasActiveBossBarFor(Player player) {
+        return player != null && isBossBarVisibleTo(player.getUniqueId());
+    }
+
+    // ------------------------------------------------------------------
+    // 0.2.2 보스 리쉬 (거리 이탈 / 비전투 체력 회복)
+    // ------------------------------------------------------------------
+
+    /** 전투 표시 — 보스가 플레이어에게 피해를 주거나 플레이어에게서 피해를 받았을 때 호출합니다. */
+    public void markCombat(Entity bossEntity, Player attacker) {
+        if (bossEntity == null) {
+            return;
+        }
+        ActiveBoss b = active.get(bossEntity.getUniqueId());
+        if (b == null) {
+            return;
+        }
+        b.lastCombatTick = Bukkit.getCurrentTick();
+        if (attacker != null) {
+            b.lastDamager = attacker.getUniqueId();
+            b.lastDamagerPlayer = attacker;
+        }
+    }
+
+    /** 테스트·디버그용: 마지막 전투 틱을 강제로 뒤로 돌립니다(비전투 경과 시간 시뮬레이션). */
+    public boolean debugSetLastCombatTick(UUID entityId, long tick) {
+        ActiveBoss b = activeOf(entityId);
+        if (b == null) {
+            return false;
+        }
+        b.lastCombatTick = tick;
+        return true;
+    }
+
+    /** 0.2.2 진단용: 이 보스가 리쉬(체력 회복) 상태인지. */
+    public boolean isLeashing(UUID entityId) {
+        ActiveBoss b = activeOf(entityId);
+        return b != null && b.leashing;
+    }
+
+    /** 0.2.2 진단용: 이 보스의 스폰 지점(origin)으로부터 현재 거리(다른 월드면 -1). */
+    public double leashDistance(UUID entityId) {
+        ActiveBoss b = activeOf(entityId);
+        if (b == null || b.origin == null || b.origin.getWorld() == null) {
+            return -1.0;
+        }
+        try {
+            Location loc = b.entity.getLocation();
+            if (loc.getWorld() == null || !loc.getWorld().equals(b.origin.getWorld())) {
+                return -1.0;
+            }
+            return loc.distance(b.origin);
+        } catch (RuntimeException ex) {
+            return -1.0;
+        }
+    }
+
+    /** 0.2.2 진단용: 이 보스가 지금까지 리쉬로 회복한 누적 체력. */
+    public double leashHealed(UUID entityId) {
+        ActiveBoss b = activeOf(entityId);
+        return b == null ? 0.0 : b.leashHealed;
+    }
+
+    /** 0.2.2 진단용: 이 보스의 리쉬 안내를 이미 보냈는지. */
+    public boolean isLeashAnnounced(UUID entityId) {
+        ActiveBoss b = activeOf(entityId);
+        return b != null && b.leashAnnounced;
+    }
+
+    /** 0.2.2 진단용: 이 보스의 리쉬 안내 메시지 누적 발송 횟수(중복 스팸 방지 확인 — 리쉬 회차당 1회). */
+    public int leashAnnounceCount(UUID entityId) {
+        ActiveBoss b = activeOf(entityId);
+        return b == null ? 0 : b.leashAnnounceCount;
+    }
+
+    /**
+     * 0.2.2: 보스 1마리 리쉬 판정·회복 처리 (tick 10틱마다 호출).
+     * — 스폰 지점에서 {@code boss.leash.max-distance} 이상 벗어났거나,
+     * — 마지막 전투 후 {@code boss.leash.out-of-combat-seconds} 초 이상 지났으면 발동.
+     * 발동 중에는 초당 최대 체력의 {@code heal-percent-per-second}% 씩 서서히 회복(최대 체력 상한).
+     */
+    private void tickLeash(ActiveBoss b, long now) {
+        if (!config.bossLeashEnabled() || b.source == null
+                || config.bossLeashExcludedSources().contains(b.source.toLowerCase(java.util.Locale.ROOT))) {
+            resetLeash(b);
+            return;
+        }
+        double maxHp;
+        double hp;
+        try {
+            maxHp = Math.max(1.0, b.maxHealth);
+            hp = Math.max(0.0, Math.min(maxHp, b.entity.getHealth()));
+        } catch (RuntimeException ex) {
+            return;
+        }
+        Location origin = b.origin;
+        boolean strayed;
+        try {
+            Location loc = b.entity.getLocation();
+            if (origin == null || origin.getWorld() == null || loc.getWorld() == null
+                    || !loc.getWorld().equals(origin.getWorld())) {
+                strayed = true;
+            } else {
+                strayed = loc.distance(origin) > config.bossLeashMaxDistance();
+            }
+        } catch (RuntimeException ex) {
+            strayed = false;
+        }
+        double outOfCombatSeconds = config.bossLeashOutOfCombatSeconds();
+        boolean idle = outOfCombatSeconds > 0.0
+                && (now - b.lastCombatTick) >= (long) Math.ceil(outOfCombatSeconds * 20.0);
+        boolean shouldHeal = (strayed || idle) && hp < maxHp - 1.0e-6 && config.bossLeashHealPercentPerSecond() > 0.0;
+        if (!shouldHeal) {
+            resetLeash(b);
+            return;
+        }
+        if (!b.leashing) {
+            b.leashing = true;
+            b.lastLeashTick = now;
+            if (config.bossLeashAnnounce() && !b.leashAnnounced) {
+                b.leashAnnounced = true;
+                b.leashAnnounceCount++;
+                announceLeash(b, strayed);
+            }
+        }
+        long dtTicks = Math.max(0L, now - b.lastLeashTick);
+        b.lastLeashTick = now;
+        if (dtTicks > 0L) {
+            double heal = maxHp * (config.bossLeashHealPercentPerSecond() / 100.0) * (dtTicks / 20.0);
+            if (heal > 0.0) {
+                double next = Math.min(maxHp, hp + heal);
+                try {
+                    b.entity.setHealth(next);
+                    b.leashHealed += (next - hp);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+        }
+        // 회복 중 1초마다 액션바 안내 + (선택) 안전한 스폰 지점 복귀
+        if (now - b.lastLeashNoticeTick >= 20L) {
+            b.lastLeashNoticeTick = now;
+            sendLeashActionBar(b, maxHp, hp);
+            if (config.bossLeashReturnHome()) {
+                tryReturnHome(b);
+            }
+        }
+    }
+
+    private void resetLeash(ActiveBoss b) {
+        if (b == null) {
+            return;
+        }
+        b.leashing = false;
+        b.leashAnnounced = false;
+        b.lastLeashTick = 0L;
+        b.lastLeashNoticeTick = 0L;
+    }
+
+    private void announceLeash(ActiveBoss b, boolean strayed) {
+        String bossPlain = Msg.plain(config.bossName(b.type), Map.of());
+        String tpl = Msg.template(plugin, "boss-leash",
+                "<yellow><bold>⚠ {boss}</bold>가 전장을 벗어나 체력을 회복합니다!</yellow>");
+        Component msg = Msg.parse(tpl, Map.of("boss", bossPlain));
+        Location loc = b.entity.getLocation();
+        for (Player p : playersNear(loc, 48.0)) {
+            try {
+                p.sendMessage(msg);
+                p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 0.8f);
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+        }
+        plugin.getLogger().info("RoyMob 보스 리쉬 발동: " + b.type.id() + " — "
+                + (strayed ? "거리 이탈" : "비전투") + " · 체력 회복 시작");
+    }
+
+    private void sendLeashActionBar(ActiveBoss b, double maxHp, double hp) {
+        String bossPlain = Msg.plain(config.bossName(b.type), Map.of());
+        int percent = (int) Math.round(Math.max(0.0, Math.min(1.0, hp / maxHp)) * 100.0);
+        String tpl = Msg.template(plugin, "boss-leash-actionbar",
+                "<yellow>⚠ {boss} 체력 회복 중</yellow> <white>({percent}%)</white>");
+        Component msg = Msg.parse(tpl, Map.of("boss", bossPlain, "percent", String.valueOf(percent)));
+        Location loc = b.entity.getLocation();
+        for (Player p : playersNear(loc, 48.0)) {
+            try {
+                p.sendActionBar(msg);
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+        }
+    }
+
+    /** return-home: true 일 때만 — 스폰 지점 주변의 안전한(발·머리 칸이 비어 있고 아래가 고체인) 자리로 조용히 이동. */
+    private void tryReturnHome(ActiveBoss b) {
+        Location origin = b.origin;
+        if (origin == null || origin.getWorld() == null) {
+            return;
+        }
+        try {
+            Location cur = b.entity.getLocation();
+            if (cur.getWorld() == null || !cur.getWorld().equals(origin.getWorld())) {
+                return;
+            }
+            if (cur.distance(origin) <= 4.0) {
+                return;
+            }
+            Location safe = findSafeSpot(origin);
+            if (safe != null) {
+                b.entity.teleport(safe);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시 — 텔레포트가 막히면 회복만 계속
+        }
+    }
+
+    private static Location findSafeSpot(Location origin) {
+        for (int dy = 0; dy <= 4; dy++) {
+            Location cand = origin.clone().add(0.0, dy, 0.0);
+            if (cand.getBlock().isPassable() && cand.clone().add(0.0, 1.0, 0.0).getBlock().isPassable()
+                    && !cand.clone().add(0.0, -1.0, 0.0).getBlock().isPassable()) {
+                return cand;
+            }
+        }
+        return null;
+    }
 
     public void trackFallingBlock(UUID id) {
         if (id != null) {
@@ -403,6 +664,12 @@ public final class BossManager {
                 double hp = Math.max(0.0, Math.min(maxHp, b.entity.getHealth()));
                 // 0.2.1: 보스바 진행도·제목(플레이어별 거리)는 updateViewers 가 갱신합니다.
                 updateViewers(b);
+                // 0.2.2: 보스 리쉬 — 이탈/비전투 시 서서히 체력 회복
+                try {
+                    tickLeash(b, now);
+                } catch (RuntimeException ex) {
+                    plugin.getLogger().log(Level.WARNING, "보스 리쉬 처리 오류: " + b.type.id(), ex);
+                }
                 if (!b.finalPhase && (hp / maxHp) <= config.finalPhaseHpRatio()) {
                     enterFinalPhase(b);
                 }
@@ -495,50 +762,22 @@ public final class BossManager {
             return;
         }
         ActiveBoss b = active.remove(entity.getUniqueId());
+        boolean restoredFromPdc = false;
         if (b == null) {
-            return;
+            // 0.2.2: 청크 언로드·재시작·리로드로 active 맵이 비어 있어도 엔티티 PDC로 보상·알림을 복원합니다(유실 0).
+            b = reconstructFromPdc(entity);
+            if (b == null) {
+                return;
+            }
+            restoredFromPdc = true;
         }
         cleanup(b);
         Location loc = entity.getLocation();
+        Player recipient = resolveRewardRecipient(b, killer);
         if (b.dropReward && config.dropMaterialAmount() > 0) {
             ItemStack material = items.createMaterial(b.type.id(), config.dropMaterialAmount());
             if (material != null) {
-                boolean granted = false;
-                if (killer != null && killer.isOnline()) {
-                    // RoyCore 는 softdepend — 미설치 환경에서는 클래스를 건드리지 않고 인벤토리/드랍으로 폴백합니다.
-                    if (Bukkit.getPluginManager().getPlugin("RoyCore") != null) {
-                        try {
-                            RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
-                            if (core != null && core.getAttendanceService() != null) {
-                                granted = core.getAttendanceService().grantItemsSafely(killer, List.of(material), "roymob:boss-drop");
-                            }
-                        } catch (RuntimeException | LinkageError ignored) {
-                            granted = false;
-                        }
-                    }
-                    if (!granted) {
-                        try {
-                            Map<Integer, ItemStack> leftover = killer.getInventory().addItem(material);
-                            if (leftover == null || leftover.isEmpty()) {
-                                granted = true;
-                            } else if (loc.getWorld() != null) {
-                                for (ItemStack rest : leftover.values()) {
-                                    loc.getWorld().dropItemNaturally(loc.clone().add(0, 1.0, 0), rest);
-                                }
-                                granted = true;
-                            }
-                        } catch (RuntimeException ignored) {
-                            granted = false;
-                        }
-                    }
-                }
-                if (!granted && loc.getWorld() != null) {
-                    try {
-                        loc.getWorld().dropItemNaturally(loc.clone().add(0, 1.0, 0), material);
-                    } catch (RuntimeException ignored) {
-                        // 무시
-                    }
-                }
+                grantBossReward(b, material, loc, recipient);
             }
         }
         String bossPlain = Msg.plain(config.bossName(b.type), Map.of());
@@ -553,7 +792,214 @@ public final class BossManager {
             }
         }
         plugin.getLogger().info("RoyMob 보스 처치: " + b.type.id()
-                + " killer=" + (killer == null ? "-" : killer.getName()) + " source=" + b.source);
+                + " killer=" + (killer == null ? "-" : killer.getName()) + " source=" + b.source
+                + " pdcRestored=" + restoredFromPdc);
+    }
+
+    /**
+     * 0.2.2: active 맵에 없는 보스(언로드·재시작·리로드)의 엔티티 PDC에서 ActiveBoss 를 복원합니다.
+     * 읽는 키: {@code roymc:mob_boss}(또는 별칭 {@code roymc:mob_boss_id}) · {@code roymc:mob_source} ·
+     * {@code roymc:drop_reward}("1"/"0" · 없으면 true).
+     */
+    private ActiveBoss reconstructFromPdc(LivingEntity entity) {
+        String bossId = null;
+        String source = SOURCE_COMMAND;
+        boolean dropReward = true;
+        try {
+            var pdc = entity.getPersistentDataContainer();
+            bossId = pdc.get(BossKeys.PDC_BOSS, PersistentDataType.STRING);
+            if (bossId == null || bossId.isBlank()) {
+                bossId = pdc.get(BossKeys.PDC_BOSS_ALIAS, PersistentDataType.STRING);
+            }
+            if (bossId == null || bossId.isBlank()) {
+                return null;
+            }
+            String src = pdc.get(BossKeys.PDC_SOURCE, PersistentDataType.STRING);
+            if (src != null && !src.isBlank()) {
+                source = src;
+            }
+            String flag = pdc.get(BossKeys.PDC_DROP_REWARD, PersistentDataType.STRING);
+            if (flag != null) {
+                String f = flag.trim();
+                dropReward = !("0".equals(f) || "false".equalsIgnoreCase(f));
+            }
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        BossType type = BossType.byIdOrNull(bossId);
+        if (type == null) {
+            return null;
+        }
+        double maxHp = config.bossBaseMaxHealth();
+        try {
+            AttributeInstance attr = entity.getAttribute(Attribute.MAX_HEALTH);
+            if (attr != null && attr.getValue() > 0.0) {
+                maxHp = attr.getValue();
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        Location at = entity.getLocation();
+        ActiveBoss b = new ActiveBoss(UUID.randomUUID(), type, entity, 1.0, source, dropReward,
+                Math.max(1.0, maxHp), at == null ? null : at.clone());
+        b.lastCombatTick = Bukkit.getCurrentTick();
+        plugin.getLogger().info("RoyMob 보스 PDC 복원: " + type.id() + " source=" + source + " dropReward=" + dropReward);
+        return b;
+    }
+
+    /** 0.2.2: 보상 수령자 — killer 우선, 없으면 마지막 플레이어 공격자(lastDamager), 그것도 없으면 null(바닥 드롭). */
+    private Player resolveRewardRecipient(ActiveBoss b, Player killer) {
+        if (killer != null && killer.isOnline()) {
+            return killer;
+        }
+        if (b != null) {
+            try {
+                if (b.lastDamagerPlayer != null && b.lastDamagerPlayer.isOnline()) {
+                    return b.lastDamagerPlayer;
+                }
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+            if (b.lastDamager != null) {
+                try {
+                    Player p = Bukkit.getPlayer(b.lastDamager);
+                    if (p != null && p.isOnline()) {
+                        return p;
+                    }
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 0.2.2: 보스 처치 보상 지급 — drop.mode(inventory|ground) 에 따라 지급하고,
+     * 어느 경우든 채팅 안내 + 사운드/반짝임을 보냅니다. killer 가 없으면 바닥 드롭(유실 0).
+     */
+    private void grantBossReward(ActiveBoss b, ItemStack material, Location loc, Player recipient) {
+        String materialId = config.bossMaterialId(b.type);
+        // 메시지에는 장식 이모지(⚡·❄·🔥·🪨)를 뺀 재료 이름만 사용 — 예: "뇌신의 정수 x1"
+        String materialPlain = Msg.plain(config.materialName(materialId), Map.of()).replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
+        int amount = material.getAmount();
+        boolean groundMode = config.dropModeGround();
+        if (groundMode || recipient == null) {
+            dropRewardOnGround(material, loc);
+            String tpl = Msg.template(plugin, "boss-reward-ground",
+                    "<gold>🎁 보스 재료가 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>");
+            Component msg = Msg.parse(tpl, Map.of(
+                    "material", materialPlain,
+                    "amount", String.valueOf(amount),
+                    "x", String.valueOf(loc.getBlockX()),
+                    "y", String.valueOf(loc.getBlockY()),
+                    "z", String.valueOf(loc.getBlockZ())));
+            List<Player> targets = recipient != null ? List.of(recipient) : playersNear(loc, 48.0);
+            for (Player p : targets) {
+                try {
+                    p.sendMessage(msg);
+                    p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.2f);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+            if (targets.isEmpty()) {
+                plugin.getLogger().info("RoyMob 보스 보상 바닥 드롭: " + materialPlain + " x" + amount
+                        + " (" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")");
+            }
+            return;
+        }
+        boolean pending = false;
+        boolean delivered = false;
+        boolean coreHandled = false;
+        if (Bukkit.getPluginManager().getPlugin("RoyCore") != null) {
+            try {
+                RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+                if (core != null && core.getAttendanceService() != null) {
+                    var attendance = core.getAttendanceService();
+                    int before = attendance.getPendingCount(recipient.getUniqueId());
+                    boolean ok = attendance.grantItemsSafely(recipient, List.of(material.clone()), "roymob:boss-drop");
+                    int after = attendance.getPendingCount(recipient.getUniqueId());
+                    if (ok) {
+                        coreHandled = true;
+                        if (after > before) {
+                            pending = true;
+                        } else {
+                            delivered = true;
+                        }
+                    }
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                coreHandled = false;
+            }
+        }
+        if (!coreHandled) {
+            try {
+                Map<Integer, ItemStack> leftover = recipient.getInventory().addItem(material.clone());
+                int leftoverAmount = 0;
+                if (leftover != null) {
+                    for (ItemStack rest : leftover.values()) {
+                        leftoverAmount += rest.getAmount();
+                    }
+                }
+                if (leftoverAmount <= 0) {
+                    delivered = true;
+                } else if (leftoverAmount < amount) {
+                    for (ItemStack rest : leftover.values()) {
+                        dropRewardOnGround(rest, loc);
+                    }
+                    delivered = true; // 일부는 인벤토리 · 남은 건 바닥 드롭(유실 0)
+                } else {
+                    delivered = false; // 하나도 못 넣음 — 아래에서 바닥 드롭 1회 + 바닥 드롭 메시지
+                }
+            } catch (RuntimeException ignored) {
+                delivered = false;
+            }
+        }
+        if (!delivered && !pending) {
+            // 모든 경로 실패 — 바닥 드롭으로 유실 0 보장
+            dropRewardOnGround(material, loc);
+            String tpl = Msg.template(plugin, "boss-reward-ground",
+                    "<gold>🎁 보스 재료가 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>");
+            try {
+                recipient.sendMessage(Msg.parse(tpl, Map.of(
+                        "material", materialPlain, "amount", String.valueOf(amount),
+                        "x", String.valueOf(loc.getBlockX()), "y", String.valueOf(loc.getBlockY()),
+                        "z", String.valueOf(loc.getBlockZ()))));
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+            return;
+        }
+        String key = pending ? "boss-reward-pending" : "boss-reward-received";
+        String fallback = pending
+                ? "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow>"
+                : "<green>🎁 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>";
+        String tpl = Msg.template(plugin, key, fallback);
+        Component msg = Msg.parse(tpl, Map.of("material", materialPlain, "amount", String.valueOf(amount)));
+        try {
+            recipient.sendMessage(msg);
+            recipient.playSound(recipient.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
+            if (recipient.getWorld() != null) {
+                recipient.getWorld().spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER,
+                        recipient.getLocation().add(0, 1.0, 0), 16, 0.4, 0.4, 0.4, 0.0);
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+    }
+
+    private static void dropRewardOnGround(ItemStack material, Location loc) {
+        if (material == null || loc == null || loc.getWorld() == null) {
+            return;
+        }
+        try {
+            loc.getWorld().dropItemNaturally(loc.clone().add(0, 1.0, 0), material.clone());
+            loc.getWorld().spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER,
+                    loc.clone().add(0, 1.0, 0), 12, 0.35, 0.35, 0.35, 0.0);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
     }
 
     /** 보스 투사체(얼음 창 등) 적중 처리 — BossListener 가 호출합니다. */

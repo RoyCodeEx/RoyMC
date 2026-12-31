@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.14.2 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.14.3 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.7.2**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -12,7 +12,8 @@
 
 버전별 상세 패치 요약·config 변경 키·마이그레이션·자동 검증 결과는 [`roy-rpg/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다. (`config.yml` 변경 키 이력도 그곳 부록에 있습니다.)
 
-- **현재 버전**: `0.14.2` — 0.14.2 요약(일일 퀘스트 리롤 횟수 1회 → 2회 · `quests.daily.reroll-limit: 2` 기본 · GUI 버튼 `(2/2)→(1/2)→(0/2)` 동적 · `config-version 21`)은 [`CHANGELOG.md`의 0.14.2 절](CHANGELOG.md)을 참고하세요.
+- **현재 버전**: `0.14.3` — 0.14.3 요약(① **XP 보스바 ↔ RoyMob 보스바 충돌 해소**: `RoyMobApi.isBossBarVisibleTo` 로 보스바가 보이는 동안 상단 경험치 보스바를 숨기고 보스 처치/64블록 이탈로 사라지면 자동 복귀 · `xp-bossbar.hide-during-boss: true` · RoyMob 미설치 시 기존과 동일 ② **정예(ELITE) 외형**: `roymc:elite_crest` 전용 투구(`attribute_modifiers` 제거 → 스탯 변동 0 · 드랍 확률 0.0f · PDC `roymc:elite_equip` 사망 이중 제거) + 메인 스코어보드 전용 팀 **`royrpg_elite_gold`**(GOLD) 발광(보스 RED와 구분 · 사망/제거/종료 시 팀 엔트리 100% 제거) · `special.elite.visual.{enabled,glowing,glow-color,helm-model}` ③ **정예 처치 시 마을 귀환 주문서 확률 드랍**: `special.elite.return-scroll-chance: 0.15` (0이면 비활성 · RoyCore `PortalItemFactory.createScrolls` 재사용) · `config-version 22` · 0.14.2 config는 `config-v0.14.2.bak.yml` 백업)은 [`CHANGELOG.md`의 0.14.3 절](CHANGELOG.md)을 참고하세요.
+- **이전 버전**: `0.14.2` — 일일 퀘스트 리롤 횟수 1회 → 2회 · `quests.daily.reroll-limit: 2` 기본 · GUI 버튼 `(2/2)→(1/2)→(0/2)` 동적 · `config-version 21`.
 
 ---
 
@@ -85,11 +86,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.7.5.jar, roy-rpg/build/libs/RoyRPG-0.14.2.jar, roy-mob/build/libs/RoyMob-0.2.1.jar (0.14.2 softdepend)
+# 결과: roy-core/build/libs/RoyCore-1.7.5.jar, roy-rpg/build/libs/RoyRPG-0.14.3.jar, roy-mob/build/libs/RoyMob-0.2.2.jar (0.14.3 softdepend)
 ```
 
 - 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.7.2+` 동반 설치(`plugin.yml` `depend: [RoyCore]` · `softdepend: [RoyMob]`).
-- 서버 `plugins/`에 `RoyCore-1.7.5.jar` + `RoyRPG-0.14.2.jar`(+ 선택 `RoyMob-0.2.1.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
+- 서버 `plugins/`에 `RoyCore-1.7.5.jar` + `RoyRPG-0.14.3.jar`(+ 선택 `RoyMob-0.2.2.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 100`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -161,6 +162,10 @@
 | **`special.name-visible` / `name-format`** | `true` / `[{tier}] {element} {role} {mob}` | **0.7.0** 이름표 `[정예] 화염 돌격병 좀비` · `customNameVisible` |
 | **`special.max-total-hp-multiplier`** | `3.0` | **0.7.0** 등급 배율 × 동적 난이도 합산 총 HP 상한 |
 | **`special.elite.{scale,hp-multiplier,atk-multiplier,xp-multiplier,coin-min,coin-max}`** | 1.15 / 1.5 / 1.25 / 2.0 / 1 / 2 | **0.7.0** ELITE 등급 배율·처치 XP·출석 코인 |
+| **`special.elite.visual.enabled` / `glowing`** | `true` / `true` | **(0.14.3)** 정예 전용 투구(`elite_crest`) + GOLD 발광 ON/OFF |
+| **`special.elite.visual.glow-color` / `helm-model`** | `GOLD` / `roymc:elite_crest` | **(0.14.3)** 발광 색(NamedTextColor · 팀 이름 `royrpg_elite_<색 소문자>`) · 투구 item_model |
+| **`special.elite.return-scroll-chance`** | `0.15` | **(0.14.3)** 정예 처치 시 마을 귀환 주문서 확률 드랍(0 = 비활성 · RoyCore 주문서 재사용) |
+| **`xp-bossbar.hide-during-boss`** | `true` | **(0.14.3)** RoyMob 보스바가 보이는 동안 상단 경험치 보스바 숨김 · 사라지면 자동 복귀(RoyMob 미설치 시 무관) |
 | **`special.boss.{scale,hp-multiplier,atk-multiplier,xp-multiplier}`** | 1.40 / 3.0 / 1.5 / 3.0 | **0.7.0** BOSS 등급 배율(`createBoss`) |
 | **`special.max-daily-coins`** | `6` | **0.7.0** 정예 처치 출석 코인 일일 캡(보조직업 캡과 분리 · `royrpg_special_coins`) |
 | **`special.aura-interval-ticks` / `aura-near-radius` / `aura-particle-count`** | 20 / 32.0 / 2 | **0.7.0** 경량 오라 파티클(근접 플레이어가 있을 때만) |

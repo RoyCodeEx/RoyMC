@@ -120,4 +120,10 @@ final class RoyMobBridge {
         String id = api.materialIdForBoss(bossId);
         return id != null && id.equalsIgnoreCase(materialId.trim());
     }
+
+    /** 0.14.3: 이 플레이어에게 RoyMob 보스바가 표시 중인지 (구버전 RoyMob 이면 AbstractMethodError → 호출부에서 false 처리). */
+    static boolean isBossBarVisibleTo(UUID playerUuid) {
+        RoyMobApi api = api();
+        return api != null && playerUuid != null && api.isBossBarVisibleTo(playerUuid);
+    }
 }

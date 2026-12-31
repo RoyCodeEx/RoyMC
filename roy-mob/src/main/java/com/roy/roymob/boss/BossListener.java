@@ -97,7 +97,24 @@ public final class BossListener implements Listener {
         }
         if (isBoss(damager) && !(victim instanceof Player)) {
             event.setCancelled(true);
+            return;
         }
+        // 0.2.2: 전투 틱·마지막 플레이어 공격자 기록 (리쉬 비전투 판정 · killer==null 보상 폴백)
+        if (isBoss(victim)) {
+            plugin.bossManager().markCombat(victim, playerSource(damager));
+        } else if (isBoss(damager) && victim instanceof Player) {
+            plugin.bossManager().markCombat(damager, null);
+        }
+    }
+
+    private static Player playerSource(Entity damager) {
+        if (damager instanceof Player player) {
+            return player;
+        }
+        if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) {
+            return shooter;
+        }
+        return null;
     }
 
     private static boolean isPlayerDamageSource(Entity damager) {

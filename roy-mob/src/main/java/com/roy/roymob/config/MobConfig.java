@@ -97,10 +97,69 @@ public final class MobConfig {
         return Math.max(1, Math.min(64, getInt("boss.drop-material-amount", 1)));
     }
 
+    // ---------------------------------------------------------------- boss.leash (0.2.2 보스 리쉬)
+
+    /** 보스 리쉬(거리 이탈/비전투 시 서서히 체력 회복) 사용 여부. */
+    public boolean bossLeashEnabled() {
+        return getBoolean("boss.leash.enabled", true);
+    }
+
+    /** 보스 스폰 지점(origin)에서 이 거리(블록 · 3D)를 벗어나면 리쉬 발동. */
+    public double bossLeashMaxDistance() {
+        return Math.max(4.0, getDouble("boss.leash.max-distance", 48.0));
+    }
+
+    /** 마지막 피해/공격 이후 이 시간(초)이 지나면 비전투 리쉬 발동 (0 이면 비활성). */
+    public double bossLeashOutOfCombatSeconds() {
+        return Math.max(0.0, getDouble("boss.leash.out-of-combat-seconds", 15.0));
+    }
+
+    /** 리쉬 중 초당 최대 체력의 이 비율(%) 만큼 서서히 회복 (5.0 = 5%). */
+    public double bossLeashHealPercentPerSecond() {
+        return Math.max(0.0, Math.min(100.0, getDouble("boss.leash.heal-percent-per-second", 5.0)));
+    }
+
+    /** 리쉬 중 스폰 지점으로 안전하게 복귀시킬지 (기본 false — 회복만). */
+    public boolean bossLeashReturnHome() {
+        return getBoolean("boss.leash.return-home", false);
+    }
+
+    /** 회복 시작 시 근처 플레이어에게 1회 안내할지. */
+    public boolean bossLeashAnnounce() {
+        return getBoolean("boss.leash.announce-leash", true);
+    }
+
+    /** 리쉬를 적용하지 않는 소환 출처 목록 (기본 [tower] — 무한의 탑 보스는 리쉬 비활성). */
+    public List<String> bossLeashExcludedSources() {
+        List<String> list = new ArrayList<>();
+        for (String raw : plugin.getConfig().getStringList("boss.leash.exclude-sources")) {
+            if (raw != null && !raw.isBlank()) {
+                list.add(raw.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (list.isEmpty() && !plugin.getConfig().contains("boss.leash.exclude-sources")) {
+            list.add("tower");
+        }
+        return list;
+    }
+
+    // ---------------------------------------------------------------- drop (0.2.2 처치 보상 지급 방식)
+
+    /** 처치 보상 지급 방식 — "inventory"(기본 · 인벤토리/대기 보관함) 또는 "ground"(바닥 드롭). */
+    public String dropMode() {
+        String raw = getString("drop.mode", "inventory");
+        String v = raw == null ? "inventory" : raw.trim().toLowerCase(Locale.ROOT);
+        return "ground".equals(v) ? "ground" : "inventory";
+    }
+
+    public boolean dropModeGround() {
+        return "ground".equals(dropMode());
+    }
+
     // ---------------------------------------------------------------- patterns
 
     public long patternIntervalTicks() {
-        return Math.max(20, Math.min(600, getInt("patterns.interval-ticks", 70)));
+        return Math.max(20, Math.min(600, getInt("patterns.interval-ticks", 46)));
     }
 
     public long telegraphTicks() {

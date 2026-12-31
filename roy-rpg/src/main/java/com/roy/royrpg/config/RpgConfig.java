@@ -434,6 +434,11 @@ public final class RpgConfig {
         return com.roy.royrpg.hud.XpBossBarService.parseOverlay(getString("xp-bossbar.overlay", "SOLID"));
     }
 
+    /** 0.14.3: RoyMob 보스바가 보이는 동안 상단 경험치 보스바 숨김 (기본 true). */
+    public boolean xpBossBarHideDuringBoss() {
+        return getBoolean("xp-bossbar.hide-during-boss", true);
+    }
+
     // --- 0.4.0 levelup (레벨업 중앙 타이틀 + 축하 연출) ---
     public boolean levelUpEnabled() {
         return getBoolean("levelup.enabled", true);
@@ -716,6 +721,42 @@ public final class RpgConfig {
     public int specialTierCoinMax(com.roy.royrpg.special.SpecialTier tier) {
         int min = specialTierCoinMin(tier);
         return Math.max(min, specialTierInt(tier, "coin-max", 2));
+    }
+
+    // --- 0.14.3 정예(ELITE) 외형(elite_crest 투구 + GOLD 발광) · 마을 귀환 주문서 확률 드랍 ---
+
+    /** 정예 외형(전용 투구 + 발광) ON/OFF (special.elite.visual.enabled, 기본 true). */
+    public boolean specialEliteVisualEnabled() {
+        return getBoolean("special.elite.visual.enabled", true);
+    }
+
+    /** 정예 GOLD 발광 윤곽선 ON/OFF (special.elite.visual.glowing, 기본 true). */
+    public boolean specialEliteVisualGlowing() {
+        return getBoolean("special.elite.visual.glowing", true);
+    }
+
+    /** 정예 발광 색 이름 (special.elite.visual.glow-color, 기본 GOLD · NamedTextColor 이름). */
+    public String specialEliteVisualGlowColorName() {
+        String raw = getString("special.elite.visual.glow-color", "GOLD");
+        return raw == null || raw.isBlank() ? "GOLD" : raw.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** 정예 발광 색 — NamedTextColor 로 해석하며 알 수 없는 이름이면 GOLD. */
+    public net.kyori.adventure.text.format.NamedTextColor specialEliteVisualGlowColor() {
+        net.kyori.adventure.text.format.NamedTextColor parsed =
+                net.kyori.adventure.text.format.NamedTextColor.NAMES.value(specialEliteVisualGlowColorName().toLowerCase(java.util.Locale.ROOT));
+        return parsed == null ? net.kyori.adventure.text.format.NamedTextColor.GOLD : parsed;
+    }
+
+    /** 정예 전용 투구 item_model (special.elite.visual.helm-model, 기본 roymc:elite_crest). */
+    public String specialEliteVisualHelmModel() {
+        String raw = getString("special.elite.visual.helm-model", "roymc:elite_crest");
+        return raw == null || raw.isBlank() ? "roymc:elite_crest" : raw.trim();
+    }
+
+    /** 정예 처치 시 마을 귀환 주문서 드랍 확률 (special.elite.return-scroll-chance, 기본 0.15 · 0 이면 비활성). */
+    public double specialEliteReturnScrollChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("special.elite.return-scroll-chance", 0.15)));
     }
 
     public double specialRoleDouble(com.roy.royrpg.special.SpecialRole role, String key, double def) {

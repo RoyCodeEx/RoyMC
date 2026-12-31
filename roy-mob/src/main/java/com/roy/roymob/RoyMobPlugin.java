@@ -27,11 +27,13 @@ import org.bukkit.plugin.java.JavaPlugin;
  * 0.2.1: 보스 위치 가시성 강화 — 빨간 발광 윤곽선({@code visual.highlight.glowing} · Team 색)
  * + 붉은 수직 빛기둥 파티클({@code visual.highlight.pillar-enabled} · {@code interval-ticks})
  * + 플레이어별 보스바 거리 표시({@code visual.bossbar.show-distance}) · {@code config-version 3}.
+ * 0.2.2: 보스 리쉬({@code boss.leash.*} — 48블록 이탈/15초 비전투 시 초당 5% 서서히 체력 회복 · 안내 1회 + 액션바 · 탑 보스 제외)
+ * + 처치 보상 안내/방식({@code drop.mode} · PDC 기반 보상 복원 — 재시작·리로드 후에도 유실 0) · {@code config-version 4}.
  * RoyCore · RoyRPG · RoyVisual 은 약한 의존(softdepend) — 없어도 단독 동작합니다.
  */
 public final class RoyMobPlugin extends JavaPlugin {
-    /** 현재 기본 config.yml 의 config-version (0.2.1 = 3). */
-    public static final int CURRENT_CONFIG_VERSION = 3;
+    /** 현재 기본 config.yml 의 config-version (0.2.2 = 4). */
+    public static final int CURRENT_CONFIG_VERSION = 4;
 
     private static RoyMobPlugin instance;
 
@@ -114,15 +116,18 @@ public final class RoyMobPlugin extends JavaPlugin {
                 + " / 발광=" + (mobConfig.visualHighlightGlowing() ? "ON(" + mobConfig.visualHighlightColorName() + ")" : "OFF")
                 + " / 빛기둥=" + (mobConfig.visualHighlightPillarEnabled() ? "ON(" + mobConfig.visualHighlightIntervalTicks() + "t)" : "OFF")
                 + " / 거리표시=" + (mobConfig.bossbarShowDistance() ? "ON" : "OFF")
+                + " / 리쉬=" + (mobConfig.bossLeashEnabled() ? "ON(" + mobConfig.bossLeashMaxDistance() + "m/"
+                        + mobConfig.bossLeashOutOfCombatSeconds() + "s/" + mobConfig.bossLeashHealPercentPerSecond() + "%s)" : "OFF")
+                + " / 보상=" + mobConfig.dropMode()
                 + " · config-version=" + getConfig().getInt("config-version", 1)
                 + " · RoyRPG 연동=" + (Bukkit.getPluginManager().isPluginEnabled("RoyRPG") ? "ON" : "OFF")
                 + " · RoyCore=" + (Bukkit.getPluginManager().isPluginEnabled("RoyCore") ? "ON" : "OFF") + ")");
     }
 
     /**
-     * 구버전(config-version 1 = 0.1.0 · 2 = 0.2.0) config.yml 을 백업하고
-     * 0.2.1 기본 config 로 교체합니다(새 키 {@code visual.highlight.*} · {@code visual.bossbar.*} 적용 · DB 없음 · PDC 데이터 유지).
-     * 0.1.0 → {@code config-v0.1.0.bak.yml}, 0.2.0 → {@code config-v0.2.0.bak.yml}.
+     * 구버전(config-version 1 = 0.1.0 · 2 = 0.2.0 · 3 = 0.2.1) config.yml 을 백업하고
+     * 0.2.2 기본 config 로 교체합니다(새 키 {@code boss.leash.*} · {@code drop.mode} · 보상/리쉬 메시지 적용 · DB 없음 · PDC 데이터 유지).
+     * 0.1.0 → {@code config-v0.1.0.bak.yml}, 0.2.0 → {@code config-v0.2.0.bak.yml}, 0.2.1 → {@code config-v0.2.1.bak.yml}.
      */
     private void migrateConfigIfNeeded() {
         File file = new File(getDataFolder(), "config.yml");
@@ -136,6 +141,7 @@ public final class RoyMobPlugin extends JavaPlugin {
         }
         String backupName = version <= 1 ? "config-v0.1.0.bak.yml"
                 : version == 2 ? "config-v0.2.0.bak.yml"
+                : version == 3 ? "config-v0.2.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {

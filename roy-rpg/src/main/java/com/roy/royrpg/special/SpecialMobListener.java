@@ -324,8 +324,25 @@ public final class SpecialMobListener implements Listener {
             return;
         }
         factory.unregister(entity);
+        // 0.14.3: 정예 전용 투구(PDC roymc:elite_equip)는 드랍 확률 0.0f + 이중 방어 —
+        // 사망 드랍 목록에 혹시 섞여도 여기서 한 번 더 걷어냅니다(장비 드랍 0 절대 보장).
+        if (drops != null) {
+            try {
+                drops.removeIf(EliteVisualService::isEliteEquipment);
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+        }
+        // 0.14.3: 정예 발광 팀 엔트리 100% 제거
+        try {
+            factory.eliteVisual().cleanup(entity.getUniqueId());
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
         // 0.8.0: 특수 몬스터 드롭 — 도전장의 뿔피리 (ELITE 20% · BOSS 100%, config wave.drops.*)
         rollWaveHornDrop(tier, drops);
+        // 0.14.3: 정예 처치 시 마을 귀환 주문서 확률 드랍 (special.elite.return-scroll-chance, 기본 0.15)
+        rollEliteReturnScrollDrop(tier, drops);
         if (tier == SpecialTier.ELITE && killer != null && killer.isOnline() && plugin.rpgConfig().specialEnabled()) {
             grantEliteCoins(killer, tier);
             addBonusDrops(drops);
@@ -347,6 +364,36 @@ public final class SpecialMobListener implements Listener {
         }
         if (chance >= 1.0 || ThreadLocalRandom.current().nextDouble() < chance) {
             drops.addAll(WaveItemFactory.createStacks(1));
+        }
+    }
+
+    /**
+     * 0.14.3: 정예(ELITE) 처치 시 {@code special.elite.return-scroll-chance}(기본 0.15 · 0 이면 비활성) 확률로
+     * 마을 귀환 주문서 1장을 드랍 목록에 추가합니다. RoyCore {@link com.roy.roycore.portal.PortalItemFactory#createScrolls(int)} 재사용
+     * (RoyCore 는 필수 의존이지만 미설치·미초기화 시 안전하게 드랍을 생략합니다).
+     */
+    private void rollEliteReturnScrollDrop(SpecialTier tier, List<ItemStack> drops) {
+        if (drops == null || tier != SpecialTier.ELITE) {
+            return;
+        }
+        double chance = plugin.rpgConfig().specialEliteReturnScrollChance();
+        if (chance <= 0.0) {
+            return;
+        }
+        if (chance < 1.0 && ThreadLocalRandom.current().nextDouble() >= chance) {
+            return;
+        }
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        if (core == null || core.getPortalItemFactory() == null) {
+            return; // RoyCore 미설치/미준비 → 드랍 생략 (안전 폴백)
+        }
+        try {
+            List<ItemStack> scrolls = core.getPortalItemFactory().createScrolls(1);
+            if (scrolls != null && !scrolls.isEmpty()) {
+                drops.addAll(scrolls);
+            }
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().warning("정예 귀환 주문서 드랍 생성 실패: " + ex.getMessage());
         }
     }
 

@@ -232,4 +232,19 @@ public final class RoyMobHook {
             return false;
         }
     }
+
+    /**
+     * 0.14.3: 이 플레이어에게 RoyMob 보스바(보스 HP 바)가 지금 표시 중인지.
+     * RoyMob 미설치 · 구버전 RoyMob(메서드 없음) · 오류 시 false (→ 경험치 보스바 그대로 표시).
+     */
+    public static boolean isBossBarVisibleTo(UUID playerUuid) {
+        if (!available() || playerUuid == null) {
+            return false;
+        }
+        try {
+            return RoyMobBridge.isBossBarVisibleTo(playerUuid);
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
 }

@@ -241,7 +241,7 @@ public final class BossPatterns {
                         return;
                     }
                     for (Player p : manager.playersNear(center, r)) {
-                        damage(p, b, config.patternValue("flame-wave-damage", 8.0));
+                        damage(p, b, config.patternValue("flame-wave-damage", 10.5));
                     }
                     Location c = center.clone().add(0, 0.5, 0);
                     w.spawnParticle(Particle.FLAME, c, 70, r / 2.0, 0.4, r / 2.0, 0.02);
@@ -275,7 +275,7 @@ public final class BossPatterns {
                             return;
                         }
                         for (Player p : manager.playersNear(spot, r)) {
-                            damage(p, b, config.patternValue("eruption-damage", 5.0));
+                            damage(p, b, config.patternValue("eruption-damage", 6.5));
                         }
                         w.spawnParticle(Particle.LAVA, spot.clone().add(0, 0.3, 0), 18, 1.0, 0.2, 1.0, 0.0);
                         w.spawnParticle(Particle.FLAME, spot.clone().add(0, 0.2, 0), 40, 1.0, 1.4, 1.0, 0.03);
@@ -294,7 +294,7 @@ public final class BossPatterns {
                         return;
                     }
                     for (Player p : manager.playersNear(bossLoc, r)) {
-                        damage(p, b, config.patternValue("inferno-damage", 10.0));
+                        damage(p, b, config.patternValue("inferno-damage", 13.0));
                         try {
                             p.setFireTicks(Math.max(p.getFireTicks(), 60));
                         } catch (RuntimeException ignored) {
@@ -333,7 +333,7 @@ public final class BossPatterns {
                         return;
                     }
                     for (Player p : manager.playersNear(bossLoc, r)) {
-                        damage(p, b, config.patternValue("ground-slam-damage", 10.0));
+                        damage(p, b, config.patternValue("ground-slam-damage", 13.0));
                         knockback(bossLoc, p, 1.1, 0.5);
                     }
                     w.spawnParticle(Particle.BLOCK, bossLoc.clone().add(0, 0.3, 0), 60, r / 2.2, 0.2, r / 2.2, 0.0,
@@ -377,7 +377,7 @@ public final class BossPatterns {
                         return;
                     }
                     for (Player p : manager.playersNear(impact, r)) {
-                        damage(p, b, config.patternValue("rock-throw-damage", 7.0));
+                        damage(p, b, config.patternValue("rock-throw-damage", 9.0));
                     }
                     w.spawnParticle(Particle.BLOCK, impact.clone().add(0, 0.3, 0), 40, 1.2, 0.2, 1.2, 0.0,
                             Material.STONE.createBlockData());
@@ -398,7 +398,7 @@ public final class BossPatterns {
                         return;
                     }
                     for (Player p : manager.playersNear(center, r)) {
-                        damage(p, b, config.patternValue("quake-damage", 7.0));
+                        damage(p, b, config.patternValue("quake-damage", 9.0));
                         knockback(center, p, 1.4, 0.55);
                     }
                     w.spawnParticle(Particle.BLOCK, center.clone().add(0, 0.2, 0), 50, r / 2.2, 0.1, r / 2.2, 0.0,
@@ -442,7 +442,7 @@ public final class BossPatterns {
                     return;
                 }
                 int count = Math.min(4, near.size());
-                double dmg = config.patternValue("chain-lightning-damage", 7.0);
+                double dmg = config.patternValue("chain-lightning-damage", 9.0);
                 Location prev = b.entity.getEyeLocation();
                 for (int i = 0; i < count; i++) {
                     Player p = near.get(i);
@@ -469,7 +469,7 @@ public final class BossPatterns {
                     }
                     w.strikeLightningEffect(center);
                     for (Player p : manager.playersNear(center, r)) {
-                        damage(p, b, config.patternValue("thunder-field-damage", 9.0));
+                        damage(p, b, config.patternValue("thunder-field-damage", 12.0));
                     }
                     w.spawnParticle(Particle.ELECTRIC_SPARK, center.clone().add(0, 0.5, 0), 60, r / 2.2, 0.6, r / 2.2, 0.08);
                     play(w, center, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 1.0f, 1.0f);
@@ -477,7 +477,7 @@ public final class BossPatterns {
             }
             default -> { // 폭풍 소환 — 3회 펄스
                 double r = radius(b, config.patternRadius("storm", 8.0));
-                double dmg = config.patternValue("storm-damage", 4.0);
+                double dmg = config.patternValue("storm-damage", 5.0);
                 Location center = bossLoc.clone();
                 for (int i = 0; i < 3; i++) {
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -554,7 +554,7 @@ public final class BossPatterns {
                         return;
                     }
                     for (Player p : manager.playersNear(center, r)) {
-                        damage(p, b, config.patternValue("freeze-zone-damage", 5.0));
+                        damage(p, b, config.patternValue("freeze-zone-damage", 6.5));
                         slow(p, 80, 2);
                     }
                     w.spawnParticle(Particle.SNOWFLAKE, center.clone().add(0, 0.5, 0), 60, r / 2.2, 0.5, r / 2.2, 0.04);
@@ -565,7 +565,7 @@ public final class BossPatterns {
             }
             default -> { // 눈보라 슬로우 — 3회 펄스
                 double r = radius(b, config.patternRadius("blizzard", 7.0));
-                double dmg = config.patternValue("blizzard-damage", 3.0);
+                double dmg = config.patternValue("blizzard-damage", 4.0);
                 Location center = bossLoc.clone();
                 for (int i = 0; i < 3; i++) {
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {

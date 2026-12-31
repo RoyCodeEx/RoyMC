@@ -6,6 +6,22 @@
 
 ---
 
+## 0.2.2 — 보스 리쉬 · 처치 보상 안내/PDC 복원 · 패턴 밸런스 (`config-version 4`)
+
+인게임 피드백 반영: “네더라이트에 마법부여된 셋트로 혼자 잡기 쉽더라고... 보스는 스킬을 좀 자주 쓰게하고 피해도 살짝 올리면 될듯” · “인벤토리 비워져 있는데 뇌신 필드보스 잡고 아무것도 안 들어옴!”. 리소스팩 **`v2.5.0`**(정예 `elite_crest` 추가 — 기존 파일 100% 보존)과 짝을 이룹니다. RoyCore 1.7.5 · RoyVisual 0.2.1 무변경.
+
+| 항목 | 내용 |
+|---|---|
+| 보스 리쉬 | 스폰 지점(`origin`)에서 **48블록(3D) 이탈** 또는 마지막 피해/공격 후 **15초 비전투** → **초당 최대 체력 5%씩 서서히 회복**(10틱 주기 누적 · 최대 체력 상한 · 즉시 풀피 아님 · 지형 파괴/위험한 텔레포트 없음). 회복 시작 시 근처 48블록 플레이어에게 **1회 채팅 안내**(`⚠ {boss}가 전장을 벗어나 체력을 회복합니다!`) + 회복 중 1초마다 **액션바**(`⚠ {boss} 체력 회복 중 (N%)`) · 사운드 · 리쉬 회차당 안내 1회(중복 스팸 방지). `return-home: false` 기본(켜면 스폰 지점 주변 안전한 자리로만 조용히 복귀). **`exclude-sources: [tower]`** 로 무한의 탑 보스(`source=tower`)는 리쉬 비활성. 전투 표시는 `BossListener.onBossEntityDamage` → `BossManager.markCombat` (플레이어 피해/공격 · 패턴 피해 모두 포함). 진단: `isLeashing`·`leashDistance`·`leashHealed`·`isLeashAnnounced`·`leashAnnounceCount`·`debugSetLastCombatTick`. |
+| 처치 보상 안내 · 지급 방식 | `drop.mode` 신규 — `inventory`(기본: 인벤토리 직행 · RoyCore `grantItemsSafely` → 인벤 가득 차면 대기 보관함 폴백 · `/royrpg ego claim`) 또는 `ground`(보스 위치 바닥 드롭). **어느 방식이든 채팅 안내 + 사운드/반짝임**: 인벤토리 `🎁 보상 획득: {재료} x{수량} (인벤토리)` · 대기 보관함 `📦 인벤토리가 가득 차 {재료} x{수량}이(가) 대기 보관함에 보관되었습니다! /royrpg ego claim` · 바닥 `🎁 보스 재료가 바닥에 떨어졌습니다: {재료} x{수량} (x, y, z)`. 재료 이름은 장식 이모지를 뺀 순수 이름(`뇌신의 정수` 등). `killer == null` 이면 마지막 플레이어 공격자(`lastDamager`·Player 참조)에게 지급, 그것도 없으면 바닥 드롭(유실 0). 기존 `boss-defeated`(`☠ {boss} 처치 완료!`) 방송 유지. |
+| PDC 기반 보상 복원 (누락 버그 수정) | `active` 맵은 인메모리뿐이라 청크 언로드·재시작·리로드 뒤 보스를 처치하면 `b == null` 로 조용히 리턴해 보상·알림이 0건이 되던 문제를 수정 — `BossManager.handleDeath` 가 `b == null` 이어도 엔티티 PDC(`roymc:mob_boss` · 별칭 `roymc:mob_boss_id` · `roymc:mob_source` · 신규 `roymc:drop_reward` `"1"/"0"`)로 `BossType`·보상 여부를 복원해 **보상 지급 + 처치 알림 100% 실행**(`drop_reward=0` 인 탑 보스는 보상 없음). 스폰 시 `drop_reward` PDC 저장. |
+| 패턴 밸런스 | 기본 스펙(HP 600 · ATK 14 · ARMOR 8 · scale 2.6 · follow 48) 유지 · **`patterns.interval-ticks` 70 → 46틱**(약 34% 단축 · `MobConfig` 기본값도 46) · **패턴 피해 25~33% 상향**: flame-wave 8→10.5 · eruption 5→6.5 · inferno 10→13 · ground-slam 10→13 · rock-throw/quake/chain-lightning 7→9 · thunder-field 9→12 · storm 4→5 · ice-spear 6→8 · freeze-zone 5→6.5 · blizzard 3→4 (`BossPatterns`·`BossManager` 폴백 기본값도 동일 갱신). 지형 변경·화재 0 유지. |
+| API | `RoyMobApi.isBossBarVisibleTo(UUID)` · `hasActiveBossBarFor(Player)` 추가 — RoyRPG `XpBossBarService` 가 보스전 중 경험치 보스바를 숨기고 보스바가 사라지면 복귀시킬 때 사용. `BossKeys.PDC_DROP_REWARD`·`PDC_BOSS_ALIAS` 추가. |
+| 설정 | **`config-version 3 → 4`**(0.2.1 config 는 **`config-v0.2.1.bak.yml`** 자동 백업 후 교체 · 0.2.0 은 `config-v0.2.0.bak.yml`, 0.1.0 은 `config-v0.1.0.bak.yml` 그대로) · 새 키 `boss.leash.*` · `drop.mode` · `messages.boss-leash`·`boss-leash-actionbar`·`boss-reward-received`·`boss-reward-pending`·`boss-reward-ground`. 기동 로그에 `리쉬=ON(48.0m/15.0s/5.0%s) / 보상=inventory` 추가. |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시 **`T022Test` 107/107 PASS**(리쉬 기본값·52m 이탈 1초 ~+30/2초 ~+60 서서히 회복·안내 회차당 1회·풀피 상한/해제·비전투 14s/15s 경계·`markCombat` 해제·`tower` 비활성 · 보스바 가시성 API · 보상 인벤토리/대기 보관함/`ground`/`killer==null` lastDamager·바닥 · active 맵 제거 후 PDC 복원 보상+메시지 · 지형 0 diff·FIRE 0) · **`T022OldCfg` 13/13 PASS**(0.2.1 config 바이트 동일 백업 SHA-256 + `config-version 4` + 새 키) · **`T021Test` 회귀 129/135**(실패 6건은 고정 버전·config-version 단정뿐) · `./gradlew clean build --offline` 경고·에러 0건(`RoyMob-0.2.2.jar`). |
+
+---
+
 ## 0.2.1 — 보스 위치 가시성 강화 (빨간 발광 윤곽선 + 붉은 수직 빛기둥 + 보스바 거리 표시 · `config-version 3`)
 
 Roy님 피드백: "보스가 위에 보스체력바는 보이는데 아래에도 빨간색 같은걸로 해서 위치를 찾아갈수 있으면 좋겠어. 잘 안보여서.." — 보스 위치를 멀리서도 찾아갈 수 있게 3가지를 더했습니다. 리소스팩(`v2.4.2`)·RoyCore/RoyRPG/RoyVisual 코드 변경 없음(이번 배포의 RoyCore 1.7.5·RoyRPG 0.14.2는 별도 항목). 지형 변경·화재는 여전히 0건입니다.

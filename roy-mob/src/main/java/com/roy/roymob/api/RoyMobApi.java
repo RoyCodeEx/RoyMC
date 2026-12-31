@@ -3,6 +3,7 @@ package com.roy.roymob.api;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -75,4 +76,14 @@ public interface RoyMobApi {
 
     /** 테스트용: 최종 페이즈로 즉시 진입시킵니다. */
     boolean forceFinalPhase(UUID entityId);
+
+    /**
+     * 0.2.2: 이 플레이어에게 지금 RoyMob 보스바(보스 HP 바)가 표시 중인지 여부.
+     * RoyRPG {@code XpBossBarService} 가 보스전 중 상단 경험치 보스바를 숨기고, 보스가 사라지면 다시 보이게 할 때 사용합니다.
+     * (RoyMob 미설치 시 호출자 쪽에서 false 로 폴백)
+     */
+    boolean isBossBarVisibleTo(UUID playerUuid);
+
+    /** 0.2.2: 이 플레이어에게 표시 중인 RoyMob 보스바가 하나라도 있는지. */
+    boolean hasActiveBossBarFor(Player player);
 }

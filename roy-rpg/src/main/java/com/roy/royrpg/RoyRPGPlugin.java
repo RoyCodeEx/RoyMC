@@ -148,9 +148,12 @@ import org.bukkit.scheduler.BukkitTask;
  * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
  * 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · GUI 남은/한도 동적 표시 2/2 → 1/2 → 0/2) ·
  * config-version 21(0.14.1 → config-v0.14.1.bak.yml).
+ * 0.14.3 — XP 보스바 ↔ RoyMob 보스바 충돌 해소(보스바 표시 중 숨김 · 사라지면 자동 복귀) · 정예(ELITE) 외형(elite_crest 투구 + GOLD 발광 팀 royrpg_elite_gold · 스탯 변동 0 · 드랍 0% · 팀 정리 100%) ·
+ * 정예 처치 시 마을 귀환 주문서 확률 드랍(special.elite.return-scroll-chance 0.15) · config-version 22(0.14.2 → config-v0.14.2.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.14.3 config-version 22 (0.14.2의 config-version 21은 config-v0.14.2.bak.yml로 백업 후 교체 — xp-bossbar.hide-during-boss · special.elite.visual.* · special.elite.return-scroll-chance · DB 변경 없음).
      * 0.14.2 config-version 21 (0.14.1의 config-version 20은 config-v0.14.1.bak.yml로 백업 후 교체 — quests.daily.reroll-limit 기본 2 · quest-reroll-success/used 메시지 갱신 · DB 변경 없음).
      * 0.14.1 config-version 20 (0.14.0의 config-version 19는 config-v0.14.0.bak.yml로 백업 후 교체 — ego.enhance.material-mode · ego.weapons.<id>.boss-material-id · 새 메시지 ego-enhance-need-material/ego-enhance-wrong-material/ego-enhance-wrong-stone-tier).
      * 0.14.0 config-version 19 (0.13.0의 config-version 18은 config-v0.13.0.bak.yml로 백업 후 교체 — tower.boss.* · ego.items.select_ticket · 새 메시지 tower-boss-* / ego-select-ticket-* / ego-claim-* / test-boss-*).
@@ -168,7 +171,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 21;
+    public static final int CURRENT_CONFIG_VERSION = 22;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -207,6 +210,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private MobScalingService mobScalingService;
     private SpecialMobFactory specialMobFactory;
     private SpecialMobListener specialMobListener;
+    // (0.14.3: specialMobListener() getter 노출 — 자동 검증용)
     private BountyService bountyService;
     private WaveService waveService;
     private TowerService towerService;
@@ -363,6 +367,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
 
         skillHud.start();
         sidebarHud.start();
+        // 0.14.3: RoyMob 보스바가 보이는 동안 XP 보스바 숨김 · 사라지면 자동 복귀 감시 태스크
+        xpBossBar.start();
         marks.start();
         armorEnchantTask.start();
         alertService.start();
@@ -672,6 +678,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 18 ? "config-v0.13.0.bak.yml"
                 : version == 19 ? "config-v0.14.0.bak.yml"
                 : version == 20 ? "config-v0.14.1.bak.yml"
+                : version == 21 ? "config-v0.14.2.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
@@ -866,6 +873,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.7.0 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종). */
     public SpecialMobFactory specialMobFactory() {
         return specialMobFactory;
+    }
+
+    /** 0.14.3 정예 몬스터 리스너(처치 보상·귀환 주문서 드랍·발광 정리). */
+    public SpecialMobListener specialMobListener() {
+        return specialMobListener;
     }
 
     /** 0.7.0 현상수배(ELITE_HUNT) · 🧭 토벌 나침반 서비스. */

@@ -2,6 +2,7 @@ package com.roy.royrpg.hud;
 
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.job.JobType;
+import com.roy.royrpg.mob.RoyMobHook;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.weapon.WeaponCategory;
 import java.util.HashMap;
@@ -14,6 +15,7 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * 0.4.0 XP 획득 상단 보스바 — 플레이어별 BossBar 1개를 재사용해
@@ -27,12 +29,37 @@ public final class XpBossBarService {
     private final Map<UUID, Long> generation = new HashMap<>();
     private final Map<UUID, String> lastText = new HashMap<>();
     private final Set<UUID> visible = new HashSet<>();
+    /** 0.14.3: RoyMob 보스바가 표시 중이어서 경험치 보스바를 숨긴 플레이어. */
+    private final Set<UUID> bossSuppressed = new HashSet<>();
+    /** 0.14.3: 숨김 중 쌓인 마지막 경험치 문구·진행률 (보스바가 사라지면 자동 복구). */
+    private final Map<UUID, String> pendingText = new HashMap<>();
+    private final Map<UUID, Double> pendingRatio = new HashMap<>();
+    private final Map<UUID, Double> lastRatio = new HashMap<>();
+    private BukkitTask bossSuppressionTask;
 
     public XpBossBarService(RoyRPGPlugin plugin) {
         this.plugin = plugin;
     }
 
+    /** 0.14.3: RoyMob 보스바 충돌 해소 감시 태스크 시작 (5틱마다 온라인 플레이어 확인). */
+    public void start() {
+        stopTask();
+        bossSuppressionTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBossSuppression, 5L, 5L);
+    }
+
+    private void stopTask() {
+        if (bossSuppressionTask != null) {
+            bossSuppressionTask.cancel();
+            bossSuppressionTask = null;
+        }
+    }
+
+    public boolean isBossSuppressionTaskRunning() {
+        return bossSuppressionTask != null && !bossSuppressionTask.isCancelled();
+    }
+
     public void stop() {
+        stopTask();
         for (Player player : new java.util.ArrayList<>(viewers.values())) {
             hide(player);
         }
@@ -41,6 +68,10 @@ public final class XpBossBarService {
         generation.clear();
         lastText.clear();
         visible.clear();
+        bossSuppressed.clear();
+        pendingText.clear();
+        pendingRatio.clear();
+        lastRatio.clear();
     }
 
     public void clearPlayer(Player player) {
@@ -54,10 +85,83 @@ public final class XpBossBarService {
         generation.remove(id);
         lastText.remove(id);
         visible.remove(id);
+        bossSuppressed.remove(id);
+        pendingText.remove(id);
+        pendingRatio.remove(id);
+        lastRatio.remove(id);
     }
 
     public boolean isVisible(UUID playerId) {
         return playerId != null && visible.contains(playerId);
+    }
+
+    /** 0.14.3 진단용: 이 플레이어가 RoyMob 보스바 때문에 경험치 보스바를 숨긴 상태인지. */
+    public boolean isBossSuppressed(UUID playerId) {
+        return playerId != null && bossSuppressed.contains(playerId);
+    }
+
+    /** 0.14.3: 지금 이 플레이어에게 RoyMob 보스바가 보이는지(설정 OFF면 항상 false). */
+    public boolean isSuppressedByBoss(Player player) {
+        if (player == null || !plugin.rpgConfig().xpBossBarHideDuringBoss()) {
+            return false;
+        }
+        return RoyMobHook.isBossBarVisibleTo(player.getUniqueId());
+    }
+
+    private void tickBossSuppression() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            try {
+                refreshBossSuppression(player);
+            } catch (RuntimeException ignored) {
+                // 무시 — 다음 틱에 다시 시도
+            }
+        }
+    }
+
+    /**
+     * 0.14.3: 플레이어 1명의 보스바 충돌 상태를 갱신합니다.
+     * — RoyMob 보스바가 보이면 상단 경험치 보스바를 숨기고(보던 문구·진행률은 보관),
+     * — 보스바가 사라지면(보스 처치/사망 · 64블록 이탈 · 제거) 보관해 둔 경험치 보스바를 자동으로 다시 보여 줍니다.
+     * (자동 검증에서는 가짜 플레이어로 직접 호출할 수 있게 public)
+     */
+    public void refreshBossSuppression(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        UUID id = player.getUniqueId();
+        if (!plugin.rpgConfig().xpBossBarHideDuringBoss()) {
+            if (bossSuppressed.remove(id)) {
+                restoreAfterBoss(player, id);
+            }
+            return;
+        }
+        boolean bossVisible = RoyMobHook.isBossBarVisibleTo(id);
+        if (bossVisible) {
+            if (visible.contains(id)) {
+                if (pendingText.get(id) == null) {
+                    pendingText.put(id, lastText.get(id));
+                }
+                if (pendingRatio.get(id) == null) {
+                    pendingRatio.put(id, lastRatio.getOrDefault(id, 0.0));
+                }
+                hide(player);
+            }
+            bossSuppressed.add(id);
+        } else if (bossSuppressed.remove(id)) {
+            restoreAfterBoss(player, id);
+        }
+    }
+
+    private void restoreAfterBoss(Player player, UUID id) {
+        String text = pendingText.remove(id);
+        Double ratio = pendingRatio.remove(id);
+        if (text == null || text.isBlank() || ratio == null) {
+            return;
+        }
+        if (!isEnabled(player) || isSuppressedByWave(player)) {
+            return;
+        }
+        show(player, text, ratio);
     }
 
     public String lastText(UUID playerId) {
@@ -121,6 +225,17 @@ public final class XpBossBarService {
             return; // 0.8.0: Wave 보스바에 양보 — 웨이브 종료 후 자동 복귀
         }
         UUID id = player.getUniqueId();
+        lastRatio.put(id, ratio);
+        if (isSuppressedByBoss(player)) {
+            // 0.14.3: RoyMob 보스바에 양보 — 숨기고 문구·진행률을 보관해 보스바가 사라지면 복구
+            bossSuppressed.add(id);
+            pendingText.put(id, rawText);
+            pendingRatio.put(id, ratio);
+            if (visible.contains(id)) {
+                hide(player);
+            }
+            return;
+        }
         BossBar bar = bars.get(id);
         if (bar == null) {
             bar = BossBar.bossBar(Component.empty(), 1.0f, plugin.rpgConfig().xpBossBarColor(),

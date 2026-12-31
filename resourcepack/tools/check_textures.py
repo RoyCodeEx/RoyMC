@@ -29,6 +29,10 @@
                            실루엣 좌우 대칭(>= 90%) · bbox 중심 x = 31.5 ± 1.5 · bbox 44~60 ·
                            연결 성분 1 · 내부 구멍 0 · 밝기 하한 · 모델 parent=item/generated ·
                            display.head(머리 착용 최적화) / display.fixed(ItemDisplay용) 값이 4종 공통 표와 일치.
+  I. 정예 전용 투구 elite_crest (v2.5.0, 항상 엄격 FAIL) : 64x64 RGBA · 반투명 0% · 연결 1 · 구멍 0 ·
+                           실루엣 좌우 대칭(>= 90%) · bbox 중심 x 31.5 ± 1.5 · bbox 44~60 ·
+                           items/elite_crest.json → models/item/mob/elite_crest.json → textures/item/mob/elite_crest.png ·
+                           parent=item/generated · display.head/fixed = 보스 왕관과 동일 표.
 """
 from __future__ import annotations
 
@@ -69,6 +73,10 @@ BOSS_GEAR = [
     "boss_helm_gigantos",  # 거신의 투구 (gigantos)
     "boss_crown_ragnar",   # 뇌신의 관 (ragnar)
     "boss_crown_nivea",    # 설원의 왕관 (nivea)
+]
+# v2.5.0: RoyRPG 정예(ELITE) 몹 전용 투구/관 elite_crest (64x64 RGBA · 불투명 픽셀아트 · 왕관/투구와 동일한 엄격 FAIL 기준)
+ELITE_GEAR = [
+    "elite_crest",         # 정예 서클릿 (금빛 밴드 + 자주/보라 뿔 + 보라 보석 · RoyRPG ELITE)
 ]
 # 머리 착용(display.head) 최적화 값 — 4종 공통 (Minecraft 26.3 CustomHeadLayer 실측 계산:
 #   translate(0,-0.25,0) · rotateY(180) · scale(0.625,-0.625,-0.625) 뒤 ItemTransform.apply(head) 순서).
@@ -515,7 +523,8 @@ def check_boss_gear_models(r, pack_root):
     4종 모두 BOSS_GEAR_HEAD / BOSS_GEAR_FIXED 와 정확히 같고 서로 동일한지 확인합니다."""
     assets = os.path.join(pack_root, "assets", "roymc")
     problems = []
-    for n in BOSS_GEAR:
+    gear_all = BOSS_GEAR + ELITE_GEAR
+    for n in gear_all:
         ip = os.path.join(assets, "items", n + ".json")
         mp = os.path.join(assets, "models", "item", "mob", n + ".json")
         if not os.path.exists(ip):
@@ -550,8 +559,8 @@ def check_boss_gear_models(r, pack_root):
         r.add("FAIL", "boss-gear-models", "; ".join(problems[:6]) + (" …" if len(problems) > 6 else ""))
     else:
         r.add("PASS", "boss-gear-models",
-              f"{len(BOSS_GEAR)}종 items→model→texture · parent item/generated · display.head {BOSS_GEAR_HEAD} · "
-              f"display.fixed {BOSS_GEAR_FIXED} (4종 공통)")
+              f"{len(gear_all)}종(왕관/투구 {len(BOSS_GEAR)} + 정예 {len(ELITE_GEAR)}) items→model→texture · parent item/generated · "
+              f"display.head {BOSS_GEAR_HEAD} · display.fixed {BOSS_GEAR_FIXED} (공통)")
 
 
 def check_pack_meta(r, pack_root):
@@ -582,8 +591,8 @@ def main():
 
     r = Report()
     all_weapons = STRICT_WEAPONS + LEGACY_WEAPONS
-    all_textures = all_weapons + MOB_MATERIALS + BOSS_GEAR
-    strict_textures = STRICT_WEAPONS + MOB_MATERIALS + BOSS_GEAR
+    all_textures = all_weapons + MOB_MATERIALS + BOSS_GEAR + ELITE_GEAR
+    strict_textures = STRICT_WEAPONS + MOB_MATERIALS + BOSS_GEAR + ELITE_GEAR
     metrics = {}
     print(f"== RoyMC 리소스팩 PNG 검사: {pack_root}")
     print(f"   엄격(FAIL) 대상: {', '.join(strict_textures)}  |  기존 파일은 WARN만"
@@ -591,8 +600,8 @@ def main():
     print("-" * 100)
     print(f"{'texture':34s} {'size':>8s} {'mode':5s} {'zero%':>6s} {'opaque%':>8s} {'semi%':>6s} {'lum':>6s} {'bbox':>14s} {'comps':>6s} {'holes':>6s} {'angle':>6s}")
     for name in all_textures:
-        is_mob = name in MOB_MATERIALS or name in BOSS_GEAR
-        is_boss_gear = name in BOSS_GEAR
+        is_mob = name in MOB_MATERIALS or name in BOSS_GEAR or name in ELITE_GEAR
+        is_boss_gear = name in BOSS_GEAR or name in ELITE_GEAR
         exp_size = MOB_SIZE if is_mob else SIZE
         bbox_lo, bbox_hi = (MOB_BBOX_MIN, MOB_BBOX_MAX) if is_mob else (BBOX_MIN, BBOX_MAX)
         p = os.path.join(mob_dir if is_mob else tex_dir, name + ".png")

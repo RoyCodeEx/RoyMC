@@ -1,4 +1,4 @@
-# roy-mob — RoyMob 0.2.1 (Paper 26.3 / Java 25)
+# roy-mob — RoyMob 0.2.2 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 4차 모듈입니다. **필드 보스 4종**(염화의 군주 이그니스 · 대지의 거신 기간토스 · 뇌신 라그나르 · 설원의 여왕 니베아)과 **전용 강화재료 4종**, **Frontier 바이옴 가중치 필드 스폰**, `RoyRPG` 무한의 탑 5/10층 연동용 공개 API(`RoyMobApi`)를 담당합니다.
 
@@ -6,9 +6,9 @@
 |---|---|
 | 모듈 이름 | `roy-mob` (Gradle 프로젝트 `:roy-mob`) |
 | 플러그인 이름 (`plugin.yml` `name`) | **RoyMob** |
-| 현재 버전 | **0.2.1** (`roy-mob/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
+| 현재 버전 | **0.2.2** (`roy-mob/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
 | 의존 | `compileOnly(project(":roy-core"))` · `plugin.yml` `softdepend: [RoyCore, RoyRPG, RoyVisual]` (하드 의존 없음 — 단독 기동 가능) |
-| 서버 설치 | `plugins/`에 `RoyMob-0.2.1.jar` (+ `RoyCore-1.7.5.jar` · `RoyRPG-0.14.2.jar` · `RoyVisual-0.2.1.jar` · 리소스팩 `v2.4.2`) |
+| 서버 설치 | `plugins/`에 `RoyMob-0.2.2.jar` (+ `RoyCore-1.7.5.jar` · `RoyRPG-0.14.3.jar` · `RoyVisual-0.2.1.jar` · 리소스팩 `v2.5.0`) |
 | DB | 없음 (모든 상태는 PDC·메모리·`config.yml`) |
 
 > **지형 보호 원칙**: 모든 패턴·최종 페이즈는 **파티클·사운드·투사체·임시 낙하 블록(착지 시 취소)·`strikeLightningEffect`(실제 번개 아님·화재 없음)** 만 사용합니다. **블록 영구 파괴/변경/점화 0건** — 낙하 암석은 `EntityChangeBlockEvent` 취소, 보스는 환경 피해 면역·보스끼리/일반 몹 간 피해 차단.
@@ -60,6 +60,17 @@
 | 설정 키 | `visual.highlight.glowing: true` · `visual.highlight.color: RED` · `visual.highlight.pillar-enabled: true` · `visual.highlight.interval-ticks: 20` · `visual.bossbar.show-distance: true` · `visual.bossbar.distance-format: " <white>[{distance}m]</white>"` |
 | 진단 API | `visuals().isGlowing(bossId)` · `glowTeamOf(bossId)` · `glowingBossCount()` · `highlightPillarPulses()` · `highlightPillarParticleCalls()` · `highlightGlowApplied()` · `bossManager().viewerBossBarTitle(bossId, viewerId)` · `bossBarViewerCount(bossId)` · `updateViewers(boss, candidates)` |
 
+## 2-2. 보스 리쉬 · 처치 보상 안내 · 밸런스 (0.2.2)
+
+| 항목 | 내용 |
+|---|---|
+| 보스 리쉬 (`boss.leash.*`) | 스폰 지점(`origin`)에서 **48블록(3D) 이상 이탈**했거나 마지막 피해/공격 후 **15초 이상 비전투**면 **초당 최대 체력의 5%씩 서서히 회복**(풀피 즉시 회복 아님 · 최대 체력 상한 · 10틱 주기 누적 계산 · 지형 파괴/위험한 텔레포트 없음). 회복 시작 시 근처 48블록 플레이어에게 **1회 채팅 안내**(`⚠ {boss}가 전장을 벗어나 체력을 회복합니다!`) + 회복 중 1초마다 **액션바**(`⚠ {boss} 체력 회복 중 (N%)`) + 사운드. **중복 스팸 방지**(리쉬 회차당 안내 1회 · 리쉬 해제 시 초기화). `return-home: false` 기본(켜면 스폰 지점 주변 안전한 자리로만 조용히 복귀). **`exclude-sources: [tower]`** — 무한의 탑 보스(`source=tower`)는 리쉬 비활성(정상 탑 전투 보호). `command`·`field` 스폰에 적용. |
+| 처치 보상 방식 (`drop.mode`) | `inventory`(기본) = 인벤토리 직행(RoyCore 설치 시 `grantItemsSafely` → 인벤 가득 차면 대기 보관함 폴백 · `/royrpg ego claim`) / `ground` = 보스 위치 바닥 드롭. **어느 방식이든 채팅 안내 + 사운드/반짝임**: 인벤토리 `🎁 보상 획득: {재료} x{수량} (인벤토리)` · 대기 보관함 `📦 인벤토리가 가득 차 {재료} x{수량}이(가) 대기 보관함에 보관되었습니다!` · 바닥 `🎁 보스 재료가 바닥에 떨어졌습니다: {재료} x{수량} (x, y, z)`. 재료 이름은 장식 이모지를 뺀 순수 이름(`뇌신의 정수` 등). |
+| `killer == null` 대비 | 마지막 플레이어 공격자(`lastDamager` · `BossListener.onBossEntityDamage`에서 기록)에게 지급, 그것도 없으면 **바닥 드롭(유실 0)**. |
+| PDC 기반 보상 복원 | `active` 맵이 비워진 뒤(청크 언로드·재시작·리로드) 보스를 처치해도 엔티티 PDC(`roymc:mob_boss` · 별칭 `roymc:mob_boss_id` · `roymc:mob_source` · `roymc:drop_reward` `"1"/"0"`)로 `BossType`·보상 여부를 복원해 **보상 지급 + 처치 알림 100% 실행**. `drop_reward=0`(탑 보스)은 보상 없음. |
+| 밸런스 (0.2.2 기본값) | 기본 스펙(HP 600 · ATK 14 · ARMOR 8 · scale 2.6) 유지 · **패턴 주기 `70 → 46`틱**(약 34% 단축 — 스킬을 더 자주) · **패턴 피해 25~33% 상향**: flame-wave 8→10.5 · eruption 5→6.5 · inferno 10→13 · ground-slam 10→13 · rock-throw/quake/chain-lightning 7→9 · thunder-field 9→12 · storm 4→5 · ice-spear 6→8 · freeze-zone 5→6.5 · blizzard 3→4. |
+| API 추가 | `RoyMobApi.isBossBarVisibleTo(UUID playerUuid)` · `hasActiveBossBarFor(Player player)` — RoyRPG `XpBossBarService`가 보스전 중 경험치 보스바를 숨기고 보스바가 사라지면 복귀시킬 때 사용. `BossManager` 진단: `isLeashing` · `leashDistance` · `leashHealed` · `isLeashAnnounced` · `leashAnnounceCount` · `debugSetLastCombatTick`. |
+
 ## 3. 필드 보스 스폰
 
 - `field-boss.allowed-worlds: [Frontier]` · **`forbidden-worlds: [Homestead]`** — 금지 월드가 항상 우선(이중 방어선: 스폰 함수에서도 재검사). `Homestead`에는 **절대 스폰되지 않습니다**.
@@ -76,7 +87,7 @@
 | `/roymob gui` | `roymob.admin` | OP용 보스 테스트 GUI(27칸 · 보스 4종 즉시 소환 · 일괄 제거 · 닫기) |
 | `/roymob info` | `roymob.admin` | 버전·보스 4종·스펙·필드 설정·각성석 대체 스위치·재료 목록 |
 
-## 5. config 핵심 키 (`roy-mob/config.yml`, `config-version: 3` — 0.2.0 config-version 2 는 `config-v0.2.0.bak.yml`, 0.1.0 config-version 1 은 `config-v0.1.0.bak.yml` 자동 백업 후 교체)
+## 5. config 핵심 키 (`roy-mob/config.yml`, `config-version: 4` — 0.2.1 config-version 3 은 `config-v0.2.1.bak.yml`, 0.2.0 config-version 2 는 `config-v0.2.0.bak.yml`, 0.1.0 config-version 1 은 `config-v0.1.0.bak.yml` 자동 백업 후 교체)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -101,6 +112,13 @@
 | `messages.*` | MiniMessage | 모든 안내 문구 |
 | `visual.equipment.enabled` | `true` | 보스 소환 시 전용 왕관/투구·염색 갑옷·무기 자동 장착 (false 면 외형 장비 미적용 · 오라는 그대로) |
 | `visual.aura.enabled` / `visual.aura.interval-ticks` | true / 10 | 상시 오라 파티클 ON/OFF · 펄스 간격(틱 · 1~200) |
+| **`boss.leash.enabled`** | `true` | **(0.2.2)** 보스 리쉬 ON/OFF |
+| **`boss.leash.max-distance` / `out-of-combat-seconds` / `heal-percent-per-second`** | 48.0 / 15 / 5.0 | **(0.2.2)** 이탈 거리(3D) · 비전투 경과(초 · 0이면 비활성) · 초당 최대 체력 회복 % |
+| **`boss.leash.return-home` / `announce-leash` / `exclude-sources`** | false / true / `[tower]` | **(0.2.2)** 안전 복귀(기본 off) · 1회 안내 · 리쉬 제외 소환 출처(탑 보스 비활성) |
+| **`drop.mode`** | `inventory` | **(0.2.2)** 처치 보상 `inventory`(인벤/대기 보관함) 또는 `ground`(바닥 드롭) |
+| **`patterns.interval-ticks`** | `46` | **(0.2.2)** 70 → 46틱 (약 34% 단축) |
+| **`patterns.values.*-damage`** | 표 참조 | **(0.2.2)** 패턴 피해 +25~33% (10.5/6.5/13/13/9/9/9/12/5/8/6.5/4) |
+| **`messages.boss-reward-*` / `boss-leash*`** | MiniMessage | **(0.2.2)** `boss-reward-received` · `boss-reward-pending` · `boss-reward-ground` · `boss-leash` · `boss-leash-actionbar` |
 | **`visual.highlight.glowing` / `color`** | `true` / `RED` | **(0.2.1)** 보스 전용 팀 색 발광 윤곽선(`roymob_boss_<색코드>` · RED → `roymob_boss_red` · NamedTextColor 이름) |
 | **`visual.highlight.pillar-enabled` / `interval-ticks`** | `true` / `20` | **(0.2.1)** 붉은 수직 빛기둥 DUST(rgb 255,45,45) 발밑+2~10블록 · 간격 틱(1~200) |
 | **`visual.bossbar.show-distance` / `distance-format`** | `true` / `" <white>[{distance}m]</white>"` | **(0.2.1)** 플레이어별 보스바 제목 거리 접미사 (`{distance}` = 반올림 미터) |
@@ -115,10 +133,16 @@ Bukkit `ServicesManager`에 등록됩니다 (`Bukkit.getServicesManager().load(R
 - `createMaterial(bossId, amount)` · `isMaterial(item)` · `materialBossId(item)` · `materialIdForBoss(bossId)` · `materialPlainName(bossId)` · `bossPlainName(bossId)` · `materialForEgoWeapon(egoId)`
 - `replaceAwakeningStone()` · `isEgoMaterial(item, egoId)` — RoyRPG 강화 모루가 사용
 - `forcePattern(entityUuid, index)` · `forceFinalPhase(entityUuid)` — 자동 테스트용
+- **`isBossBarVisibleTo(playerUuid)` · `hasActiveBossBarFor(player)` — (0.2.2) 이 플레이어에게 보스 HP 보스바가 표시 중인지 (RoyRPG XP 보스바 숨김 연동)**
 
-엔티티 PDC: `roymc:mob_boss = <bossId>` · `roymc:mob_boss_uid` · `roymc:mob_source` · `roymc:mob_falling_block` · `roymc:mob_projectile` · `roymc:mob_equip_display` · 아이템 `roymc:mob_material` · `roymc:mob_equip`.
+엔티티 PDC: `roymc:mob_boss = <bossId>` (별칭 읽기 `roymc:mob_boss_id`) · `roymc:mob_boss_uid` · `roymc:mob_source` · **`roymc:drop_reward`("1"/"0")** · `roymc:mob_falling_block` · `roymc:mob_projectile` · `roymc:mob_equip_display` · 아이템 `roymc:mob_material` · `roymc:mob_equip` · RoyRPG 정예 `roymc:elite_equip`.
 
 ## 7. 자동 검증 요약 (Paper 26.3 build 278)
+
+- **`T022Test`** (RoyCore 1.7.5 + RoyRPG 0.14.3 + RoyVisual 0.2.1 + RoyMob 0.2.2) **107/107 PASS** · 예외 0 — 0.2.2 검증: 리쉬 기본값(enabled·48·15s·5%/s·return-home false·announce true·exclude tower) · 밸런스(간격 46틱·12패턴 피해 +25~33%·기본 스탯 불변) · 52블록 이탈 후 1초 ~+30 / 2초 ~+60 서서히 회복(즉시 풀피 아님·상한 600·안내 1회·재발동 시 회차당 1회) · 범위 복귀+전투 리쉬 해제 · 비전투 14초 미발동 / 15초 발동 + 1초 회복 · `markCombat` 즉시 해제 · `tower` 보스 리쉬 비활성(52m+30s에도 0) · 보스바 가시성 API(범위 안/밖·제거) · 처치 보상 인벤토리(뇌신의 정수 x1 + `🎁 보상 획득: 뇌신의 정수 x1 (인벤토리)` + 사운드) · 인벤 가득 참 → RoyCore 대기 보관함 폴백 + `📦 … 대기 보관함에 보관되었습니다!` + `/royrpg ego claim` 수령 · `drop.mode: ground` 바닥 드롭 + 좌표 메시지 · `killer==null` lastDamager 지급 / lastDamager 없음 바닥 드롭(유실 0) · **active 맵 수동 제거(재시작/리로드 시뮬레이션) 후 PDC 복원 보상 1개 + 메시지**(`mob_boss_id` 별칭 포함 · `drop_reward=0` 탑 보스는 보상 0) · 지형 0 diff·FIRE 0·잔여 ItemDisplay 0. (같은 실행에서 RoyRPG 0.14.3 검증 포함)
+- **`T022OldCfg`** (0.2.1 config-version 3 승계) **13/13 PASS** — `config-v0.2.1.bak.yml` 원본 SHA-256 동일 백업 + `config-version 4` + 새 키(`boss.leash.*`·`drop.mode`·밸런스·메시지).
+- **`T021Test` 회귀** (0.2.2 jar) **129/135 PASS** — 실패 6건은 고정 버전·config-version 단정뿐(발광 윤곽선·빛기둥 17지점·플레이어별 보스바 거리·정리·게이트·지형 회귀 0).
+- **`T022NoMob`** (RoyMob 미설치 · RoyRPG 0.14.3 폴백) **10/10 PASS** — RoyMob 없이 XP 보스바 정상 표시·억제 안 함·태스크 예외 0.
 
 - **`T021Test`** (RoyCore 1.7.5 + RoyRPG 0.14.2 + RoyVisual 0.2.1 + RoyMob 0.2.1) **135/135 PASS** — 0.2.1 위치 표시 검증: 기본값(`glowing true · color RED · pillar true · interval 20 · show-distance true`) · 4종 소환 시 `roymob_boss_red`(RED) 등록 + `isGlowing()` + 팀 엔트리 · 빛기둥 펄스·호출 수(펄스×17) · 플레이어별 보스바 거리(`[20m]`→`[30m]`→범위 밖 숨김→접속 종료 정리) · 사망/`removeBoss`/`clearAll` 팀 정리 · config 게이트(색 GOLD · 빛기둥 OFF · 거리 OFF → 복구) · 지형 0 diff·FIRE 0·잔여 ItemDisplay 0 (같은 실행에서 RoyCore 1.7.5·RoyRPG 0.14.2 검증 포함).
 - **`T021OldCfg`** (0.2.0 config-version 2 승계) **19/19 PASS** — `config-v0.2.0.bak.yml` 원본 바이트 동일 백업 + config-version 3 기본 config + 새 키·접근자 확인.
@@ -139,5 +163,8 @@ Bukkit `ServicesManager`에 등록됩니다 (`Bukkit.getServicesManager().load(R
 - [ ] (0.2.0) 기간토스 투구가 머리에서 떠 보이거나 파묻히면 `config.yml` 의 `visual.gigantos.helm-display.scale / vertical-offset / forward-offset` 만 조정
 - [ ] (0.2.1) 보스가 빨간 발광 윤곽선으로 빛나는지(팀 색 RED · 4종 모두) · 머리 위로 붉은 수직 빛기둥이 1초마다 보이는지 · 보스바 제목에 내 위치 기준 `[42m]`처럼 거리가 내 거리에 맞게 바뀌는지(64블록 밖에서는 보스바 사라짐)
 - [ ] (0.2.1) 보스를 죽이거나 `/roymob clear` 후 남은 보스 외에는 발광이 사라지는지 · 색·끄기는 `visual.highlight.*`·`visual.bossbar.show-distance`만 조정
+- [ ] (0.2.2) 보스를 48블록 밖으로 끌고 가거나 15초 이상 때리지 않으면 "⚠ … 체력을 회복합니다!" 안내가 **1번** 뜨고 체력이 **1초에 5%씩 천천히** 차오르는지 · 액션바에 `체력 회복 중 (N%)` 표시 · 범위 안에서 다시 치면 회복이 멈추는지 · 무한의 탑 보스는 회복하지 않는지
+- [ ] (0.2.2) 필드 보스 처치 시 채팅에 `🎁 보상 획득: 뇌신의 정수 x1 (인벤토리)`가 뜨고 인벤에 들어오는지 · 인벤이 가득 차면 `📦 … 대기 보관함에 보관되었습니다!` → `/royrpg ego claim` 수령 · `drop.mode: ground`면 바닥 드롭 + 좌표 안내
+- [ ] (0.2.2) 패턴이 이전보다 자주(46틱≈2.3초) 나오고 피해가 체감상 살짝 아픈지(네더라이트 풀 세트로도 방심하면 위험) · 지형 파괴·불 0 유지
 - [ ] Frontier에서 필드 보스 알림·좌표 힌트 확인, `Homestead`에서는 절대 스폰되지 않음
 - [ ] 무한의 탑 5·10·15층 보스(4종 랜덤) 클리어 → 파티원 각자 각성석+전용 재료, 10층 최초 1회만 선택 교환권 → 우클릭 GUI에서 무기 1자루 교환

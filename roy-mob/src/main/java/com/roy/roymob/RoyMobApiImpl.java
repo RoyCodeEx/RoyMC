@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /** RoyMobApi 구현 — RoyMobPlugin 이 ServicesManager 에 등록합니다. */
@@ -127,5 +128,15 @@ public final class RoyMobApiImpl implements RoyMobApi {
     @Override
     public boolean isBossActive(UUID entityId) {
         return plugin.bossManager().activeOf(entityId) != null;
+    }
+
+    @Override
+    public boolean isBossBarVisibleTo(UUID playerUuid) {
+        return plugin.bossManager().isBossBarVisibleTo(playerUuid);
+    }
+
+    @Override
+    public boolean hasActiveBossBarFor(Player player) {
+        return plugin.bossManager().hasActiveBossBarFor(player);
     }
 }

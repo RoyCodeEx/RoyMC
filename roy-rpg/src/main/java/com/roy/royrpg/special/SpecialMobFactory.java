@@ -77,6 +77,8 @@ public final class SpecialMobFactory {
     };
 
     private final RoyRPGPlugin plugin;
+    /** 0.14.3: 정예(ELITE) 외형 — 전용 투구(elite_crest) + GOLD 발광 서비스. */
+    private final EliteVisualService eliteVisual;
     private final NamespacedKey modScale;
     private final NamespacedKey modHp;
     private final NamespacedKey modAtk;
@@ -96,6 +98,7 @@ public final class SpecialMobFactory {
 
     public SpecialMobFactory(RoyRPGPlugin plugin) {
         this.plugin = plugin;
+        this.eliteVisual = new EliteVisualService(plugin);
         this.modScale = plugin.key("special_scale");
         this.modHp = plugin.key("special_hp");
         this.modAtk = plugin.key("special_atk");
@@ -108,6 +111,11 @@ public final class SpecialMobFactory {
         this.modMinionHp = plugin.key("special_minion_hp");
     }
 
+    /** 0.14.3 정예 외형 서비스. */
+    public EliteVisualService eliteVisual() {
+        return eliteVisual;
+    }
+
     /** 자동 검증용 플레이어 공급 교체. null이면 기본(world.getPlayers())으로 되돌립니다. */
     public void setPlayerSource(Function<World, Collection<? extends Player>> source) {
         this.playerSource = source == null ? world -> new ArrayList<>(world.getPlayers()) : source;
@@ -118,6 +126,12 @@ public final class SpecialMobFactory {
     // ------------------------------------------------------------------
 
     public void start() {
+        // 0.14.3: 이전 실행(크래시 포함)에서 남은 정예 발광 팀 엔트리 청소
+        try {
+            eliteVisual.cleanupStale();
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
         restartTask();
     }
 
@@ -136,6 +150,12 @@ public final class SpecialMobFactory {
             auraTask = null;
         }
         tracked.clear();
+        // 0.14.3: 서버 종료 시 정예 발광 팀 엔트리 100% 제거
+        try {
+            eliteVisual.cleanupAll();
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
     }
 
     public boolean isAuraTaskRunning() {
@@ -151,6 +171,11 @@ public final class SpecialMobFactory {
             Entity entity = Bukkit.getEntity(entry.getKey());
             if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
                 tracked.remove(entry.getKey());
+                try {
+                    eliteVisual.cleanup(entry.getKey());
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
                 continue;
             }
             emitAura(living, entry.getValue());
@@ -229,6 +254,14 @@ public final class SpecialMobFactory {
             SpecialElement element = elementOf(living);
             if (element != null) {
                 tracked.put(living.getUniqueId(), element);
+            }
+            // 0.14.3: ELITE 면 청크 재로드 후에도 전용 투구·GOLD 발광을 다시 입힙니다.
+            if (tierOf(living) == SpecialTier.ELITE) {
+                try {
+                    eliteVisual.apply(living);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
             }
         }
     }
@@ -380,6 +413,14 @@ public final class SpecialMobFactory {
 
         // 5) 장비 일부(가죽/금/철) + 역할 무기
         applyGear(entity, tier, effectiveRole);
+        // 5-b) 0.14.3: 정예(ELITE) 전용 외형 — elite_crest 투구(스탯 변동 0 · 드랍 0%) + GOLD 발광 팀
+        if (tier == SpecialTier.ELITE) {
+            try {
+                eliteVisual.apply(entity);
+            } catch (RuntimeException ex) {
+                plugin.getLogger().warning("정예 외형 적용 실패: " + entity.getType() + " — " + ex.getMessage());
+            }
+        }
 
         // 6) 이름표 "[정예] 화염 돌격병 좀비"
         String label = displayLabel(tier, effectiveRole, element, mobName(entity.getType()));
