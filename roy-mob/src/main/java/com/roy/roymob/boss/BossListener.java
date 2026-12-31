@@ -17,6 +17,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
@@ -30,7 +31,7 @@ public final class BossListener implements Listener {
         this.plugin = plugin;
     }
 
-    /** 보스 표식 판정 — EntityDeathEvent 시점(사망 직후)에도 PDC 만으로 판정해야 하므로 isValid() 는 보지 않습니다. */
+    /** 0.2.1: 보스 표식 판정 — EntityDeathEvent 시점(사망 직후)에도 PDC 만으로 판정해야 하므로 isValid() 는 보지 않습니다. */
     public static boolean isBoss(Entity entity) {
         if (entity == null) {
             return false;
@@ -50,6 +51,14 @@ public final class BossListener implements Listener {
             return entity.getPersistentDataContainer().get(BossKeys.PDC_BOSS, PersistentDataType.STRING);
         } catch (RuntimeException ex) {
             return null;
+        }
+    }
+
+    /** 0.2.1: 플레이어 접속 종료 — 그 플레이어에게 보이던 플레이어별 보스바(거리 표시)를 정리합니다. */
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (event.getPlayer() != null) {
+            plugin.bossManager().onPlayerQuit(event.getPlayer());
         }
     }
 

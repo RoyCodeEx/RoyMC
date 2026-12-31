@@ -21,14 +21,17 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * RoyMob 0.2.0 — 4번째 모듈: 필드 보스 4종 + 전용 강화재료 4종 + RoyRPG 무한의 탑 5/10층 연동.
- * 0.2.0 추가: 보스 4종 외형 1단계(전용 왕관/투구 · 염색 가죽 갑옷 · 전용 무기 자동 장착 · 드랍 확률 0.0f)
+ * RoyMob 0.2.1 — 4번째 모듈: 필드 보스 4종 + 전용 강화재료 4종 + RoyRPG 무한의 탑 5/10층 연동.
+ * 0.2.0: 보스 4종 외형 1단계(전용 왕관/투구 · 염색 가죽 갑옷 · 전용 무기 자동 장착 · 드랍 확률 0.0f)
  * + 상시 오라 파티클(config {@code visual.*}, {@code config-version 2}).
+ * 0.2.1: 보스 위치 가시성 강화 — 빨간 발광 윤곽선({@code visual.highlight.glowing} · Team 색)
+ * + 붉은 수직 빛기둥 파티클({@code visual.highlight.pillar-enabled} · {@code interval-ticks})
+ * + 플레이어별 보스바 거리 표시({@code visual.bossbar.show-distance}) · {@code config-version 3}.
  * RoyCore · RoyRPG · RoyVisual 은 약한 의존(softdepend) — 없어도 단독 동작합니다.
  */
 public final class RoyMobPlugin extends JavaPlugin {
-    /** 현재 기본 config.yml 의 config-version (0.2.0 = 2). */
-    public static final int CURRENT_CONFIG_VERSION = 2;
+    /** 현재 기본 config.yml 의 config-version (0.2.1 = 3). */
+    public static final int CURRENT_CONFIG_VERSION = 3;
 
     private static RoyMobPlugin instance;
 
@@ -108,14 +111,18 @@ public final class RoyMobPlugin extends JavaPlugin {
                 + " · 각성석 대체 " + (mobConfig.replaceAwakeningStone() ? "ON" : "OFF")
                 + " · 외형 장비=" + (mobConfig.visualEquipmentEnabled() ? "ON" : "OFF")
                 + " / 오라=" + (mobConfig.visualAuraEnabled() ? "ON(" + mobConfig.visualAuraIntervalTicks() + "t)" : "OFF")
+                + " / 발광=" + (mobConfig.visualHighlightGlowing() ? "ON(" + mobConfig.visualHighlightColorName() + ")" : "OFF")
+                + " / 빛기둥=" + (mobConfig.visualHighlightPillarEnabled() ? "ON(" + mobConfig.visualHighlightIntervalTicks() + "t)" : "OFF")
+                + " / 거리표시=" + (mobConfig.bossbarShowDistance() ? "ON" : "OFF")
                 + " · config-version=" + getConfig().getInt("config-version", 1)
                 + " · RoyRPG 연동=" + (Bukkit.getPluginManager().isPluginEnabled("RoyRPG") ? "ON" : "OFF")
                 + " · RoyCore=" + (Bukkit.getPluginManager().isPluginEnabled("RoyCore") ? "ON" : "OFF") + ")");
     }
 
     /**
-     * 구버전(config-version 1 = 0.1.0) config.yml 을 {@code config-v0.1.0.bak.yml} 로 백업하고
-     * 0.2.0 기본 config 로 교체합니다(새 키 {@code visual.*} 적용 · DB 없음 · PDC 데이터 유지).
+     * 구버전(config-version 1 = 0.1.0 · 2 = 0.2.0) config.yml 을 백업하고
+     * 0.2.1 기본 config 로 교체합니다(새 키 {@code visual.highlight.*} · {@code visual.bossbar.*} 적용 · DB 없음 · PDC 데이터 유지).
+     * 0.1.0 → {@code config-v0.1.0.bak.yml}, 0.2.0 → {@code config-v0.2.0.bak.yml}.
      */
     private void migrateConfigIfNeeded() {
         File file = new File(getDataFolder(), "config.yml");
@@ -127,7 +134,9 @@ public final class RoyMobPlugin extends JavaPlugin {
         if (version >= CURRENT_CONFIG_VERSION) {
             return;
         }
-        String backupName = version <= 1 ? "config-v0.1.0.bak.yml" : "config-v" + version + ".bak.yml";
+        String backupName = version <= 1 ? "config-v0.1.0.bak.yml"
+                : version == 2 ? "config-v0.2.0.bak.yml"
+                : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);

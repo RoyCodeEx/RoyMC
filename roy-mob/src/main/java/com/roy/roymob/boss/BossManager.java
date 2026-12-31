@@ -8,6 +8,8 @@ import com.roy.roymob.util.Msg;
 import com.roy.roymob.visual.BossVisualService;
 import com.roy.roycore.RoyCorePlugin;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,7 +56,8 @@ public final class BossManager {
         public final double multiplier;
         public final String source;
         public final boolean dropReward;
-        final BossBar bar;
+        /** 0.2.1: 플레이어별 보스바(viewer UUID → 그 플레이어 전용 BossBar — 제목에 거리 표시). */
+        final Map<UUID, BossBar> bars = new HashMap<>();
         final Set<UUID> viewers = new HashSet<>();
         public final double maxHealth;
         int patternIndex;
@@ -62,14 +65,13 @@ public final class BossManager {
         boolean finalPhase;
 
         ActiveBoss(UUID instanceId, BossType type, LivingEntity entity, double multiplier, String source,
-                   boolean dropReward, BossBar bar, double maxHealth) {
+                   boolean dropReward, double maxHealth) {
             this.instanceId = instanceId;
             this.type = type;
             this.entity = entity;
             this.multiplier = multiplier;
             this.source = source;
             this.dropReward = dropReward;
-            this.bar = bar;
             this.maxHealth = maxHealth;
         }
 
@@ -253,17 +255,12 @@ public final class BossManager {
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("보스 속성 적용 실패: " + type.id() + " — " + ex.getMessage());
         }
-        BossBar bar = null;
-        if (config.bossbarEnabled()) {
-            bar = BossBar.bossBar(Msg.parse(config.bossBarTitle(type), Map.of()), 1.0f,
-                    config.bossBarColor(type), BossBar.Overlay.PROGRESS);
-        }
         ActiveBoss boss = new ActiveBoss(instanceId, type, entity, mult,
-                source == null ? SOURCE_COMMAND : source, dropReward, bar, maxHealth);
+                source == null ? SOURCE_COMMAND : source, dropReward, maxHealth);
         boss.nextPatternTick = Bukkit.getCurrentTick() + config.patternIntervalTicks();
         active.put(entity.getUniqueId(), boss);
-        visuals.apply(boss); // 0.2.0 외형 장비 장착 + (기간토스) 투구 ItemDisplay · 상태 등록
-        updateViewers(boss);
+        visuals.apply(boss); // 0.2.0 외형 장비 장착 + (기간토스) 투구 ItemDisplay · 상태 등록 + 0.2.1 발광 윤곽선
+        updateViewers(boss); // 0.2.1: 플레이어별 보스바(거리 표시) 표시/갱신
         Player nearest = nearestPlayer(location, config.bossBaseFollowRange());
         if (nearest != null && entity instanceof Mob mob) {
             try {
@@ -404,9 +401,7 @@ public final class BossManager {
             try {
                 double maxHp = Math.max(1.0, b.maxHealth);
                 double hp = Math.max(0.0, Math.min(maxHp, b.entity.getHealth()));
-                if (b.bar != null) {
-                    b.bar.progress((float) (hp / maxHp));
-                }
+                // 0.2.1: 보스바 진행도·제목(플레이어별 거리)는 updateViewers 가 갱신합니다.
                 updateViewers(b);
                 if (!b.finalPhase && (hp / maxHp) <= config.finalPhaseHpRatio()) {
                     enterFinalPhase(b);
@@ -658,44 +653,103 @@ public final class BossManager {
     }
 
     private void updateViewers(ActiveBoss b) {
-        if (b.bar == null || b.entity == null || b.entity.getWorld() == null) {
+        if (b == null || b.entity == null || b.entity.getWorld() == null) {
             return;
         }
-        Location loc = b.entity.getLocation();
+        updateViewers(b, b.entity.getWorld().getPlayers());
+    }
+
+    /**
+     * 0.2.1: 보스바 갱신 — 플레이어마다 개별 BossBar 를 만들고 제목에 그 플레이어와의 거리를 붙입니다
+     * (예: {@code 🔥 염화의 군주 이그니스 [42m]} · {@code visual.bossbar.show-distance}).
+     * 후보(player)가 {@code boss.bossbar.range} 안이면 없으면 만들고({@code showBossBar}) 있으면 제목·진행도를 갱신,
+     * 범위 밖으로 나가면 {@code hideBossBar} 후 제거합니다. (자동 검증에서 후보 목록을 직접 넘길 수 있도록 public)
+     */
+    public void updateViewers(ActiveBoss b, Collection<? extends Player> candidates) {
+        if (b == null || b.entity == null || b.entity.getWorld() == null) {
+            return;
+        }
+        if (!config.bossbarEnabled()) {
+            hideAllBossBars(b, candidates);
+            return;
+        }
+        Location loc;
+        try {
+            loc = b.entity.getLocation();
+        } catch (RuntimeException ex) {
+            return;
+        }
+        if (loc == null || loc.getWorld() == null) {
+            return;
+        }
         double range = config.bossbarRange();
         double r2 = range * range;
-        Set<UUID> wanted = new HashSet<>();
-        for (Player p : b.entity.getWorld().getPlayers()) {
-            if (p == null || !p.isOnline()) {
-                continue;
-            }
-            try {
-                if (p.getLocation().distanceSquared(loc) <= r2) {
-                    wanted.add(p.getUniqueId());
+        double maxHp = Math.max(1.0, b.maxHealth);
+        double hp;
+        try {
+            hp = Math.max(0.0, Math.min(maxHp, b.entity.getHealth()));
+        } catch (RuntimeException ex) {
+            hp = maxHp;
+        }
+        float progress = (float) (hp / maxHp);
+        Map<UUID, Player> candidateMap = new HashMap<>();
+        if (candidates != null) {
+            for (Player p : candidates) {
+                if (p != null && p.isOnline()) {
+                    candidateMap.put(p.getUniqueId(), p);
                 }
-            } catch (IllegalArgumentException ignored) {
-                // 무시
             }
         }
-        for (UUID id : new ArrayList<>(b.viewers)) {
+        Set<UUID> wanted = new HashSet<>();
+        for (Map.Entry<UUID, Player> e : candidateMap.entrySet()) {
+            Player p = e.getValue();
+            double dist;
+            try {
+                double d2 = p.getLocation().distanceSquared(loc);
+                if (d2 > r2) {
+                    continue;
+                }
+                dist = Math.sqrt(d2);
+            } catch (IllegalArgumentException ignored) {
+                continue; // 다른 월드
+            }
+            wanted.add(e.getKey());
+            BossBar bar = b.bars.get(e.getKey());
+            Component title = bossBarTitle(b, dist);
+            if (bar == null) {
+                bar = BossBar.bossBar(title, progress, config.bossBarColor(b.type), BossBar.Overlay.PROGRESS);
+                b.bars.put(e.getKey(), bar);
+                b.viewers.add(e.getKey());
+                try {
+                    p.showBossBar(bar);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            } else {
+                try {
+                    bar.name(title);
+                    bar.progress(progress);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+                b.viewers.add(e.getKey());
+            }
+        }
+        for (UUID id : new ArrayList<>(b.bars.keySet())) {
             if (!wanted.contains(id)) {
-                Player p = Bukkit.getPlayer(id);
-                if (p != null) {
+                BossBar bar = b.bars.remove(id);
+                b.viewers.remove(id);
+                Player p = candidateMap.get(id);
+                if (p == null) {
                     try {
-                        p.hideBossBar(b.bar);
+                        p = Bukkit.getPlayer(id);
                     } catch (RuntimeException ignored) {
-                        // 무시
+                        p = null;
                     }
                 }
-                b.viewers.remove(id);
-            }
-        }
-        for (UUID id : wanted) {
-            if (b.viewers.add(id)) {
-                Player p = Bukkit.getPlayer(id);
-                if (p != null) {
+                if (p != null && bar != null) {
                     try {
-                        p.showBossBar(b.bar);
+                        p.hideBossBar(bar);
                     } catch (RuntimeException ignored) {
                         // 무시
                     }
@@ -704,23 +758,109 @@ public final class BossManager {
         }
     }
 
+    /** 0.2.1: 보스바 제목 + 플레이어별 거리 접미사(예: {@code … [42m]}). */
+    private Component bossBarTitle(ActiveBoss b, double distance) {
+        Component base = Msg.parse(config.bossBarTitle(b.type), Map.of());
+        if (!config.bossbarShowDistance()) {
+            return base;
+        }
+        int meters = (int) Math.round(Math.max(0.0, distance));
+        String format = config.bossbarDistanceFormat();
+        try {
+            return base.append(Msg.parse(format, Map.of("distance", String.valueOf(meters))));
+        } catch (RuntimeException ex) {
+            return base;
+        }
+    }
+
+    private void hideAllBossBars(ActiveBoss b, Collection<? extends Player> candidates) {
+        if (b.bars.isEmpty()) {
+            b.viewers.clear();
+            return;
+        }
+        Map<UUID, Player> candidateMap = new HashMap<>();
+        if (candidates != null) {
+            for (Player p : candidates) {
+                if (p != null) {
+                    candidateMap.put(p.getUniqueId(), p);
+                }
+            }
+        }
+        for (UUID id : new ArrayList<>(b.bars.keySet())) {
+            BossBar bar = b.bars.remove(id);
+            Player p = candidateMap.get(id);
+            if (p == null) {
+                try {
+                    p = Bukkit.getPlayer(id);
+                } catch (RuntimeException ignored) {
+                    p = null;
+                }
+            }
+            if (p != null && bar != null) {
+                try {
+                    p.hideBossBar(bar);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+        }
+        b.viewers.clear();
+    }
+
+    /** 0.2.1: 플레이어 접속 종료 — 그 플레이어의 개별 보스바를 정리합니다(재접속 시 새로 표시). */
+    public void onPlayerQuit(Player player) {
+        if (player == null) {
+            return;
+        }
+        UUID pid = player.getUniqueId();
+        for (ActiveBoss b : active.values()) {
+            BossBar bar = b.bars.remove(pid);
+            b.viewers.remove(pid);
+            if (bar != null) {
+                try {
+                    player.hideBossBar(bar);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            }
+        }
+    }
+
+    /** 0.2.1 진단·테스트용: 지정한 플레이어에게 보이는 이 보스의 보스바 제목(없으면 null). */
+    public String viewerBossBarTitle(UUID bossEntityId, UUID viewerId) {
+        ActiveBoss b = activeOf(bossEntityId);
+        if (b == null || viewerId == null) {
+            return null;
+        }
+        BossBar bar = b.bars.get(viewerId);
+        return bar == null ? null : Msg.plain(bar.name());
+    }
+
+    /** 0.2.1 진단·테스트용: 이 보스의 보스바가 표시 중인 플레이어 수. */
+    public int bossBarViewerCount(UUID bossEntityId) {
+        ActiveBoss b = activeOf(bossEntityId);
+        return b == null ? 0 : b.bars.size();
+    }
+
     void cleanup(ActiveBoss b) {
         if (b == null) {
             return;
         }
         try {
-            visuals.remove(b.entityId()); // 추적 ItemDisplay(기간토스 투구) 100% 제거
+            visuals.remove(b.entityId()); // 추적 ItemDisplay(기간토스 투구) · 발광 팀 엔트리 100% 제거
         } catch (RuntimeException ignored) {
             // 무시
         }
-        if (b.bar == null) {
+        if (b.bars.isEmpty()) {
+            b.viewers.clear();
             return;
         }
-        for (UUID id : new ArrayList<>(b.viewers)) {
+        for (UUID id : new ArrayList<>(b.bars.keySet())) {
+            BossBar bar = b.bars.remove(id);
             Player p = Bukkit.getPlayer(id);
-            if (p != null) {
+            if (p != null && bar != null) {
                 try {
-                    p.hideBossBar(b.bar);
+                    p.hideBossBar(bar);
                 } catch (RuntimeException ignored) {
                     // 무시
                 }

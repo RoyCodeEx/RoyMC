@@ -146,9 +146,12 @@ import org.bukkit.scheduler.BukkitTask;
  * 0.14.1 — 강화 재료 역할 분리: 1~3강 각성석 전용 · 4~5강 해당 무기의 보스 전용 재료 전용(RoyMob 설치 + boss-material-id) ·
  * 갓이터·RoyMob 미설치 시 각성석 안전 폴백 · ego.enhance.material-mode(tier-split 기본 / legacy) · 강화 모루·도감·무기 로어 필요 재료/보유 수량 표시 ·
  * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
+ * 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · GUI 남은/한도 동적 표시 2/2 → 1/2 → 0/2) ·
+ * config-version 21(0.14.1 → config-v0.14.1.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.14.2 config-version 21 (0.14.1의 config-version 20은 config-v0.14.1.bak.yml로 백업 후 교체 — quests.daily.reroll-limit 기본 2 · quest-reroll-success/used 메시지 갱신 · DB 변경 없음).
      * 0.14.1 config-version 20 (0.14.0의 config-version 19는 config-v0.14.0.bak.yml로 백업 후 교체 — ego.enhance.material-mode · ego.weapons.<id>.boss-material-id · 새 메시지 ego-enhance-need-material/ego-enhance-wrong-material/ego-enhance-wrong-stone-tier).
      * 0.14.0 config-version 19 (0.13.0의 config-version 18은 config-v0.13.0.bak.yml로 백업 후 교체 — tower.boss.* · ego.items.select_ticket · 새 메시지 tower-boss-* / ego-select-ticket-* / ego-claim-* / test-boss-*).
      * 0.12.2 config-version 17 (0.12.1의 config-version 16은 config-v0.12.1.bak.yml로 백업 후 교체 — 에고 5종 밸런스 수치 · frost-burst 레이캐스트 설정(range/hit-radius/slow-*) · ego.block.enabled · 새 메시지 ego-block-* / ego-npc-name-* · DB royrpg_ego_settings).
@@ -165,7 +168,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 20;
+    public static final int CURRENT_CONFIG_VERSION = 21;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -391,7 +394,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
             questService.load(player);
         }
 
-        getLogger().info("RoyRPG 활성화 완료 — " + getPluginMeta().getVersion() + " (일일 퀘스트 SHA-256 시드·하루 1회 리롤·스킬 8·에고 무기 5종·에고 스킬 10·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루·대장장이 탑 입장권+OP 무료 테스트·OP 숙련도 레벨 무시·NPC 500ms 디바운스+진단로그·NPC Shift+우클릭·에고 도감+OP 테스트 패널, 입력="
+        getLogger().info("RoyRPG 활성화 완료 — " + getPluginMeta().getVersion() + " (일일 퀘스트 SHA-256 시드·하루 " + rpgConfig.questRerollLimit() + "회 리롤·스킬 8·에고 무기 5종·에고 스킬 10·인챈트 20종·보조직업 5종·파티·Frontier 동적 난이도·정예 몬스터·현상수배 토벌 나침반·Frontier Wave·무한의 탑·농사 퀘스트·탑 리스폰 복귀·에고 무기/NPC/강화 모루·대장장이 탑 입장권+OP 무료 테스트·OP 숙련도 레벨 무시·NPC 500ms 디바운스+진단로그·NPC Shift+우클릭·에고 도감+OP 테스트 패널, 입력="
                 + rpgConfig.skillInputMode().id() + ", 사이드바=" + rpgConfig.sidebarEnabled()
                 + ", XP보스바=" + rpgConfig.xpBossBarEnabled() + ", 일일퀘스트=" + rpgConfig.questsEnabled()
                 + ", 파티최대=" + rpgConfig.partyMaxSize() + ", 파티저장=" + rpgConfig.partyPersist()
@@ -668,6 +671,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 17 ? "config-v0.12.2.bak.yml"
                 : version == 18 ? "config-v0.13.0.bak.yml"
                 : version == 19 ? "config-v0.14.0.bak.yml"
+                : version == 20 ? "config-v0.14.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {

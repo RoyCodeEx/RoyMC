@@ -1,5 +1,8 @@
 # ============================================================
-#  RoyRPG 0.14.1 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.14.2 설정 (Paper 26.3 / Java 25)
+#  - 0.14.2 변경(기본값): 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · 0~10)
+#      · 게시판 🔄 버튼 (남은/한도) 동적 표시 2/2 → 1/2 → 0/2 · quest-reroll-success/used 메시지에 남은 횟수·한도 표시
+#      · config-version 20 → 21 (0.14.1 config는 config-v0.14.1.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.14.1 변경(기본값): 에고 무기 강화 재료 역할 분리(tier-split 기본)
 #      · 에고 파편 = 무기 제작용(기존 유지) · 각성석 = 1~3강(0→1·1→2·2→3강) 전용 · 보스 전용 재료 4종 = 4~5강(3→4·4→5강) 최종 각성 전용
 #        적염도→염화의 핵(ember_core) · 진천→거신의 심장(colossus_heart) · 천뢰부→뇌신의 정수(storm_essence) · 빙월궁→빙결의 결정(frost_crystal)
@@ -146,7 +149,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 20
+config-version: 21
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -633,7 +636,7 @@ levelup:
 #      · 채집 3종은 Frontier 월드에서만 / 농사는 분리 월드(worlds.disabled) 제외 전 월드에서 인정
 #  - 날짜 경계 05:00 KST: (KST 현재 시각 - reset-hour시간)의 날짜 = quest_day
 #    서버가 5시에 꺼져 있어도 경계가 지난 첫 접근 때 결정적 시드(SHA-256(uuid:questDay:salt) 앞 8바이트 long)로 생성·저장
-#  - 0.12.1 리롤: 하루 1회 무료(DB: royrpg_daily_quest_meta) — 완료 전 슬롯 2만 · 현재와 다른 종류 보장 · 이미 받은 뿔피리는 회수하지 않음
+#  - 0.12.1 리롤: 무료 리롤(DB: royrpg_daily_quest_meta) — 0.14.2부터 하루 기본 2회(quests.daily.reroll-limit) · 완료 전 슬롯 2만 · 현재와 다른 종류 보장 · 이미 받은 뿔피리는 회수하지 않음
 #  - 전날 미완료 퀘스트는 유지하지 않고 무조건 새 2개로 재생성
 #  - 조건 달성 시 자동 지급하지 않음 — 마을 게시판(등록된 독서대)을 우클릭해 수동 수령 (출석 코인)
 # ------------------------------------------------------------
@@ -642,10 +645,10 @@ quests:
   daily:
     # 하루 경계 시각(KST, 0~23). 기본 5 = 새벽 05:00 KST
     reset-hour: 5
-    # 0.12.1: 슬롯 2(랜덤 미션) 하루 1회 무료 리롤 — false면 리롤 버튼·명령어 비활성
+    # 0.12.1: 슬롯 2(랜덤 미션) 무료 리롤 — false면 리롤 버튼·명령어 비활성
     reroll-enabled: true
-    # 0.12.1: 하루 리롤 횟수 (0~10 · 기본 1)
-    reroll-limit: 1
+    # 0.12.1: 하루 리롤 횟수 (0~10 · 0.14.2부터 기본 2 · GUI 버튼 (남은/한도) 표시가 이 값을 따릅니다)
+    reroll-limit: 2
     # 0.12.1: OP(player.isOp()) 테스트 편의 — true면 OP는 리롤 횟수 제한을 무시합니다(사용 횟수는 DB에 계속 기록).
     reroll-op-bypass-limit: true
     # 0.7.0: 슬롯 2(랜덤) 풀에 ELITE_HUNT(정예 토벌)가 포함될 확률 — 0.40 = 40% (0이면 기존 4종만)
@@ -1688,9 +1691,9 @@ messages:
   quest-not-complete: "<gray>아직 완료하지 못한 퀘스트입니다.</gray> <white>({progress}/{goal})</white>"
   quest-claim-at-board: "<yellow>보상 수령은 마을 게시판(등록된 독서대)에서만 가능합니다.</yellow> <gray>게시판 독서대를 우클릭해 주세요.</gray>"
   quest-board-opened: "<aqua>마을 게시판을 열었습니다.</aqua>"
-  # ---- 0.12.1 일일 퀘스트 하루 1회 무료 리롤 ----
-  quest-reroll-success: "<green>오늘의 미션을 리롤했습니다!</green> <gray>{previous} →</gray> <aqua><bold>{quest}</bold></aqua> <gray>(목표 {goal})</gray>"
-  quest-reroll-used: "<gray>오늘의 리롤을 이미 사용했습니다.</gray> <dark_gray>(다음 리롤은 05:00 KST)</dark_gray>"
+  # ---- 0.12.1 일일 퀘스트 무료 리롤 (0.14.2 하루 기본 2회 · quests.daily.reroll-limit) ----
+  quest-reroll-success: "<green>오늘의 미션을 리롤했습니다!</green> <gray>{previous} →</gray> <aqua><bold>{quest}</bold></aqua> <gray>(목표 {goal})</gray> <gray>· 남은 리롤 {remaining}/{limit}</gray>"
+  quest-reroll-used: "<gray>오늘의 리롤 횟수({limit}회)를 모두 사용했습니다.</gray> <dark_gray>(다음 리롤은 05:00 KST)</dark_gray>"
   quest-reroll-completed: "<yellow>이미 달성한 미션은 리롤할 수 없습니다.</yellow> <gray>마을 게시판에서 보상을 먼저 받아 주세요.</gray>"
   quest-reroll-claimed: "<gray>이미 보상을 받은 미션은 리롤할 수 없습니다.</gray>"
   quest-reroll-disabled: "<gray>지금은 일일 미션 리롤을 사용할 수 없습니다.</gray>"

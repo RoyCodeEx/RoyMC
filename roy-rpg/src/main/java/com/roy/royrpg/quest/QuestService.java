@@ -35,7 +35,7 @@ import org.bukkit.entity.Player;
  *   <li>결정적 시드로 생성해 같은 날 재접속해도 같은 2개가 유지됩니다.
  *       0.12.1부터 시드는 {@code SHA-256(uuid:questDay:salt)}의 앞 8바이트 long입니다
  *       (0.12.0 이하 {@code Objects.hash(uuid, day)}는 연속 날짜 해시 차이가 +1뿐이라 이웃 날짜 뽑기가 뭉쳤습니다).</li>
- *   <li>0.12.1: 슬롯 2 랜덤 미션은 {@code quests.daily.reroll-limit}(기본 1)만큼 하루에 무료 리롤할 수 있습니다.
+ *   <li>0.12.1: 슬롯 2 랜덤 미션은 {@code quests.daily.reroll-limit}(0.14.2부터 기본 2)만큼 하루에 무료 리롤할 수 있습니다.
  *       리롤 결과는 현재 슬롯 2와 다른 {@link QuestType}이 보장되고, 사용 여부는 DB {@code royrpg_daily_quest_meta}에 기록됩니다.</li>
  *   <li>전날 미완료 퀘스트는 유지하지 않고 무조건 새 2개로 재생성됩니다(행은 날짜별로 남음).</li>
  *   <li>목표 달성 시 <b>자동 지급하지 않음</b> — "완료 가능" 상태 + 액션바/효과음 알림만 보내고,
@@ -59,7 +59,7 @@ public final class QuestService {
         ERROR
     }
 
-    /** 0.12.1: 슬롯 2 하루 1회 리롤 결과. */
+    /** 0.12.1: 슬롯 2 무료 리롤 결과 (0.14.2 하루 기본 2회). */
     public enum RerollResult {
         REROLLED,
         ALREADY_USED,
@@ -581,7 +581,7 @@ public final class QuestService {
     }
 
     // ------------------------------------------------------------------
-    // 0.12.1 일일 퀘스트 시드(SHA-256) · 하루 1회 무료 리롤
+    // 0.12.1 일일 퀘스트 시드(SHA-256) · 무료 리롤 (0.14.2 하루 기본 2회)
     // ------------------------------------------------------------------
 
     /**
@@ -657,7 +657,7 @@ public final class QuestService {
         return ensure(player).rerollCount;
     }
 
-    /** 설정된 하루 리롤 횟수 (quests.daily.reroll-limit, 기본 1). */
+    /** 설정된 하루 리롤 횟수 (quests.daily.reroll-limit, 0.14.2부터 기본 2). */
     public int rerollLimit() {
         return plugin.rpgConfig().questRerollLimit();
     }
@@ -674,7 +674,7 @@ public final class QuestService {
     }
 
     /**
-     * 0.12.1: 오늘의 슬롯 2 랜덤 미션을 하루 1회 무료 리롤합니다.
+     * 0.12.1: 오늘의 슬롯 2 랜덤 미션을 무료 리롤합니다 (0.14.2부터 하루 기본 2회 · quests.daily.reroll-limit).
      *
      * <ul>
      *   <li>이미 완료 가능(progress &gt;= goal) 또는 수령 완료한 슬롯 2는 리롤할 수 없습니다.</li>
@@ -715,7 +715,9 @@ public final class QuestService {
         int limit = plugin.rpgConfig().questRerollLimit();
         boolean unlimited = rerollUnlimited(player);
         if (!unlimited && state.rerollCount >= limit) {
-            Msg.send(player, plugin, "quest-reroll-used", Map.of("limit", String.valueOf(limit)));
+            Msg.send(player, plugin, "quest-reroll-used", Map.of(
+                    "limit", String.valueOf(limit),
+                    "used", String.valueOf(Math.min(state.rerollCount, limit))));
             denySound(player);
             return RerollResult.ALREADY_USED;
         }
@@ -725,7 +727,9 @@ public final class QuestService {
         int dbLimit = unlimited ? Integer.MAX_VALUE : limit;
         if (!plugin.database().consumeDailyQuestReroll(uuid, day, dbLimit)) {
             state.rerollCount = Math.max(state.rerollCount, limit);
-            Msg.send(player, plugin, "quest-reroll-used", Map.of("limit", String.valueOf(limit)));
+            Msg.send(player, plugin, "quest-reroll-used", Map.of(
+                    "limit", String.valueOf(limit),
+                    "used", String.valueOf(limit)));
             denySound(player);
             return RerollResult.ALREADY_USED;
         }
@@ -759,10 +763,13 @@ public final class QuestService {
         }
         // 리롤 결과가 WAVE_CLEAR이고 아직 오늘 뿔피리를 안 받았으면 기존 규칙대로 1회 지급
         ensureWaveQuestHorn(player, day, state);
+        int remainingAfter = unlimited ? limit : Math.max(0, limit - state.rerollCount);
         Msg.send(player, plugin, "quest-reroll-success", Map.of(
                 "previous", current.type().displayName(),
                 "quest", newType.displayName(),
-                "goal", String.valueOf(rerolled.goal())));
+                "goal", String.valueOf(rerolled.goal()),
+                "remaining", String.valueOf(remainingAfter),
+                "limit", String.valueOf(limit)));
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9F, 1.15F);
         return RerollResult.REROLLED;
     }

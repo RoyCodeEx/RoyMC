@@ -1,16 +1,22 @@
 # ============================================================
-#  RoyCore 1.7.4 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.7.5 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 12 (1.0.0~1.6.0에서 올라오면 구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 13 (구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
 #    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml / 1.4.1(config-version 8) → config-v1.4.1.bak.yml
 #    · 1.4.2(config-version 9) → config-v1.4.2.bak.yml / 1.5.0(config-version 10) → config-v1.5.0.bak.yml
 #    · 1.6.0(config-version 11) → config-v1.6.0.bak.yml (1.7.0에서 12로 올림)
+#    · 1.7.4(config-version 12) → config-v1.7.4.bak.yml (1.7.5에서 13으로 올림)
+#  - 1.7.5 변경: 마을 출석 상점 '귀환주문서 (일일 무료)' — 하루 기본 2회(shop.free-return-scroll.*) 0코인 무료 구매
+#    · attendance.shop.items.free_scroll (slot 17 · cost 0 · action free_return_scroll · 기존 10~16 칸 유지)
+#    · 05:00 KST 일일 초기화 · DB roycore_daily_free_claims(player_uuid, item_key, day_key, count) 영구 기록 (재접속·재시작 유지)
+#    · 로어: 오늘 남은 횟수 {remaining}/{limit} → 소진 시 '오늘 무료 수령 완료 (0/2)' · 인벤 가득 참 → 기존 대기 보관함(grantItemsSafely)으로 분실 없음
+#    · 새 메시지 attendance-shop-free-bought · attendance-shop-free-limit · config-version 12 → 13
 #  - 1.7.4 변경: 개인 구역 방문 알림 + 간단 방명록(/roycore zone guestbook|sign · roycore_zone_guestbook · roycore_zone_visit_log)
 #    · 방문권으로 구역에 입장한 외부인 → 주인 온라인이면 채팅 알림 / 오프라인이면 DB 기록 → 다음 접속 시 1회 요약 알림
 #    · 방명록: 1~50자 한 줄 · 금칙어(zones.guestbook.banned-words) · 30초 쿨타임 · 구역당 최근 50건 유지
@@ -46,7 +52,7 @@
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 12
+config-version: 13
 
 # ------------------------------------------------------------
 # 디버그 로그 (1.5.2)
@@ -571,6 +577,28 @@ attendance:
         glow: false
         custom-model-data: -1
 
+      # 1.7.5: 귀환주문서 (일일 무료) — 마을 상점에서 하루 N회 0코인 무료 구매 (shop.free-return-scroll.*)
+      #  - 05:00 KST 일일 초기화 · DB roycore_daily_free_claims 영구 저장 (재접속·재시작 유지)
+      #  - action free_return_scroll 처리기가 일일 횟수를 원자적으로 차감하고 기존 귀환 주문서를 안전 지급
+      #    (인벤토리 가득 참 → 대기 보관함 보관 · 지급 실패 시 차감 1회 되돌리기)
+      #  - slot 17 = 기존 10~16 칸을 건드리지 않는 빈 칸 (뒤로가기 18번과 겹치지 않음)
+      #  - 로어 {free-status} = '오늘 남은 횟수: 2/2' → '1/2' → '오늘 무료 수령 완료 (0/2)'
+      free_scroll:
+        enabled: true
+        slot: 17
+        cost: 0
+        action: "free_return_scroll"
+        amount: 1
+        material: "FILLED_MAP"
+        display-name: "<gradient:#7f5af0:#2cb67d><bold>귀환 주문서 (일일 무료)</bold></gradient>"
+        lore:
+          - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
+          - "<dark_gray>사용하면 1장이 소모됩니다.</dark_gray>"
+          - "<yellow>가격: 무료 (0 코인 · 하루 {limit}회)</yellow>"
+          - "{free-status}"
+        glow: true
+        custom-model-data: -1
+
       # RoyRPG 0.1.0 연동: 특수 인챈트 북 지급
       #  - action "royrpg:skill_book" 핸들러는 RoyRPG가 등록합니다(20종 중 무작위 1종).
       #  - 1.4.0 가격 100코인: 보통 하루 15~19코인 수준에서 약 5~7일에 1권 (조합 불가 — 상점 구매 전용)
@@ -598,6 +626,13 @@ attendance:
 #  - /roycore shop removenpc 로 해제하며, 좌표·이름은 SQLite에 저장되어 재시작·재소환 후에도 유지됩니다.
 # ------------------------------------------------------------
 shop:
+  # 1.7.5: 마을 출석 상점 '귀환주문서 (일일 무료)' — 하루 daily-limit 회 0코인 무료 구매 (05:00 KST 초기화)
+  #  - enabled: false 이거나 daily-limit: 0 이면 상점 목록에서 free_scroll 품목이 숨겨집니다.
+  #  - 상점 품목 정의는 attendance.shop.items.free_scroll (action: free_return_scroll · cost: 0 · slot 17)
+  #  - 하루 수령 횟수는 DB roycore_daily_free_claims 에 영구 저장 (재접속·재시작에도 유지)
+  free-return-scroll:
+    enabled: true
+    daily-limit: 2
   npc:
     enabled: true
     # Citizens 없이 RoyCore가 직접 소환하는 고정 NPC 타입 (기본 VILLAGER)
@@ -1019,6 +1054,9 @@ messages:
   attendance-shop-failed-op: "<red>구매 처리에 실패했습니다.</red> <gray>(OP 무료 테스트 · 코인 차감 없음)</gray>"
   attendance-shop-queued: "<yellow>인벤토리가 부족해 상품을 대기 보관함에 보관했습니다.</yellow> <gray><white>/attendance claim</white>으로 수령하세요.</gray>"
   attendance-shop-unavailable: "<red>이 상품은 아직 사용할 수 없습니다.</red>"
+  # ---- 1.7.5 일일 무료 귀환주문서 (출석 상점) ----
+  attendance-shop-free-bought: "<green>{item} 무료 수령 완료!</green> <gray>(오늘 남은 횟수 {remaining}/{limit})</gray>"
+  attendance-shop-free-limit: "<red>오늘의 무료 수령 횟수({limit}회)를 모두 사용했습니다.</red> <dark_gray>내일 05:00 KST에 다시 채워집니다.</dark_gray>"
   attendance-give-success: "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"
   attendance-give-received: "<gold>출석 코인 {amount}개를 받았습니다.</gold>"
   attendance-give-usage: "<yellow>/attendance give [플레이어] [수량]</yellow>"

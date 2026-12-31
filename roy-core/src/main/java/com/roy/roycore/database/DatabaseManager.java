@@ -311,7 +311,18 @@ public final class DatabaseManager {
                 FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
             )
             """,
-            "CREATE INDEX IF NOT EXISTS idx_roycore_zone_visit_log_zone ON roycore_zone_visit_log(zone_id, notified)"
+            "CREATE INDEX IF NOT EXISTS idx_roycore_zone_visit_log_zone ON roycore_zone_visit_log(zone_id, notified)",
+            // 1.7.5: 마을 출석 상점 '일일 무료' 품목(귀환주문서) 하루 수령 횟수 — 05:00 KST 날짜 키(day_key)별 영구 기록
+            """
+            CREATE TABLE IF NOT EXISTS roycore_daily_free_claims (
+                player_uuid TEXT NOT NULL,
+                item_key TEXT NOT NULL,
+                day_key TEXT NOT NULL,
+                count INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, item_key, day_key)
+            )
+            """
     };
 
     private final RoyCorePlugin plugin;

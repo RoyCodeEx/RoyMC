@@ -275,7 +275,7 @@ public final class RoyRpgCommand implements TabExecutor {
     }
 
     /**
-     * 0.12.1: /royrpg quest reroll — 플레이어 본인이 오늘의 슬롯 2 랜덤 미션을 하루 1회 무료 리롤합니다.
+     * 0.12.1: /royrpg quest reroll — 플레이어 본인이 오늘의 슬롯 2 랜덤 미션을 무료 리롤합니다 (0.14.2부터 하루 기본 2회).
      * (마을 게시판 GUI의 🔄 버튼과 같은 QuestService.reroll(Player)을 호출합니다.)
      */
     private void handleQuest(CommandSender sender, String[] args) {
@@ -296,6 +296,7 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.14.2: 일일 퀘스트 리롤 횟수 1회 → 2회(quests.daily.reroll-limit 기본 2 · 0~10) · 게시판 🔄 버튼 (남은/한도) 동적 표시 2/2 → 1/2 → 0/2 · quest-reroll-success/used 메시지에 남은 횟수·한도 반영 · config-version 21</gray>"
                         + "<newline><gray>0.14.1: 에고 무기 강화 재료 역할 분리 — 1~3강 각성석 전용 · 4~5강 해당 무기의 보스 전용 재료 전용(적염도→염화의 핵 · 진천→거신의 심장 · 천뢰부→뇌신의 정수 · 빙월궁→빙결의 결정 · RoyMob 설치 시) · 갓이터·RoyMob 미설치 시 각성석 안전 폴백 · ego.enhance.material-mode(tier-split 기본/legacy) · 강화 모루 필요 재료·보유 수량·도감 4~5강 재료 표시 · config-version 20</gray>"
                         + "<newline><gray>0.14.0: RoyMob 연동(softdepend) — 무한의 탑 5층 단위 보스 4종 랜덤(이그니스·기간토스·라그나르·니베아 · 동급 스펙 × 층수 공통 배율 · 지형 파괴/화재 OFF) · 클리어 시 파티원 개인별 각성석+전용 강화재료 · 10층 최초 1회 '에고 무기 선택 교환권'(우클릭 선택 GUI → 1자루 교환 · DB royrpg_tower_milestones) · /royrpg ego claim · OP 테스트 패널 슬롯 36 교환권 지급 · 슬롯 44 👹 보스 테스트 서브페이지 · 강화 모루 전용 재료 대체(replace-awakening-stone)</gray>"
                         + "<newline><gray>0.13.0: 에고 무기 도감(/royrpg ego codex · 대장장이 GUI 📖 도감 버튼 49 · t0/t1/t2 외형 미리보기) · OP 전용 원클릭 테스트 패널(/royrpg test — 에고 5종 0강/5강 지급 · 쿨타임 초기화 · 각성석/재료 10개 · 탑 입장권 5장 · 낮밤/맑음비 · 구역 경계) · 기동 로그 버전 동적 출력</gray>"
@@ -314,7 +315,7 @@ public final class RoyRpgCommand implements TabExecutor {
                         + "<newline><gray>0.6.0: 파티(/party · 최대 4명 · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄) · Frontier 전용 동적 난이도(무기 숙련도 + 장비 점수 · HP 2.5x · ATK 1.8x 상한)</gray>"
                         + "<newline><gray>0.5.0: 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 마을 게시판 독서대 수동 수령 · 마을 반경 보호 연동 · 분리 월드 기능 비활성</gray>"
                         + "<newline><gray>0.4.0: /roy 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 농부(5번째 보조직업)</gray>"
-                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg quest reroll(플레이어 본인 · 하루 1회 무료 리롤) · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <codex|setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status> · /royrpg test(OP 테스트 패널) · /roy 관리자 메뉴(2단계 초기화)</gray>"
+                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg quest reroll(플레이어 본인 · 무료 리롤 · 하루 quests.daily.reroll-limit회 기본 2회) · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <codex|setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status> · /royrpg test(OP 테스트 패널) · /roy 관리자 메뉴(2단계 초기화)</gray>"
                         + "<newline><gray>스킬 8종 · 에고 스킬 10종(적염도 2 · 천뢰부 2 · 빙월궁 2 · 진천 2 · 갓이터 2) · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
                         + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_daily_quest_meta, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins, royrpg_wave_coins, royrpg_tower_daily, royrpg_tower_progress, royrpg_tower_coins, royrpg_tower_first_clear, royrpg_tower_milestones, royrpg_ego_objects, royrpg_ego_pending, royrpg_ego_settings (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",

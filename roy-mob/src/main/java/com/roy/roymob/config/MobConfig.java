@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 
@@ -308,5 +309,44 @@ public final class MobConfig {
     /** 기간토스 투구를 보스 정면으로 당기는 양(블록 · 기본 0.0). */
     public double gigantosHelmForwardOffset() {
         return getDouble("visual.gigantos.helm-display.forward-offset", 0.0);
+    }
+
+    // ---------------------------------------------------------------- visual.highlight (0.2.1 보스 위치 표시)
+
+    /** 보스 전용 팀 색 발광 윤곽선 (visual.highlight.glowing, 기본 true). */
+    public boolean visualHighlightGlowing() {
+        return getBoolean("visual.highlight.glowing", true);
+    }
+
+    /** 발광 윤곽선 색 이름 (visual.highlight.color, 기본 RED · NamedTextColor 이름). */
+    public String visualHighlightColorName() {
+        String raw = getString("visual.highlight.color", "RED");
+        return raw == null || raw.isBlank() ? "RED" : raw.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /** 발광 윤곽선 색 — NamedTextColor 로 해석하며 알 수 없는 이름이면 RED. */
+    public NamedTextColor visualHighlightColor() {
+        NamedTextColor parsed = NamedTextColor.NAMES.value(visualHighlightColorName().toLowerCase(Locale.ROOT));
+        return parsed == null ? NamedTextColor.RED : parsed;
+    }
+
+    /** 붉은 수직 빛기둥 파티클 (visual.highlight.pillar-enabled, 기본 true). */
+    public boolean visualHighlightPillarEnabled() {
+        return getBoolean("visual.highlight.pillar-enabled", true);
+    }
+
+    /** 빛기둥 파티클 주기(틱) (visual.highlight.interval-ticks, 기본 20 = 1초 · 1~200). */
+    public long visualHighlightIntervalTicks() {
+        return Math.max(1, Math.min(200, getInt("visual.highlight.interval-ticks", 20)));
+    }
+
+    /** 보스바 제목에 플레이어별 거리 표시 (visual.bossbar.show-distance, 기본 true). */
+    public boolean bossbarShowDistance() {
+        return getBoolean("visual.bossbar.show-distance", true);
+    }
+
+    /** 보스바 거리 접미사 형식 (visual.bossbar.distance-format · {distance} = 미터 정수). */
+    public String bossbarDistanceFormat() {
+        return getString("visual.bossbar.distance-format", " <white>[{distance}m]</white>");
     }
 }

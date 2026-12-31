@@ -32,9 +32,15 @@ import org.bukkit.map.MapView;
 
 /** GUI attendance shop. Items and actions are fully config-driven and extensible by other plugins. */
 public final class AttendanceShop implements Listener {
+    /** 1.7.5: 마을 상점 '일일 무료 귀환주문서' — 하루 N회 0코인 무료 구매 (기본 2회 · shop.free-return-scroll.* · 05:00 KST 초기화). */
+    public static final String FREE_RETURN_SCROLL_ACTION = "free_return_scroll";
+    /** 1.7.5: 일반 상점 품목 기본값 대비 마지막 칸 다음 빈 슬롯 (기존 10~16·뒤로가기 18번과 겹치지 않음). */
+    public static final int FREE_RETURN_SCROLL_SLOT = 17;
+
     private final RoyCorePlugin plugin;
     private final AttendanceService attendanceService;
     private final PortalItemFactory portalItemFactory;
+    private final DailyFreeClaimService freeClaims;
     private final Map<String, ShopPurchaseHandler> handlers = new LinkedHashMap<>();
     private final Map<String, BiPredicate<Player, ShopItem>> guards = new LinkedHashMap<>();
     private final Map<Integer, ShopItem> itemsBySlot = new LinkedHashMap<>();
@@ -44,16 +50,39 @@ public final class AttendanceShop implements Listener {
     private int rows = 3;
     private Material fillerMaterial = Material.GRAY_STAINED_GLASS_PANE;
     private List<ShopItem> items = List.of();
+    private boolean freeReturnScrollEnabled = true;
+    private int freeReturnScrollDailyLimit = 2;
 
     public AttendanceShop(
             RoyCorePlugin plugin,
             AttendanceService attendanceService,
-            PortalItemFactory portalItemFactory
+            PortalItemFactory portalItemFactory,
+            DailyFreeClaimService freeClaims
     ) {
         this.plugin = plugin;
         this.attendanceService = attendanceService;
         this.portalItemFactory = portalItemFactory;
+        this.freeClaims = freeClaims;
         registerBuiltInHandlers();
+    }
+
+    /** 1.7.5: '귀환주문서 (일일 무료)' 기능 ON/OFF (shop.free-return-scroll.enabled). */
+    public boolean freeReturnScrollEnabled() {
+        return freeReturnScrollEnabled && freeReturnScrollDailyLimit > 0;
+    }
+
+    /** 1.7.5: '귀환주문서 (일일 무료)' 하루 한도 (shop.free-return-scroll.daily-limit · 기본 2). */
+    public int freeReturnScrollDailyLimit() {
+        return freeReturnScrollDailyLimit;
+    }
+
+    /** 1.7.5: 이 플레이어의 오늘 남은 무료 귀환주문서 횟수 (05:00 KST 기준 · 없으면 0). */
+    public int freeReturnScrollRemaining(Player player) {
+        if (player == null || freeClaims == null) {
+            return 0;
+        }
+        return freeClaims.remaining(player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL,
+                DailyFreeClaimService.currentDayKey(), freeReturnScrollDailyLimit);
     }
 
     private void registerBuiltInHandlers() {
@@ -102,6 +131,44 @@ public final class AttendanceShop implements Listener {
             String command = item.command().replace("{player}", player.getName());
             return Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
         });
+        // 1.7.5: 귀환주문서 (일일 무료) — 0 코인 · 하루 N회(기본 2회, 05:00 KST 초기화) · DB roycore_daily_free_claims 영구 기록.
+        //   guard: 오늘 남은 횟수 검사(0이면 안내 후 차단) / handler: 횟수 원자적 차감 → 기존 귀환 주문서 안전 지급 → 실패 시 차감 되돌리기.
+        registerGuard(FREE_RETURN_SCROLL_ACTION, (player, item) -> {
+            int limit = Math.max(0, freeReturnScrollDailyLimit);
+            if (!freeReturnScrollEnabled || limit <= 0) {
+                plugin.configManager().send(player, "attendance-shop-unavailable", Map.of());
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+                return false;
+            }
+            int used = freeClaims == null ? limit : freeClaims.used(player.getUniqueId(),
+                    DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL, DailyFreeClaimService.currentDayKey());
+            if (used >= limit) {
+                plugin.configManager().send(player, "attendance-shop-free-limit", Map.of("limit", String.valueOf(limit)));
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+                return false;
+            }
+            return true;
+        });
+        registerHandler(FREE_RETURN_SCROLL_ACTION, (player, item) -> {
+            int limit = Math.max(0, freeReturnScrollDailyLimit);
+            if (!freeReturnScrollEnabled || limit <= 0 || freeClaims == null) {
+                return false;
+            }
+            String dayKey = DailyFreeClaimService.currentDayKey();
+            DailyFreeClaimService.ClaimResult claim = freeClaims.tryClaim(
+                    player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL, dayKey, limit);
+            if (!claim.success()) {
+                return false; // 동시 클릭 등으로 먼저 소진된 경우 — 코인 차감 없음 · 지급 없음
+            }
+            List<ItemStack> scrolls = portalItemFactory.createScrolls(Math.max(1, item.rewardAmount()));
+            boolean granted = attendanceService.grantItemsSafely(player, scrolls, "shop:" + item.id());
+            if (!granted) {
+                // 지급 실패(대기 보관함 저장 오류) — 소모한 횟수 1회를 되돌려 분실·중복 차감 없음
+                freeClaims.rollback(player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL, dayKey);
+                return false;
+            }
+            return true;
+        });
     }
 
     /**
@@ -143,6 +210,9 @@ public final class AttendanceShop implements Listener {
         rows = Math.max(1, Math.min(6, raw.getInt("attendance.shop.rows", 3)));
         Material filler = cfg.getMaterial("attendance.shop.filler-material", Material.GRAY_STAINED_GLASS_PANE);
         fillerMaterial = filler.isItem() && !filler.isAir() ? filler : Material.GRAY_STAINED_GLASS_PANE;
+        // 1.7.5: '귀환주문서 (일일 무료)' — shop.free-return-scroll.enabled / daily-limit (기본 true / 2)
+        freeReturnScrollEnabled = raw.getBoolean("shop.free-return-scroll.enabled", true);
+        freeReturnScrollDailyLimit = Math.max(0, Math.min(10, raw.getInt("shop.free-return-scroll.daily-limit", 2)));
 
         Map<Integer, ShopItem> bySlot = new LinkedHashMap<>();
         Map<String, ShopItem> byId = new LinkedHashMap<>();
@@ -151,6 +221,11 @@ public final class AttendanceShop implements Listener {
             for (String id : itemsSection.getKeys(false)) {
                 ConfigurationSection sec = itemsSection.getConfigurationSection(id);
                 if (sec == null || !sec.getBoolean("enabled", true)) {
+                    continue;
+                }
+                String rawAction = sec.getString("action", "vanilla_item").trim().toLowerCase(Locale.ROOT);
+                // 1.7.5: 무료 귀환주문서 기능이 꺼져 있으면(enabled: false 또는 daily-limit: 0) 상점에서 숨깁니다.
+                if (FREE_RETURN_SCROLL_ACTION.equals(rawAction) && (!freeReturnScrollEnabled || freeReturnScrollDailyLimit <= 0)) {
                     continue;
                 }
                 int slot = sec.getInt("slot", -1);
@@ -172,7 +247,7 @@ public final class AttendanceShop implements Listener {
                     continue;
                 }
                 long cost = Math.max(0L, sec.getLong("cost", 0L));
-                String action = sec.getString("action", "vanilla_item").trim().toLowerCase(Locale.ROOT);
+                String action = rawAction;
                 Material material = Material.matchMaterial(sec.getString("material", "STONE"));
                 if (material == null || material.isAir() || !material.isItem()) {
                     plugin.getLogger().warning("출석 상점 상품 '" + id + "'의 material이 올바르지 않아 STONE을 대신 사용합니다.");
@@ -322,7 +397,7 @@ public final class AttendanceShop implements Listener {
             return false;
         }
         String key = action.trim().toLowerCase(Locale.ROOT);
-        return key.equals("portal_scroll") || key.equals("portal_item");
+        return key.equals("portal_scroll") || key.equals("portal_item") || key.equals(FREE_RETURN_SCROLL_ACTION);
     }
 
     private Map<String, String> placeholders(Player player, ShopItem item) {
@@ -331,6 +406,19 @@ public final class AttendanceShop implements Listener {
         placeholders.put("amount", String.valueOf(item.rewardAmount()));
         placeholders.put("balance", String.valueOf(attendanceService.getBalance(player.getUniqueId())));
         placeholders.put("player", player.getName());
+        // 1.7.5: '귀환주문서 (일일 무료)' 전용 자리표시자 — 오늘 남은 횟수/한도 (05:00 KST 초기화)
+        if (FREE_RETURN_SCROLL_ACTION.equalsIgnoreCase(item.action())) {
+            int limit = Math.max(0, freeReturnScrollDailyLimit);
+            int used = freeClaims == null ? 0 : freeClaims.used(player.getUniqueId(),
+                    DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL, DailyFreeClaimService.currentDayKey());
+            int remaining = Math.max(0, limit - used);
+            placeholders.put("used", String.valueOf(used));
+            placeholders.put("remaining", String.valueOf(remaining));
+            placeholders.put("limit", String.valueOf(limit));
+            placeholders.put("free-status", remaining > 0
+                    ? "<green>오늘 남은 횟수: " + remaining + "/" + limit + "</green>"
+                    : "<red>오늘 무료 수령 완료 (0/" + limit + ")</red>");
+        }
         return placeholders;
     }
 
@@ -434,10 +522,19 @@ public final class AttendanceShop implements Listener {
         }
         Map<String, String> placeholders = placeholders(player, item);
         String itemName = Text.plain(Text.parse(item.displayName(), placeholders));
-        plugin.configManager().send(player, opFree ? "attendance-shop-bought-op" : "attendance-shop-bought", Map.of(
-                "item", itemName,
-                "cost", String.valueOf(item.cost())
-        ));
+        if (FREE_RETURN_SCROLL_ACTION.equalsIgnoreCase(item.action())) {
+            // 1.7.5: 무료 일일 품목은 코인 차감 없음 — 남은 횟수를 함께 안내합니다.
+            plugin.configManager().send(player, "attendance-shop-free-bought", Map.of(
+                    "item", itemName,
+                    "remaining", placeholders.getOrDefault("remaining", "0"),
+                    "limit", placeholders.getOrDefault("limit", "0")
+            ));
+        } else {
+            plugin.configManager().send(player, opFree ? "attendance-shop-bought-op" : "attendance-shop-bought", Map.of(
+                    "item", itemName,
+                    "cost", String.valueOf(item.cost())
+            ));
+        }
         if (attendanceService.getPendingCount(player.getUniqueId()) > 0) {
             plugin.configManager().send(player, "attendance-shop-queued", Map.of());
         }

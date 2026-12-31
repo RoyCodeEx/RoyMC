@@ -6,6 +6,22 @@
 
 ---
 
+## 0.2.1 — 보스 위치 가시성 강화 (빨간 발광 윤곽선 + 붉은 수직 빛기둥 + 보스바 거리 표시 · `config-version 3`)
+
+Roy님 피드백: "보스가 위에 보스체력바는 보이는데 아래에도 빨간색 같은걸로 해서 위치를 찾아갈수 있으면 좋겠어. 잘 안보여서.." — 보스 위치를 멀리서도 찾아갈 수 있게 3가지를 더했습니다. 리소스팩(`v2.4.2`)·RoyCore/RoyRPG/RoyVisual 코드 변경 없음(이번 배포의 RoyCore 1.7.5·RoyRPG 0.14.2는 별도 항목). 지형 변경·화재는 여전히 0건입니다.
+
+| 항목 | 내용 |
+|---|---|
+| 빨간 발광 윤곽선 | 스폰 시 메인 스코어보드의 전용 팀 **`roymob_boss_red`**(`visual.highlight.color`로 색 변경 가능 · 예 `GOLD` → `roymob_boss_gold`, 팀 이름 ≤16자)에 보스 엔티티 UUID를 등록하고 `livingEntity.setGlowing(true)`. 팀 색(`NamedTextColor`)이 윤곽선 색이 됩니다. **보스 사망(`EntityDeathEvent`) · `removeBoss` · `clearAll` · 무효화 틱 · 서버 종료 시 팀 엔트리를 100% 제거**하고(`setGlowing(false)` 포함), 기동 시 이전 실행에서 남은 `roymob_boss_*` 엔트리도 청소합니다. 장비 설정(`visual.equipment`)과 무관하게 동작. |
+| 붉은 수직 빛기둥 | `BossVisualService`의 기존 1틱 태스크를 재사용 — `visual.highlight.interval-ticks`(기본 **20틱 = 1초** · 1~200)마다 보스 발밑 **+2 ~ +10블록**을 0.5블록 간격(17지점)으로 **`DUST` `Color.fromRGB(255, 45, 45)`**(size 1.6 · count 2) 수직 빔을 띄웁니다. 순수 파티클만 사용(블록 변경·화재 0). |
+| 보스바 거리 표시 | 보스바를 **플레이어별 개별 `BossBar`**로 바꾸고(공유 1개 → viewer별 1개) 제목 끝에 그 플레이어와의 거리를 붙입니다 — 예: `🔥 염화의 군주 이그니스 [42m]`. `visual.bossbar.show-distance: true`(기본) · `visual.bossbar.distance-format: " <white>[{distance}m]</white>"`(MiniMessage · `{distance}` = 반올림 미터). `boss.bossbar.range`(64) 안의 플레이어만 표시, 범위 밖으로 나가면 `hideBossBar` 후 제거, 접속 종료(`PlayerQuitEvent`) 시 정리(재접속하면 새로 표시). 진행도·색·오버레이는 기존과 동일. |
+| 설정 | **`config-version 2 → 3`** (0.2.0 config는 **`config-v0.2.0.bak.yml`** 자동 백업 후 교체 · 0.1.0은 `config-v0.1.0.bak.yml` 그대로) · `MobConfig.visualHighlightGlowing()/visualHighlightColorName()/visualHighlightColor()/visualHighlightPillarEnabled()/visualHighlightIntervalTicks()/bossbarShowDistance()/bossbarDistanceFormat()`. 기동 로그에 `발광=ON(RED) / 빛기둥=ON(20t) / 거리표시=ON` 추가. |
+| 새 코드·진단 | `BossVisualService`: `highlightTeamName(color)` · `isGlowing(bossId)` · `glowTeamOf(bossId)` · `glowingBossCount()` · `highlightPillarPulses()` · `highlightPillarParticleCalls()` · `highlightGlowApplied()` · 상수 `HIGHLIGHT_PILLAR_RGB=0xFF2D2D`·`HIGHLIGHT_PILLAR_START_Y=2`·`HIGHLIGHT_PILLAR_END_Y=10`·`HIGHLIGHT_PILLAR_STEP=0.5`·`HIGHLIGHT_TEAM_PREFIX="roymob_boss_"` · `BossManager.updateViewers(ActiveBoss, Collection<? extends Player>)`(테스트용 공개) · `viewerBossBarTitle(bossId, viewerId)` · `bossBarViewerCount(bossId)` · `onPlayerQuit(player)` · `BossListener.onPlayerQuit`. |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시 **`T021Test` 135/135 PASS** — 0.2.1 기본값 · 4종 소환 시 `roymob_boss_red`(RED) 등록 + `isGlowing()==true` + 팀 엔트리 4 + `glowingBossCount 4` · 빛기둥 46틱 ≥8펄스·`spawnParticle` 호출 = 펄스×17 · 거리 표시(20m `[20m]` · 45m `[45m]` · 30m로 이동 시 같은 bar 제목만 갱신 · 100m 범위 밖 hide+제거 · 접속 종료 정리 · bar 색 RED·진행도 1.0) · `removeBoss`/사망/`clearAll` 시 팀 엔트리 0 · config 게이트(`color: GOLD` → `roymob_boss_gold`(GOLD)·빨간 팀 엔트리 없음 · `pillar-enabled:false` → 26틱 펄스 0 · `show-distance:false` → `[..m]` 없음 → 복구 후 다시 `[42m]`) · 지형 0 diff·FIRE 0·잔여 ItemDisplay 0 · 예외 0건. **`T021OldCfg`(0.2.0 config-version 2 승계) 19/19 PASS** — `config-v0.2.0.bak.yml` 바이트 동일 백업 + config-version 3 + 새 키·접근자. **`T019Test` 회귀 80/85** — 실패 5건은 버전·config-version 고정 단정뿐(장비·오라·드랍 0·지형 회귀 0). `./gradlew clean build --offline` 경고·에러 0건. |
+
+---
+
+
 ## 0.2.0 — 보스 4종 외형 1단계 (전용 왕관/투구 · 염색 가죽 갑옷 · 전용 무기 · 상시 오라 파티클 · `config-version 2`)
 
 리소스팩 `resourcepack-v2.4.0`(보스 4종 전용 왕관/투구 64×64 4장 + `items/*.json`·`models/item/mob/*.json`)과 짝을 이루는 외형 업데이트입니다. 클라이언트 모드 없이 `item_model` + 파티클만 사용하며, 관절형 `ItemDisplay` 3D 모델은 보류했습니다.

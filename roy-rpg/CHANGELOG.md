@@ -6,6 +6,25 @@
 
 ---
 
+## 0.14.2 패치 요약 (0.14.1 → 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 상향 · `config-version 21`)
+
+Roy님 요청: "하는김에 일일 퀘스트 리롤을 1회 -> 2회로 늘리는것도 같이" — 0.12.1에서 만든 슬롯 2 일일 리롤(`royrpg_daily_quest_meta` · 게시판 🔄 버튼 · `/royrpg quest reroll`)의 기본 하루 횟수를 **1 → 2회**로 올렸습니다. **RoyCore 1.7.5**(일일 무료 귀환주문서)·**RoyMob 0.2.1**(보스 위치 표시)은 이번 배포의 별도 항목이며 리소스팩(`v2.4.2`)·RoyVisual(0.2.1) 변경 없음. DB 스키마 변경 없음(테이블 20개 그대로).
+
+| 항목 | 내용 |
+|---|---|
+| 기본 리롤 횟수 2회 | `quests.daily.reroll-limit` 기본값 **1 → 2** (`RpgConfig.questRerollLimit()` 기본 2 · 0~10 범위는 그대로라 config로 언제든 변경 가능). 0.12.1의 원자적 소모(`consumeDailyQuestReroll` — `reroll_count < limit`일 때만 +1) · 되돌리기(`refundDailyQuestReroll`) · OP 무제한(`reroll-op-bypass-limit: true`)은 그대로 동작해 하루 2회까지 성공하고 3회차부터 `ALREADY_USED`로 차단됩니다. |
+| GUI 버튼 동적 표시 | 게시판 하단 🔄 버튼 제목이 `남은 횟수/한도`로 표시됩니다 — `🔄 오늘의 미션 리롤 (2/2)` → `(1/2)` → `(0/2)`(소진 시 GRAY_DYE). 로어에 `오늘 남은 리롤: 2/2` · 소진 시 `오늘 리롤 횟수(2회)를 모두 사용했습니다` · 게시판 안내 BOOK 줄도 `하루 2회 무료 리롤` 로 config 값을 따릅니다. |
+| 안내 메시지 동적 표시 | `quest-reroll-success`에 `· 남은 리롤 {remaining}/{limit}` 추가(성공 시 `1/2` → `0/2`), `quest-reroll-used`를 `오늘의 리롤 횟수({limit}회)를 모두 사용했습니다. (다음 리롤은 05:00 KST)`로 변경 — `daily-limit`을 3으로 바꾸면 GUI·메시지·차단 기준이 모두 3회로 따라갑니다. |
+| 기동 로그·정보 | 기동 로그 `하루 N회 리롤`(현재 limit 동적) · `/royrpg info`에 0.14.2 줄 추가 · 도움말 문구의 `하루 1회` → `하루 quests.daily.reroll-limit회 기본 2회`. |
+| config·메시지 | **`config-version 20 → 21`** (0.14.1 config는 **`config-v0.14.1.bak.yml`** 자동 백업 후 교체 · DB 유지) · `quests.daily.reroll-limit: 2` · `messages.quest-reroll-success`/`quest-reroll-used` 갱신. |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시(RoyCore 1.7.5 · RoyRPG 0.14.2 · RoyVisual 0.2.1 · RoyMob 0.2.1) **`T021Test` 135/135 PASS** — 기본값 `reroll-limit 2` · 디스크 config `config-version: 21`·`reroll-limit: 2` · 메시지 자리표시자 · **리롤 1회차(남은 1/2·DB count 1·버튼 LIME `(1/2)`) → 2회차(남은 0/2·DB count 2·버튼 GRAY `(0/2)`·로어 `오늘 리롤 횟수(2회)를 모두 사용했습니다`) → 3회차 차단(`ALREADY_USED`·메시지·퀘스트/DB 불변)** · 재접속 유지 · **GUI 클릭 3회차(2/2→1/2→0/2→차단, 리오픈 버튼 색·문구)** · `reroll-limit 3` 동적 변경(3/3→2/3→1/3→0/3→4회차 차단 메시지 `3회`) · 예외 0건. **`T021OldCfg`(0.14.1 config-version 20 승계) 19/19 PASS** — `config-v0.14.1.bak.yml` 바이트 동일 백업(old `reroll-limit: 1` 포함) + config-version 21 + `reroll-limit 2` · `questRerollLimit()==2`. `./gradlew clean build --offline` 경고·에러 0건. |
+
+> **업그레이드 참고 (0.14.1 → 0.14.2)**
+> - jar만 교체하면 `plugins/RoyRPG/config.yml`(config-version 20)은 **`config-v0.14.1.bak.yml`**로 자동 백업되고 0.14.2 기본 config(config-version 21 · `quests.daily.reroll-limit: 2` · 갱신된 `quest-reroll-*` 메시지)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요. DB(일일 퀘스트·리롤 기록 포함)는 그대로이며 `royrpg_daily_quest_meta.reroll_count`가 0·1인 플레이어는 0.14.2에서 하루 한 번 더 리롤할 수 있습니다. 백업 파일을 옮겨 쓰지 않고 예전 `reroll-limit: 1`을 유지하면 예전처럼 하루 1회로 동작합니다.
+
+---
+
+
 ## 0.14.1 패치 요약 (0.14.0 → 0.14.1 — 에고 무기 강화 재료 역할 분리: 1~3강 각성석 전용 · 4~5강 보스 전용 재료 전용 · config-version 20)
 
 **RoyCore 1.7.4 · RoyVisual 0.2.1 · RoyMob 0.2.0(설정 주석만 갱신 · 버전 유지) · 리소스팩 무변경** · 수정 모듈: `roy-rpg/`.

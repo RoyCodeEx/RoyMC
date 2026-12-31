@@ -1,4 +1,4 @@
-# roy-mob — RoyMob 0.2.0 (Paper 26.3 / Java 25)
+# roy-mob — RoyMob 0.2.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 4차 모듈입니다. **필드 보스 4종**(염화의 군주 이그니스 · 대지의 거신 기간토스 · 뇌신 라그나르 · 설원의 여왕 니베아)과 **전용 강화재료 4종**, **Frontier 바이옴 가중치 필드 스폰**, `RoyRPG` 무한의 탑 5/10층 연동용 공개 API(`RoyMobApi`)를 담당합니다.
 
@@ -6,9 +6,9 @@
 |---|---|
 | 모듈 이름 | `roy-mob` (Gradle 프로젝트 `:roy-mob`) |
 | 플러그인 이름 (`plugin.yml` `name`) | **RoyMob** |
-| 현재 버전 | **0.2.0** (`roy-mob/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
+| 현재 버전 | **0.2.1** (`roy-mob/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
 | 의존 | `compileOnly(project(":roy-core"))` · `plugin.yml` `softdepend: [RoyCore, RoyRPG, RoyVisual]` (하드 의존 없음 — 단독 기동 가능) |
-| 서버 설치 | `plugins/`에 `RoyMob-0.2.0.jar` (+ `RoyCore-1.7.4.jar` · `RoyRPG-0.14.0.jar` · `RoyVisual-0.2.1.jar` · 리소스팩 `v2.4.0`) |
+| 서버 설치 | `plugins/`에 `RoyMob-0.2.1.jar` (+ `RoyCore-1.7.5.jar` · `RoyRPG-0.14.2.jar` · `RoyVisual-0.2.1.jar` · 리소스팩 `v2.4.2`) |
 | DB | 없음 (모든 상태는 PDC·메모리·`config.yml`) |
 
 > **지형 보호 원칙**: 모든 패턴·최종 페이즈는 **파티클·사운드·투사체·임시 낙하 블록(착지 시 취소)·`strikeLightningEffect`(실제 번개 아님·화재 없음)** 만 사용합니다. **블록 영구 파괴/변경/점화 0건** — 낙하 암석은 `EntityChangeBlockEvent` 취소, 보스는 환경 피해 면역·보스끼리/일반 몹 간 피해 차단.
@@ -48,6 +48,18 @@
 - **오라**: `visual.aura.enabled`(기본 true) · `visual.aura.interval-ticks`(기본 10틱 = 0.5초, 1~200). `BossVisualService` 1틱 태스크가 ItemDisplay 추적과 오라 펄스를 맡고, 활성 보스가 없으면 즉시 반환하며 보스가 사라지면 펄스도 멈춥니다(잔여 태스크·엔티티 누수 0). 오라·장비 모두 순수 파티클·`item_model` 만 사용합니다(블록 변경·화재 없음).
 - **진단 API(테스트용)**: `RoyMobPlugin.bossManager().visuals()` → `visualCount()` · `trackedDisplayCount()` · `trackedDisplays(bossId)` · `auraPulses(type)` · `auraParticleCalls(type)`.
 
+## 2-1. 보스 위치 표시 — 빨간 발광 윤곽선 · 붉은 수직 빛기둥 · 보스바 거리 (0.2.1)
+
+멀리서 보스가 잘 안 보여 위치를 찾기 어렵다는 피드백으로 0.2.1에서 3가지를 추가했습니다. **순수 파티클·팀 색·보스바만 사용**하며 지형 변경·화재는 0건입니다.
+
+| 항목 | 내용 |
+|---|---|
+| 빨간 발광 윤곽선 | 스폰 시 메인 스코어보드의 전용 팀 **`roymob_boss_red`**(`visual.highlight.color`로 색 변경 · 예 `GOLD` → `roymob_boss_gold` · 팀 이름 ≤16자)에 보스 엔티티 UUID를 등록하고 `setGlowing(true)`. 팀 색이 윤곽선 색이 됩니다. **사망·`removeBoss`·`clearAll`·무효화·서버 종료 시 팀 엔트리를 100% 제거**하고 기동 시 이전 잔여 `roymob_boss_*` 엔트리를 청소합니다. `visual.equipment`와 무관하게 동작. |
+| 붉은 수직 빛기둥 | `visual.highlight.interval-ticks`(기본 **20틱 = 1초**)마다 보스 발밑 **+2 ~ +10블록**을 0.5블록 간격(17지점)으로 **`DUST` rgb(255,45,45)**(size 1.6 · count 2) 수직 빔을 띄웁니다. `BossVisualService`의 기존 1틱 태스크를 재사용합니다. |
+| 보스바 거리 표시 | 보스바를 **플레이어별 개별 `BossBar`**로 바꿔 제목 끝에 그 플레이어와의 거리를 붙입니다 — 예: `🔥 염화의 군주 이그니스 [42m]`. `boss.bossbar.range`(64) 안에서만 표시, 범위 밖은 `hideBossBar` 후 제거, 접속 종료 시 정리(재접속하면 새로 표시). `visual.bossbar.show-distance: false`면 기존처럼 이름만 표시. |
+| 설정 키 | `visual.highlight.glowing: true` · `visual.highlight.color: RED` · `visual.highlight.pillar-enabled: true` · `visual.highlight.interval-ticks: 20` · `visual.bossbar.show-distance: true` · `visual.bossbar.distance-format: " <white>[{distance}m]</white>"` |
+| 진단 API | `visuals().isGlowing(bossId)` · `glowTeamOf(bossId)` · `glowingBossCount()` · `highlightPillarPulses()` · `highlightPillarParticleCalls()` · `highlightGlowApplied()` · `bossManager().viewerBossBarTitle(bossId, viewerId)` · `bossBarViewerCount(bossId)` · `updateViewers(boss, candidates)` |
+
 ## 3. 필드 보스 스폰
 
 - `field-boss.allowed-worlds: [Frontier]` · **`forbidden-worlds: [Homestead]`** — 금지 월드가 항상 우선(이중 방어선: 스폰 함수에서도 재검사). `Homestead`에는 **절대 스폰되지 않습니다**.
@@ -64,7 +76,7 @@
 | `/roymob gui` | `roymob.admin` | OP용 보스 테스트 GUI(27칸 · 보스 4종 즉시 소환 · 일괄 제거 · 닫기) |
 | `/roymob info` | `roymob.admin` | 버전·보스 4종·스펙·필드 설정·각성석 대체 스위치·재료 목록 |
 
-## 5. config 핵심 키 (`roy-mob/config.yml`, `config-version: 2` — 0.1.0 config-version 1 은 `config-v0.1.0.bak.yml` 자동 백업 후 교체)
+## 5. config 핵심 키 (`roy-mob/config.yml`, `config-version: 3` — 0.2.0 config-version 2 는 `config-v0.2.0.bak.yml`, 0.1.0 config-version 1 은 `config-v0.1.0.bak.yml` 자동 백업 후 교체)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -89,6 +101,9 @@
 | `messages.*` | MiniMessage | 모든 안내 문구 |
 | `visual.equipment.enabled` | `true` | 보스 소환 시 전용 왕관/투구·염색 갑옷·무기 자동 장착 (false 면 외형 장비 미적용 · 오라는 그대로) |
 | `visual.aura.enabled` / `visual.aura.interval-ticks` | true / 10 | 상시 오라 파티클 ON/OFF · 펄스 간격(틱 · 1~200) |
+| **`visual.highlight.glowing` / `color`** | `true` / `RED` | **(0.2.1)** 보스 전용 팀 색 발광 윤곽선(`roymob_boss_<색코드>` · RED → `roymob_boss_red` · NamedTextColor 이름) |
+| **`visual.highlight.pillar-enabled` / `interval-ticks`** | `true` / `20` | **(0.2.1)** 붉은 수직 빛기둥 DUST(rgb 255,45,45) 발밑+2~10블록 · 간격 틱(1~200) |
+| **`visual.bossbar.show-distance` / `distance-format`** | `true` / `" <white>[{distance}m]</white>"` | **(0.2.1)** 플레이어별 보스바 제목 거리 접미사 (`{distance}` = 반올림 미터) |
 | `visual.gigantos.helm-display.scale` / `vertical-offset` / `forward-offset` | 1.6 / 0.25 / 0.0 | 기간토스 투구 ItemDisplay 미세 조정 (`vertical-offset` 양수 = 머리 안쪽으로 겹침 · `scale` 0.2~4.0) |
 
 ## 6. 공개 API — `com.roy.roymob.api.RoyMobApi`
@@ -105,6 +120,10 @@ Bukkit `ServicesManager`에 등록됩니다 (`Bukkit.getServicesManager().load(R
 
 ## 7. 자동 검증 요약 (Paper 26.3 build 278)
 
+- **`T021Test`** (RoyCore 1.7.5 + RoyRPG 0.14.2 + RoyVisual 0.2.1 + RoyMob 0.2.1) **135/135 PASS** — 0.2.1 위치 표시 검증: 기본값(`glowing true · color RED · pillar true · interval 20 · show-distance true`) · 4종 소환 시 `roymob_boss_red`(RED) 등록 + `isGlowing()` + 팀 엔트리 · 빛기둥 펄스·호출 수(펄스×17) · 플레이어별 보스바 거리(`[20m]`→`[30m]`→범위 밖 숨김→접속 종료 정리) · 사망/`removeBoss`/`clearAll` 팀 정리 · config 게이트(색 GOLD · 빛기둥 OFF · 거리 OFF → 복구) · 지형 0 diff·FIRE 0·잔여 ItemDisplay 0 (같은 실행에서 RoyCore 1.7.5·RoyRPG 0.14.2 검증 포함).
+- **`T021OldCfg`** (0.2.0 config-version 2 승계) **19/19 PASS** — `config-v0.2.0.bak.yml` 원본 바이트 동일 백업 + config-version 3 기본 config + 새 키·접근자 확인.
+- **`T019Test` 회귀** (0.2.1 jar) **80/85 PASS** — 실패 5건은 0.2.0 고정 버전·config-version 단정뿐(외형 장비·오라·드랍 0·지형 회귀 0).
+
 - **`T019Test`** (RoyCore 1.7.4 + RoyRPG 0.14.0 + RoyVisual 0.2.1 + RoyMob 0.2.0) **85/85 PASS** — 0.2.0 보스 외형·오라 검증: 버전·`config-version 2`·visual 기본값 / 4종 소환 시 ignis·ragnar·nivea 머리 왕관(`item_model`·PDC·`display` 슬롯·드랍확률 0.0f)·염색 가죽 3부위 색·전용 무기(재질·`item_model`·글로우)·nivea 갑옷 글로우·gigantos 장비 슬롯 비움+`ItemDisplay` 1개(FIXED·billboard·scale 1.6·비영속·머리 위치·PDC) / **장비 장착 후에도 ARMOR 8.0 · ATTACK_DAMAGE 14.0 · HP 600 불변**(base=value) / gigantos 텔레포트 후 3틱 내 ItemDisplay 추적·yaw 일치 / 오라 4종 펄스·파티클 호출 수(26틱 ≥2펄스) / **4종 처치 시 드랍 목록·바닥 아이템에 외형 장비 0**(재료 1개는 정상 드랍) + 추적 ItemDisplay·시각 상태 100% 정리 / 처치 후 26틱 오라 0 / `removeBoss`·`clearAll` 즉시 정리 / `reloadConfig` 로 `visual.equipment`·`visual.aura` OFF → 장비·ItemDisplay·오라 0, 복구 후 다시 착용 / **지형 스냅샷 0 diff · FIRE 0 · FallingBlock 0 · 잔여 ItemDisplay 0** / tower 소스 처치(재료·장비 모두 0) 및 API 회귀.
 - **`T018Test` 회귀** (같은 서버 · 0.2.0 jar) **203/206 PASS** — 유일한 3건은 0.1.0 고정 단정(`RoyMob 0.1.0` · `config-version 1` · `api.version() 0.1.0`)뿐이고, 기능 206개 항목 중 기존 203개는 그대로 PASS(예외 0건).
 - **`T018SoloMob` 회귀** (RoyMob 단독 — RoyCore·RoyRPG·RoyVisual 미설치) **15/18 PASS** — 실패 3건은 같은 버전·`config-version` 단정뿐, 단독 기동·소환·패턴 지형 무변경·처치 드랍·콘솔 명령은 모두 PASS.
@@ -118,5 +137,7 @@ Bukkit `ServicesManager`에 등록됩니다 (`Bukkit.getServicesManager().load(R
 - [ ] (0.2.0) 4종 소환 시 외형: ignis 불꽃 왕관·적흑 가죽·불타는 대검 / gigantos 머리 위 금빛 균열 투구가 따라다님 / ragnar 번개 관·뇌전 도끼 / nivea 얼음 티아라·빙청 글로우 가죽·서리 활 + 상시 오라 파티클
 - [ ] (0.2.0) 보스를 죽여도 왕관·투구·갑옷·무기가 **드랍되지 않음**(재료 1개만 드랍) · `clear` 후 머리 위 투구 ItemDisplay 가 즉시 사라짐
 - [ ] (0.2.0) 기간토스 투구가 머리에서 떠 보이거나 파묻히면 `config.yml` 의 `visual.gigantos.helm-display.scale / vertical-offset / forward-offset` 만 조정
+- [ ] (0.2.1) 보스가 빨간 발광 윤곽선으로 빛나는지(팀 색 RED · 4종 모두) · 머리 위로 붉은 수직 빛기둥이 1초마다 보이는지 · 보스바 제목에 내 위치 기준 `[42m]`처럼 거리가 내 거리에 맞게 바뀌는지(64블록 밖에서는 보스바 사라짐)
+- [ ] (0.2.1) 보스를 죽이거나 `/roymob clear` 후 남은 보스 외에는 발광이 사라지는지 · 색·끄기는 `visual.highlight.*`·`visual.bossbar.show-distance`만 조정
 - [ ] Frontier에서 필드 보스 알림·좌표 힌트 확인, `Homestead`에서는 절대 스폰되지 않음
 - [ ] 무한의 탑 5·10·15층 보스(4종 랜덤) 클리어 → 파티원 각자 각성석+전용 재료, 10층 최초 1회만 선택 교환권 → 우클릭 GUI에서 무기 1자루 교환

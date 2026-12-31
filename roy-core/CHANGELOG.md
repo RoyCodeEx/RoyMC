@@ -6,6 +6,28 @@
 
 ---
 
+## 1.7.5 변경 요약 (1.7.4 → 1.7.5 — 마을 출석 상점 `귀환주문서 (일일 무료)` · 하루 기본 2회 0코인 · `config-version 13`)
+
+`config-version: 12 → 13` — 1.7.4 `config.yml`은 **`config-v1.7.4.bak.yml`**로 자동 백업 후 1.7.5 기본 파일로 교체됩니다(DB 유지). DB: **`roycore_daily_free_claims (player_uuid, item_key, day_key, count, updated_at)`** 테이블 추가(`CREATE TABLE IF NOT EXISTS` · 기존 데이터 유지). 이 모듈 변경 외에 같은 배포에 **RoyMob 0.2.1**(보스 위치 표시) · **RoyRPG 0.14.2**(일일 퀘스트 리롤 2회)가 포함되며 리소스팩(`v2.4.2`)·RoyVisual(0.2.1) 변경은 없습니다.
+
+| 항목 | 내용 |
+|---|---|
+| 마을 출석 상점 `귀환주문서 (일일 무료)` | `attendance.shop.items.free_scroll` — **슬롯 17**(기존 10~16 칸·뒤로가기 18번과 겹치지 않는 빈 칸) · **`cost: 0`** · **`action: free_return_scroll`** · `amount: 1` · `material: FILLED_MAP`(기존 그려진 귀환 주문서 지도 아이콘). 기존 7종 슬롯(10 town_portal · 11 scroll · 12 tower_ticket · 13 wave_horn · 14 tower_revive_ticket · 15 golden_apple · 16 skill_book_example)은 그대로이며 상점 상품은 8종이 됩니다. |
+| 하루 무료 횟수 (기본 2회) | **`shop.free-return-scroll.enabled: true`** · **`shop.free-return-scroll.daily-limit: 2`**(0~10). `enabled: false` 또는 `daily-limit: 0`이면 상점에서 `free_scroll` 품목이 숨겨집니다. 하루 2회 모두 0코인 무료(코인 차감 없음)이며 **OP도 같은 일일 한도**를 따릅니다. |
+| 05:00 KST 일일 초기화 | 날짜 키 `day_key = (KST 현재 시각 − 5시간)의 날짜(YYYY-MM-DD)` — RoyRPG 일일 퀘스트 경계와 같은 05:00 KST 규칙. 04:59 KST는 전날 키, 05:00 KST부터 당일 키라 05:00에 자동으로 0/2로 채워집니다. |
+| 영구 기록 (DB) | `roycore_daily_free_claims (player_uuid, item_key, day_key, count, updated_at)` · PK `(player_uuid, item_key, day_key)` · `item_key = free_return_scroll`. SQLite upsert(`count < limit`일 때만 `count + 1`)로 **원자적 차감** — 재접속·재시작 후에도 유지, 동시 클릭에도 한도 초과 없음. |
+| 로어·안내 | 상점 GUI 로어 `{free-status}` = **`오늘 남은 횟수: 2/2` → `1/2` → `오늘 무료 수령 완료 (0/2)`** · `가격: 무료 (0 코인 · 하루 {limit}회)`. 구매 시 `attendance-shop-free-bought`(`{item} 무료 수령 완료! (오늘 남은 횟수 {remaining}/{limit})`), 소진 후 클릭은 `attendance-shop-free-limit`(`오늘의 무료 수령 횟수({limit}회)를 모두 사용했습니다. 내일 05:00 KST에 다시 채워집니다.`)로 차단. |
+| 인벤토리 가득 참 안전 처리 | 지급은 기존 **`AttendanceService.grantItemsSafely`** 재사용 — 가득 차면 `roycore_pending_rewards` 대기 보관함으로 넘어가 `/attendance claim`으로 수령(분실 없음). 차감은 시도 1회만 일어나 중복 증가 0, 대기 보관함 저장 자체가 실패하면 `rollback`으로 차감 1회를 되돌립니다. |
+| 새 코드 | `com.roy.roycore.attendance.DailyFreeClaimService`(`dayKey(epochMillis[, resetHour])` · `used` · `remaining` · `tryClaim` · `rollback`) · `AttendanceShop.FREE_RETURN_SCROLL_ACTION`/`FREE_RETURN_SCROLL_SLOT` · `freeReturnScrollEnabled()`/`freeReturnScrollDailyLimit()`/`freeReturnScrollRemaining(player)` · `RoyCorePlugin.getDailyFreeClaimService()` · 기동 로그 `무료 귀환주문서=ON(하루 2회)` · DB `roycore_daily_free_claims`. |
+| 새 메시지 | `attendance-shop-free-bought` · `attendance-shop-free-limit` (ConfigManager `DEFAULT_MESSAGES` + config.yml). |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시(RoyCore 1.7.5 · RoyRPG 0.14.2 · RoyVisual 0.2.1 · RoyMob 0.2.1) **`T021Test` 135/135 PASS** — 상점 8종·슬롯 10~16 유지·`free_scroll` 17번/0코인/FILLED_MAP/지도 아이콘 · 로어 2/2 → 1/2 → 0/2 · 1회(스크롤 1·잔액 0·DB 1) → 2회(DB 2) → 3회차 차단(스크롤·DB 변화 0 + 안내 메시지) · `dayKey` 05:00 KST 경계(04:59→전날·05:00→당일) · **인벤 가득 참**(대기 보관함 1건·카운트 1회만 증가·자리 확보 후 수령 시 카운트 유지) · OP도 일일 한도 적용 · `daily-limit 3` 변경 반영(3/3→2/3→1/3→0/3→4회차 차단) · `enabled:false`/`daily-limit:0` 시 상점에서 숨김(7종·17번 filler) · 예외 0건. **`T021Restart`(같은 서버 재시작) 13/13 PASS** — DB `count 2` 유지·재기동 후 로어 0/2·3회차 계속 차단·오늘 행을 어제 키로 옮긴 '다음 날' 시뮬레이션에서 2/2로 초기화·`daily-limit` 3 반영·재기동 시 config 재승계 없음. **`T021OldCfg`(1.7.4 config-version 12 승계) 19/19 PASS** — `config-v1.7.4.bak.yml` 원본과 바이트 동일 백업 + config-version 13 · 새 키·메시지·테이블·런타임 값 확인(RoyRPG 0.14.1 → 0.14.2 · RoyMob 0.2.0 → 0.2.1 승계도 같은 실행에서 확인). **`T019Test` 회귀 80/85** — 실패 5건은 버전·config-version 고정 단정뿐(기능 회귀 0). |
+
+> **업그레이드 참고 (1.7.4 → 1.7.5)**
+> - jar만 교체하면 `plugins/RoyCore/config.yml`(config-version 12)은 **`config-v1.7.4.bak.yml`**로 자동 백업되고 1.7.5 기본 config(config-version 13 · `shop.free-return-scroll.*` · `attendance.shop.items.free_scroll` · 새 메시지 2개)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요. DB(출석·구역·금고·포탈 등)는 그대로이며 기동 시 `roycore_daily_free_claims` 테이블만 추가됩니다.
+> - 무료 횟수를 바꾸려면 `shop.free-return-scroll.daily-limit`(0~10)만 수정하고 `/roycore reload` 또는 재시작하면 됩니다. 기능 자체를 숨기려면 `enabled: false`.
+---
+
+
 ## 1.7.4 변경 요약 (1.7.3 → 1.7.4 — 개인 구역 방문 알림 + 간단 방명록)
 
 `config-version: 12` 유지 — 기존 1.7.0~1.7.3 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 설정 `zones.guestbook.*`·새 메시지 키 `zone-visit-*`·`zone-sign-*`·`zone-guestbook-*`·`zone-help-11` 은 코드 기본값으로 동작). **DB 스키마 2테이블 추가**(`roycore_zone_guestbook` · `roycore_zone_visit_log` — `CREATE TABLE IF NOT EXISTS`라 기존 DB에 자동 생성, 기존 데이터 유지). **RoyRPG 0.13.0 · RoyVisual 0.2.1 · 리소스팩 v2.2.1 관련 코드 변경 없음(roy-rpg는 별도 항목).**

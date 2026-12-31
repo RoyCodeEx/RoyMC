@@ -18,6 +18,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.7.5에서 13으로 올림 (출석 상점 '귀환주문서 (일일 무료)' shop.free-return-scroll.* · attendance.shop.items.free_scroll ·
+     * roycore_daily_free_claims 테이블 · attendance-shop-free-* 메시지, config-version 12 → 13).
      * 1.7.3도 12 유지 (새 메시지 키 zone-boundary-shown · zone-boundary-cooldown 은 코드 DEFAULT_MESSAGES 기본값으로 동작 —
      * zones.boundary.* 새 설정도 코드 기본값으로 동작).
      * 1.7.2는 12 유지 (새 메시지 키 shop-block-* · quest-* · vault-move-* 는 코드 DEFAULT_MESSAGES 기본값으로 동작 —
@@ -26,7 +28,7 @@ public final class ConfigManager {
      * 1.6.0·1.5.2는 11 유지 (새 키를 코드 기본값으로만 동작).
      * 1.5.1에서 11로 올림 (출석 상점 고정 NPC /roycore shop setnpc|removenpc|info · shop.npc.* · 상점 OP 무료 구매 메시지, config-version 10 → 11).
      */
-    public static final int CURRENT_CONFIG_VERSION = 12;
+    public static final int CURRENT_CONFIG_VERSION = 13;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -322,6 +324,9 @@ public final class ConfigManager {
             Map.entry("attendance-shop-failed-op", "<red>구매 처리에 실패했습니다.</red> <gray>(OP 무료 테스트 · 코인 차감 없음)</gray>"),
             Map.entry("attendance-shop-queued", "<yellow>인벤토리가 부족해 상품을 대기 보관함에 보관했습니다.</yellow> <gray><white>/attendance claim</white>으로 수령하세요.</gray>"),
             Map.entry("attendance-shop-unavailable", "<red>이 상품은 아직 사용할 수 없습니다.</red>"),
+            // ---- 1.7.5 일일 무료 귀환주문서 (출석 상점) ----
+            Map.entry("attendance-shop-free-bought", "<green>{item} 무료 수령 완료!</green> <gray>(오늘 남은 횟수 {remaining}/{limit})</gray>"),
+            Map.entry("attendance-shop-free-limit", "<red>오늘의 무료 수령 횟수({limit}회)를 모두 사용했습니다.</red> <dark_gray>내일 05:00 KST에 다시 채워집니다.</dark_gray>"),
             Map.entry("attendance-give-success", "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"),
             Map.entry("attendance-give-received", "<gold>출석 코인 {amount}개를 받았습니다.</gold>"),
             Map.entry("attendance-give-usage", "<yellow>/attendance give [플레이어] [수량]</yellow>"),
@@ -348,7 +353,8 @@ public final class ConfigManager {
      * (config-version 1 = 1.0.0 → config-v1.0.0.bak.yml, 2 = 1.1.0 → config-v1.1.0.bak.yml,
      *  3 = 1.2.0 → config-v1.2.0.bak.yml, 4 = 1.2.1 → config-v1.2.1.bak.yml, 5 = 1.2.2 → config-v1.2.2.bak.yml,
      *  6 = 1.3.0 → config-v1.3.0.bak.yml, 7 = 1.4.0 → config-v1.4.0.bak.yml, 8 = 1.4.1 → config-v1.4.1.bak.yml,
-     *  9 = 1.4.2 → config-v1.4.2.bak.yml, 10 = 1.5.0 → config-v1.5.0.bak.yml)
+     *  9 = 1.4.2 → config-v1.4.2.bak.yml, 10 = 1.5.0 → config-v1.5.0.bak.yml, 11 = 1.6.0 → config-v1.6.0.bak.yml,
+     *  12 = 1.7.4 → config-v1.7.4.bak.yml)
      * DB 데이터는 건드리지 않습니다.
      */
     private void migrateIfNeeded() {
@@ -372,6 +378,7 @@ public final class ConfigManager {
                 : version == 9 ? "config-v1.4.2.bak.yml"
                 : version == 10 ? "config-v1.5.0.bak.yml"
                 : version == 11 ? "config-v1.6.0.bak.yml"
+                : version == 12 ? "config-v1.7.4.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {
