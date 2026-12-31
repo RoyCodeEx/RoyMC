@@ -2,6 +2,10 @@ package com.roy.royrpg.ego;
 
 import com.roy.roymob.api.EgoRewardApi;
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.armor.ArmorItemFactory;
+import com.roy.royrpg.armor.ArmorSlot;
+import com.roy.royrpg.armor.LegendaryArmorService;
+import com.roy.royrpg.armor.LegendaryArmorSet;
 import com.roy.royrpg.util.Msg;
 import java.util.Map;
 import org.bukkit.inventory.ItemStack;
@@ -66,6 +70,52 @@ public final class EgoRewardApiImpl implements EgoRewardApi {
             }
             String plain = ego.items().swordPlainName(def.id());
             return enhancementLevel > 0 ? plain + " +" + enhancementLevel : plain;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    @Override
+    public ItemStack createLegendaryArmor(String bossId, String slotOrRandom) {
+        try {
+            LegendaryArmorSet set = LegendaryArmorSet.byBossIdOrNull(bossId);
+            if (set == null) {
+                return null;
+            }
+            ArmorSlot slot;
+            if (slotOrRandom == null || slotOrRandom.isBlank() || "random".equalsIgnoreCase(slotOrRandom.trim())) {
+                slot = ArmorSlot.random();
+            } else {
+                slot = ArmorSlot.resolveAlias(slotOrRandom);
+                if (slot == null) {
+                    return null;
+                }
+            }
+            LegendaryArmorService armor = plugin.legendaryArmorService();
+            if (armor == null) {
+                return null;
+            }
+            return armor.items().create(set, slot);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("EgoRewardApi.createLegendaryArmor 실패: boss=" + bossId
+                    + " slot=" + slotOrRandom + " — " + ex.getMessage());
+            return null;
+        }
+    }
+
+    @Override
+    public String legendaryArmorPlainName(ItemStack item) {
+        try {
+            LegendaryArmorService armor = plugin.legendaryArmorService();
+            if (armor == null || item == null) {
+                return null;
+            }
+            LegendaryArmorSet set = armor.items().armorSet(item);
+            ArmorSlot slot = armor.items().armorSlot(item);
+            if (set == null || slot == null) {
+                return null;
+            }
+            return ArmorItemFactory.piecePlainName(set, slot);
         } catch (RuntimeException ex) {
             return null;
         }

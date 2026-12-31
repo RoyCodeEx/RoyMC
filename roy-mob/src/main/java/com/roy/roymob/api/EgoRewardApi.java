@@ -25,4 +25,17 @@ public interface EgoRewardApi {
 
     /** 각성석 표시 이름(색 제거). */
     String awakeningStonePlainName();
+
+    /**
+     * 0.15.0(RoyRPG) 전설 방어구 완제품 1부위를 만듭니다 — 진(眞) 보스 확률 드랍용.
+     *
+     * @param bossId        보스 ID(ignis · gigantos · ragnar · nivea) — 그 보스 테마의 세트
+     *                      (ignis→flame 염화의 갑옷 · gigantos→earth 거신의 갑옷 · ragnar→storm 뇌신의 갑옷 · nivea→frost 설원의 갑옷)
+     * @param slotOrRandom  helmet | chestplate | leggings | boots 또는 "random"(4부위 균등 랜덤)
+     * @return 전설 방어구 1부위, 알 수 없는 bossId/slot · 생성 불가 시 null
+     */
+    ItemStack createLegendaryArmor(String bossId, String slotOrRandom);
+
+    /** 전설 방어구 표시 이름(색 제거 · 예: {@code 염화의 투구}). 전설 방어구가 아니면 null. */
+    String legendaryArmorPlainName(ItemStack item);
 }

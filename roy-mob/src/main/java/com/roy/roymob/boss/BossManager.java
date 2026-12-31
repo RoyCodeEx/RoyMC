@@ -871,11 +871,10 @@ public final class BossManager {
         // 0.3.0: 진(眞) 보스 확정 드랍 — 짝꿍 0강 에고 무기 1자루 (RoyRPG 미설치 시 예외 없이 전용 재료만 지급)
         if (b.isTrueBoss() && b.dropReward) {
             grantTrueBossEgoWeapon(b, loc, recipient);
-            // 다음 3단계(전설 방어구 세트)를 위한 훅 — 아직 아이템이 없으므로 확률만 굴리고 드랍은 건너뜁니다(오류 0).
+            // 0.3.1: 진(眞) 보스 확률 드랍 — 해당 보스 테마의 전설 방어구 완제품 1부위 (RoyRPG 0.15.0+ · 미설치 시 안전 스킵)
             double armorChance = config.trueBossLegendaryArmorDropChance();
             if (armorChance > 0.0 && rollChance(armorChance)) {
-                plugin.getLogger().info("RoyMob 진 보스 전설 방어구 드랍 훅: 확률 적중 (아이템 미구현 — 3단계에서 연결 예정) boss="
-                        + b.type.id());
+                grantTrueBossLegendaryArmor(b, loc, recipient, armorChance);
             }
         }
         // 0.3.0: 일반 보스 선택적 각성석 확률 드랍 — boss.normal-awakening-stone-chance (기본 0.25)
@@ -945,6 +944,41 @@ public final class BossManager {
         grantRewardItem(weapon, loc, recipient, plain, RewardKind.TRUE_BOSS_EGO);
     }
 
+    /**
+     * 0.3.1: 진(眞) 보스 확률 드랍 — 해당 보스 테마(ignis→flame · gigantos→earth · ragnar→storm · nivea→frost)의
+     * 전설 방어구 완제품 1부위(랜덤 부위)를 {@code EgoRewardApi.createLegendaryArmor(bossId, "random")} 로 만들어 지급합니다.
+     * 별도 획득 채팅 알림(true-boss-armor-received/pending/ground)을 보냅니다.
+     * RoyRPG 0.14.4 이하(메서드 없음 · AbstractMethodError) · 미설치면 예외 없이 조용히 건너뜁니다.
+     */
+    private void grantTrueBossLegendaryArmor(ActiveBoss b, Location loc, Player recipient, double chance) {
+        EgoRewardApi egoApi = egoRewardApi();
+        if (egoApi == null) {
+            plugin.getLogger().info("RoyMob 진 보스 전설 방어구 드랍: RoyRPG EgoRewardApi 없음 — 지급 생략 boss=" + b.type.id());
+            return;
+        }
+        ItemStack armor = null;
+        String plain = null;
+        try {
+            armor = egoApi.createLegendaryArmor(b.type.id(), "random");
+            if (armor != null) {
+                plain = egoApi.legendaryArmorPlainName(armor);
+            }
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().info("RoyMob 진 보스 전설 방어구 생성 불가(RoyRPG 구버전 또는 오류): boss=" + b.type.id()
+                    + " — " + ex.getClass().getSimpleName());
+        }
+        if (armor == null) {
+            plugin.getLogger().warning("RoyMob 진 보스 전설 방어구 생성 결과 null: boss=" + b.type.id() + " chance=" + chance);
+            return;
+        }
+        if (plain == null || plain.isBlank()) {
+            plain = armor.getType().name();
+        }
+        plugin.getLogger().info("RoyMob 진 보스 전설 방어구 드랍 확률 적중: boss=" + b.type.id()
+                + " chance=" + chance + " item=" + plain);
+        grantRewardItem(armor, loc, recipient, plain, RewardKind.LEGENDARY_ARMOR);
+    }
+
     /** 0.3.0: 일반 보스 각성석 확률 드랍 보상. RoyRPG 미설치·구버전이면 조용히 건너뜁니다. */
     private void grantAwakeningStone(Location loc, Player recipient) {
         EgoRewardApi egoApi = egoRewardApi();
@@ -968,9 +1002,9 @@ public final class BossManager {
         grantRewardItem(stone, loc, recipient, plain, RewardKind.AWAKENING_STONE);
     }
 
-    /** 0.3.0: 보스 보상 종류 — 메시지 키/사운드 구분용. */
+    /** 0.3.0 → 0.3.1: 보스 보상 종류 — 메시지 키/사운드 구분용. */
     private enum RewardKind {
-        MATERIAL, AWAKENING_STONE, TRUE_BOSS_EGO
+        MATERIAL, AWAKENING_STONE, TRUE_BOSS_EGO, LEGENDARY_ARMOR
     }
 
     /**
@@ -983,29 +1017,35 @@ public final class BossManager {
             return;
         }
         int amount = item.getAmount();
-        boolean weaponKind = kind == RewardKind.TRUE_BOSS_EGO;
-        Map<String, String> placeholders = weaponKind
-                ? Map.of("weapon", plainName, "material", plainName, "amount", String.valueOf(amount))
-                : Map.of("material", plainName, "amount", String.valueOf(amount));
+        boolean weaponKind = kind == RewardKind.TRUE_BOSS_EGO || kind == RewardKind.LEGENDARY_ARMOR;
+        Map<String, String> placeholders = kind == RewardKind.LEGENDARY_ARMOR
+                ? Map.of("armor", plainName, "weapon", plainName, "material", plainName, "amount", String.valueOf(amount))
+                : weaponKind
+                    ? Map.of("weapon", plainName, "material", plainName, "amount", String.valueOf(amount))
+                    : Map.of("material", plainName, "amount", String.valueOf(amount));
         String keyPrefix = switch (kind) {
             case MATERIAL -> "boss-reward";
             case AWAKENING_STONE -> "awakening-stone";
             case TRUE_BOSS_EGO -> "true-boss-reward";
+            case LEGENDARY_ARMOR -> "true-boss-armor";
         };
         String fallbackGround = switch (kind) {
             case MATERIAL -> "<gold>🎁 보스 재료가 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>";
             case AWAKENING_STONE -> "<gold>✨ 보스 보상이 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>";
             case TRUE_BOSS_EGO -> "<gold>💜 진(眞) 보스 보상이 바닥에 떨어졌습니다: <white>{weapon}</white> ({x}, {y}, {z})</gold>";
+            case LEGENDARY_ARMOR -> "<gold>🛡️ 진(眞) 보스 전설 방어구가 바닥에 떨어졌습니다: <white>{armor}</white> ({x}, {y}, {z})</gold>";
         };
         String fallbackPending = switch (kind) {
             case MATERIAL -> "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
             case AWAKENING_STONE -> "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
             case TRUE_BOSS_EGO -> "<yellow>📦 인벤토리가 가득 차 <white>{weapon}</white>(0강 에고 무기)이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
+            case LEGENDARY_ARMOR -> "<yellow>📦 인벤토리가 가득 차 <white>{armor}</white>(전설 방어구)이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>";
         };
         String fallbackReceived = switch (kind) {
             case MATERIAL -> "<green>🎁 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>";
             case AWAKENING_STONE -> "<green>✨ 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>";
             case TRUE_BOSS_EGO -> "<gradient:#c084fc:#7c3aed><bold>💜 진(眞) 보스 보상 획득:</bold></gradient> <white>{weapon}</white> <gray>(0강 에고 무기 · 인벤토리)</gray>";
+            case LEGENDARY_ARMOR -> "<gradient:#fbbf24:#f97316><bold>🛡️ 진(眞) 보스 전설 방어구 획득:</bold></gradient> <white>{armor}</white> <gray>(전설 방어구 · 인벤토리)</gray>";
         };
         boolean groundMode = config.dropModeGround();
         if (groundMode || recipient == null) {

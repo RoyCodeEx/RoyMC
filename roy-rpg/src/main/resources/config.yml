@@ -1,5 +1,12 @@
 # ============================================================
-#  RoyRPG 0.14.4 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.15.0 설정 (Paper 26.3 / Java 25)
+#  - 0.15.0 변경(기본값): 전설 방어구 4세트 (염화·거신·뇌신·설원 x 4부위 = 16종)
+#      · armor.enabled(true) · armor.set-check.interval-ticks(10) · armor.aura.{enabled: true, interval-ticks: 12}
+#      · armor.craft.{fragment-cost: 4, material-cost: 1} — 다이아 방어구 1개(인챈트 100% 승계) + 에고 파편 + 해당 보스 전용 재료
+#      · 세트 효과(2/3/4셋): flame 화염저항·체력+2·적염도 화염 스킬 피해 +15% / earth 넉백저항+0.4·체력+4·진천 충격파 범위·피해 +20%
+#                           storm 낙뢰면역+이동속도+5%·체력+2·천뢰부 연쇄 번개 +1타 / frost 동상·둔화면역·체력+2·빙월궁 결빙·서리 지속 +50%
+#      · 4세트 풀셋 전용 오라 파티클 · 🛡️ 전설 방어구 공방(/royrpg armor · 대장장이 NPC 버튼 47) · OP 테스트 패널 🛡️ 전설 방어구 테스트(46)
+#      · config-version 23 → 24 (0.14.4 config는 config-v0.14.4.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.14.4 변경(기본값): 웨이브 4종 개선
 #      · 낮 햇빛 화상 면역 — 웨이브 몹(PDC roymc:wave_mob)은 EntityCombustEvent 취소 + Zombie/AbstractSkeleton/Phantom shouldBurnInDay=false
 #      · 나팔 위치 이탈 회복(리쉬) — wave.leash.{enabled: true, max-distance: 48.0, heal-percent-per-second: 5.0}
@@ -167,7 +174,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 23
+config-version: 24
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1664,6 +1671,39 @@ ego:
     enabled: true
 
 # ------------------------------------------------------------
+# 0.15.0 전설 방어구 4세트 (염화·거신·뇌신·설원 x 투구·흉갑·레깅스·부츠 = 16종)
+#  - 단일 부위 스펙은 네더라이트와 동일 (방어력 3/8/6/3 · 강인함 3.0) → 1~2부위만 섞어 입어도 밸런스 유지
+#  - 아이템 PDC: roymc:armor_set(flame|earth|storm|frost) · roymc:armor_slot(helmet|chestplate|leggings|boots)
+#    · item_model roymc:{set}_{slot} · equippable 컴포넌트(asset_id roymc:{set}, 해당 부위)
+#  - 2세트 / 3세트 / 4세트 효과 (착용 장비 변경 + 주기 검사로 정확히 갱신 · 중복 누적/누수 0)
+#      염화의 갑옷 (flame · 적염도)  : 2셋 화염 저항 / 3셋 최대 체력 +2 / 4셋 적염도 화염 스킬 피해 +15%
+#      거신의 갑옷 (earth · 진천)    : 2셋 넉백 저항 +0.4 / 3셋 최대 체력 +4 / 4셋 진천 충격파 범위·피해 +20%
+#      뇌신의 갑옷 (storm · 천뢰부)  : 2셋 낙뢰 면역 + 이동속도 +5% / 3셋 최대 체력 +2 / 4셋 천뢰부 연쇄 번개 +1타
+#      설원의 갑옷 (frost · 빙월궁)  : 2셋 동상·둔화 면역 / 3셋 최대 체력 +2 / 4셋 빙월궁 결빙·서리 지속 +50%
+#  - 제작: 🛡️ 전설 방어구 공방(/royrpg armor · 대장장이 NPC GUI 47번 버튼)
+#      해당 부위 다이아몬드 방어구 1개(인챈트 100% 승계) + 에고 파편 + 해당 보스 전용 재료
+# ------------------------------------------------------------
+armor:
+  # 전설 방어구 시스템 ON/OFF (false 면 세트 효과·오라·제작·진 보스 방어구 드랍이 모두 꺼집니다)
+  enabled: true
+  set-check:
+    # 세트 효과 주기 검사 간격(틱 · 20틱 = 1초 · 1~200). 장비를 바꾸면 PlayerArmorChangeEvent 로 즉시 갱신됩니다.
+    interval-ticks: 10
+  aura:
+    # 4세트 풀셋 전용 오라 파티클 ON/OFF (바닐라 인챈트 보라 글린트와 구분되는 세트 색)
+    #   flame: FLAME + DUST #FF4500 · earth: DUST #D6B25E + 가벼운 먼지 · storm: ELECTRIC_SPARK + DUST #7CE8FF · frost: SNOWFLAKE + END_ROD
+    enabled: true
+    # 오라 파티클 주기(틱 · 기본 12틱 = 0.6초 · 1~200)
+    interval-ticks: 12
+  craft:
+    # 제작에 필요한 에고 파편 수 (0~64 · 0이면 파편 불필요)
+    fragment-cost: 4
+    # 제작에 필요한 해당 보스 전용 재료 수 (0~64 · 0이면 보스 재료 불필요)
+    #   염화의 갑옷→염화의 핵(ember_core) · 거신의 갑옷→거신의 심장(colossus_heart)
+    #   뇌신의 갑옷→뇌신의 정수(storm_essence) · 설원의 갑옷→빙결의 결정(frost_crystal)
+    material-cost: 1
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # ------------------------------------------------------------
 messages:
@@ -1671,7 +1711,7 @@ messages:
   no-permission: "<red>권한이 없습니다.</red>"
   player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
   reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
-  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|tower|ego|info></yellow>"
+  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|tower|ego|armor|test|info></yellow>"
   unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
   skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
   skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
@@ -1986,3 +2026,13 @@ messages:
   ego-enhance-need-material: "<red>강화 재료가 부족합니다.</red> <gray>필요 재료: {material} {cost}개 · 보유 {have}개</gray>"
   ego-enhance-wrong-material: "<red>4~5강에는 <white>{material}</white>만 사용할 수 있습니다.</red> <gray>필요 재료: {material} {cost}개 · 보유 {have}개</gray>"
   ego-enhance-wrong-stone-tier: "<red>이 단계에는 <white>각성석</white>만 사용할 수 있습니다.</red> <gray>{hint}</gray>"
+  # ---- 0.15.0 전설 방어구 4세트 (🛡️ 전설 방어구 공방 · 세트 효과 · OP 테스트) ----
+  armor-disabled: "<red>전설 방어구 시스템이 비활성화되어 있습니다.</red> <gray>(armor.enabled)</gray>"
+  armor-craft-need-armor: "<red>제작에는 해당 부위 다이아몬드 방어구 1개가 필요합니다.</red> <gray>({set} · {slot} → 다이아몬드 {slot} 1개)</gray>"
+  armor-craft-need-fragment: "<red>에고 파편이 부족합니다.</red> <gray>(필요 {cost}개 · 보유 {have}개 · {item})</gray>"
+  armor-craft-need-material: "<red>보스 전용 재료가 부족합니다.</red> <gray>({material} {cost}개 필요 · 보유 {have}개 · {item})</gray>"
+  armor-craft-success: "<green><bold>🛡️ {item}</bold> 제작 완료!</green> <gray>다이아 방어구 인챈트 {enchants}개 승계 · 파편 {fragment_cost}개 · 재료 {material_cost}개 소모</gray>"
+  test-armor-title: "<gradient:#fbbf24:#f97316><bold>🛡️ 전설 방어구 테스트</bold></gradient> <gray>· 4세트 풀셋 지급</gray>"
+  test-armor-back: "<gray>◀ OP 테스트 패널로 돌아가기</gray>"
+  test-armor-close: "<gray>닫기</gray>"
+  test-armor-given: "<green>{set} 풀셋({count}부위)을 지급했습니다.</green> <gold>[OP 테스트]</gold>"

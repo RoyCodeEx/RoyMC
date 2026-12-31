@@ -1,3 +1,19 @@
+## 0.15.0 패치 요약 (0.14.4 → 0.15.0 — 전설 방어구 4세트: 염화·거신·뇌신·설원 × 4부위 = 16종 · 제작 공방 · 2/3/4세트 효과 · 4세트 풀셋 오라 · `config-version 24`)
+
+- **아이템 16종** (`com.roy.royrpg.armor`): `LegendaryArmorSet`(flame 염화의 갑옷 · earth 거신의 갑옷 · storm 뇌신의 갑옷 · frost 설원의 갑옷) × `ArmorSlot`(helmet · chestplate · leggings · boots). 단일 부위 스펙은 **네더라이트와 동일**(방어력 투구 3 / 흉갑 8 / 레깅스 6 / 부츠 3 · 강인함 3.0) — 1~2부위만 섞어 입어도 바닐라 밸런스 유지. PDC `roymc:armor_set` · `roymc:armor_slot` · `roymc:armor_uid` · `roymc:armor_item = legendary` · `item_model roymc:{set}_{slot}` · **바닐라 공식 `equippable` 컴포넌트**(slot HEAD/CHEST/LEGS/FEET · `asset_id roymc:{set}` · equip_sound netherite · damageOnHurt/dispensable/swappable) · property `attribute_modifiers` 명시(네더라이트 기본값 제거 후 동일값) · 로어에 2/3/4세트 효과 · 짝꿍 에고 무기 · 제작식.
+- **2/3/4세트 효과** (`LegendaryArmorService` — 10틱 주기 검사 + `PlayerArmorChangeEvent` 즉시 갱신 · transient 모디파이어 "없을 때만 추가/있을 때만 제거" 로 중복 누적·누수 0 · 3셋 해제 시 최대 체력 초과분 클램프):
+  - **염화의 갑옷** (flame · 짝꿍 적염도): 2셋 **화염 저항** / 3셋 **최대 체력 +2** / 4셋 **적염도 화염 스킬 피해 +15%**
+  - **거신의 갑옷** (earth · 짝꿍 진천): 2셋 **넉백 저항 +0.4** / 3셋 **최대 체력 +4** / 4셋 **진천 충격파 범위·피해 +20%**
+  - **뇌신의 갑옷** (storm · 짝꿍 천뢰부): 2셋 **낙뢰 면역 + 이동속도 +5%** / 3셋 **최대 체력 +2** / 4셋 **천뢰부 연쇄 번개 +1타**
+  - **설원의 갑옷** (frost · 짝꿍 빙월궁): 2셋 **동상·둔화 면역** / 3셋 **최대 체력 +2** / 4셋 **빙월궁 결빙·서리 지속 +50%**
+  - **4세트 풀셋 전용 오라 파티클** (`armor.aura.enabled: true`, `interval-ticks: 12`): flame `FLAME`+`DUST #FF4500` · earth `DUST #D6B25E`+가벼운 먼지 · storm `ELECTRIC_SPARK`+`DUST #7CE8FF` · frost `SNOWFLAKE`+`END_ROD` — 바닐라 인챈트 보라 글린트와 구분되는 세트 색.
+  - `LegendaryArmorListener`: 낙뢰 피해 면역(`EntityDamageEvent` LIGHTNING 취소) · 동상 피해 면역(FREEZE 취소 + `setFreezeTicks(0)`) · 둔화 부여 차단(`EntityPotionEffectEvent` SLOWNESS 취소 + 주기 제거) · 접속/리스폰/종료 정리.
+- **4세트 스킬 강화 훅**: `EgoSkillService` — 적염도 `flame_path`·`flame_whirlwind` 피해 ×1.15 · 진천 `shockwave` 반경·피해 ×1.20 · 천뢰부 `chain_lightning` 최대 타수 +1 · 빙월궁 `frost_burst`·`frost_field` 둔화 지속 ×1.50 · `EgoFrostBowService.applyFrostHit(target, egoId, durationMultiplier)` 화살 둔화 ×1.50(4셋).
+- **제작 (🛡️ 전설 방어구 공방)**: 해당 부위 **다이아몬드 방어구 1개(기존 인챈트 100% 승계 — 레벨 포함)** + **에고 파편 4개**(`armor.craft.fragment-cost`) + **해당 보스 전용 재료 1개**(`armor.craft.material-cost` · 염화의 핵/거신의 심장/뇌신의 정수/빙결의 결정) → 전설 방어구 1부위. 재료 부족 시 아무것도 소모하지 않고 이유 안내. 제작 결과는 인벤→바닥 드롭. `LegendaryArmorGui` 54칸(세트 4행 × 부위 4칸 · 재료 보유/충족 표시 · `handleClick`).
+- **진입점**: `/royrpg armor`(별칭 `방어구` · 일반 플레이어) · **대장장이 NPC GUI 47번** `🛡️ 전설 방어구 공방` 버튼(기존 슬롯 보존) · **OP 테스트 패널 46번** `🛡️ 전설 방어구 테스트` → 27칸 서브페이지(4세트 풀셋 즉시 지급 `[10..13]` · 돌아가기 18 · 닫기 22 · 비-OP 거부) · `EgoRewardApiImpl` 에 `createLegendaryArmor(bossId, slotOrRandom)` · `legendaryArmorPlainName(ItemStack)` 구현.
+- **config**: `config-version 23 → 24`(0.14.4 config는 `config-v0.14.4.bak.yml` 자동 백업) · `armor.enabled` · `armor.set-check.interval-ticks` · `armor.aura.{enabled, interval-ticks}` · `armor.craft.{fragment-cost, material-cost}` · 새 메시지 `armor-disabled` · `armor-craft-need-armor` · `armor-craft-need-fragment` · `armor-craft-need-material` · `armor-craft-success` · `test-armor-*`.
+- **검증**: `./gradlew clean build --offline` 성공(`RoyRPG-0.15.0.jar` · 경고·에러 0) · **`T024Test` 104/104 PASS · 예외 0** · **`T024OldCfg` 12/12 PASS** · **`T024NoMob` 11/11 PASS** · `T023Test` 회귀 148/155(고정 버전 5건 + 진 보스 전설 방어구 신규 드랍으로 대기 보관함 2→3건 2건).
+
 # RoyRPG CHANGELOG
 
 `roy-rpg` 모듈(RoyRPG)의 버전별 패치 요약·config 변경 키·마이그레이션·자동 검증 결과를 최신순으로 정리한 문서입니다. 현재 기능·명령어·config·DB 문서는 [`README.md`](README.md)를 참고하세요.

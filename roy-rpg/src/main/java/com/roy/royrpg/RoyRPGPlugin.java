@@ -2,6 +2,9 @@ package com.roy.royrpg;
 
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.attendance.AttendanceShop;
+import com.roy.royrpg.armor.LegendaryArmorGui;
+import com.roy.royrpg.armor.LegendaryArmorListener;
+import com.roy.royrpg.armor.LegendaryArmorService;
 import com.roy.royrpg.bounty.BountyService;
 import com.roy.royrpg.cache.PlacedBlockCache;
 import com.roy.royrpg.cache.PlacedBlockListener;
@@ -148,11 +151,15 @@ import org.bukkit.scheduler.BukkitTask;
  * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
  * 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · GUI 남은/한도 동적 표시 2/2 → 1/2 → 0/2) ·
  * config-version 21(0.14.1 → config-v0.14.1.bak.yml).
+ * 0.15.0 — 전설 방어구 4세트(염화·거신·뇌신·설원 x 4부위 = 16종 · 다이아 방어구 인챈트 100% 승계 제작 · 에고 파편 4 + 보스 재료 1 ·
+ * 2/3/4 세트 효과 · 4세트 풀셋 전용 오라 파티클 · 🛡️ 전설 방어구 공방 GUI(/royrpg armor · 대장장이 NPC 버튼) · OP 테스트 패널 방어구 서브페이지 ·
+ * EgoRewardApi.createLegendaryArmor 로 RoyMob 0.3.1 진 보스 확률 드랍 연결 · config-version 24(0.14.4 → config-v0.14.4.bak.yml)).
  * 0.14.3 — XP 보스바 ↔ RoyMob 보스바 충돌 해소(보스바 표시 중 숨김 · 사라지면 자동 복귀) · 정예(ELITE) 외형(elite_crest 투구 + GOLD 발광 팀 royrpg_elite_gold · 스탯 변동 0 · 드랍 0% · 팀 정리 100%) ·
  * 정예 처치 시 마을 귀환 주문서 확률 드랍(special.elite.return-scroll-chance 0.15) · config-version 22(0.14.2 → config-v0.14.2.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.15.0 config-version 24 (0.14.4의 config-version 23은 config-v0.14.4.bak.yml로 백업 후 교체 — armor.* 신규 키 · armor-* 메시지 · DB 변경 없음).
      * 0.14.4 config-version 23 (0.14.3의 config-version 22는 config-v0.14.3.bak.yml로 백업 후 교체 — wave.leash.* · wave.party-hp-multiplier / party-atk-multiplier · wave.drops.elite-horn-chance 0.05 · boss-horn-chance 0.30 · wave-started 메시지 배율 표시 · DB 변경 없음).
      * 0.14.3 config-version 22 (0.14.2의 config-version 21은 config-v0.14.2.bak.yml로 백업 후 교체 — xp-bossbar.hide-during-boss · special.elite.visual.* · special.elite.return-scroll-chance · DB 변경 없음).
      * 0.14.2 config-version 21 (0.14.1의 config-version 20은 config-v0.14.1.bak.yml로 백업 후 교체 — quests.daily.reroll-limit 기본 2 · quest-reroll-success/used 메시지 갱신 · DB 변경 없음).
@@ -172,7 +179,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 23;
+    public static final int CURRENT_CONFIG_VERSION = 24;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -227,6 +234,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private EgoSelectGui egoSelectGui;
     private EgoAnvilGui egoAnvilGui;
     private com.roy.royrpg.ego.EgoAuraService egoAuraService;
+    /** 0.15.0: 전설 방어구 4세트 서비스·공방 GUI. */
+    private LegendaryArmorService legendaryArmorService;
+    private LegendaryArmorGui legendaryArmorGui;
     private com.roy.royrpg.ego.EgoFrostBowService egoFrostBowService;
     private com.roy.royrpg.ego.EgoJincheonService egoJincheonService;
     private BukkitTask cacheCleanupTask;
@@ -328,6 +338,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         // 0.14.4: RoyMob 0.3.0 진(眞) 보스 확정 보상(0강 에고 무기) · 일반 보스 각성석 확률 드랍용 EgoRewardApi 등록
         //          RoyMob 은 소프트 의존이라 RoyRPG 다음에 활성화될 수 있음 → 다음 틱부터 준비될 때까지 재시도
         //          (RoyMob 미설치 시 Registrar/EgoRewardApi 클래스 자체를 로드하지 않아 안전)
+        // 0.15.0: 전설 방어구 4세트 — 세트 효과·오라·제작 공방
+        legendaryArmorService = new LegendaryArmorService(this);
+        legendaryArmorGui = new LegendaryArmorGui(this, legendaryArmorService);
         registerEgoRewardWhenReady();
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
@@ -363,6 +376,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(egoCodexGui, this);
         getServer().getPluginManager().registerEvents(egoTestPanelGui, this);
         getServer().getPluginManager().registerEvents(egoSelectGui, this);
+        getServer().getPluginManager().registerEvents(new LegendaryArmorListener(this, legendaryArmorService), this);
+        getServer().getPluginManager().registerEvents(legendaryArmorGui, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -387,6 +402,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         egoNpcService.start();
         egoAuraService.start();
         egoFrostBowService.start();
+        legendaryArmorService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -422,6 +438,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + ", 강화모루=" + (egoNpcService.hasAnvil() ? "등록" : "미등록") + ")"
                 + ", RoyMob연동=" + (com.roy.royrpg.mob.RoyMobHook.available() ? ("ON(v" + com.roy.royrpg.mob.RoyMobHook.version() + ")") : "OFF")
                 + ", 교환권=" + (egoSelectGui != null ? "등록" : "미등록")
+                + ", 전설방어구=" + (legendaryArmorService != null && legendaryArmorService.enabled()
+                        ? "ON(4세트x4부위·2/3/4셋·오라=" + (rpgConfig.armorAuraEnabled() ? "ON" : "OFF") + ")" : "OFF")
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -519,6 +537,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (egoNpcService != null) {
                 egoNpcService.stop();
+            }
+            if (legendaryArmorService != null) {
+                legendaryArmorService.stop();
             }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
@@ -668,6 +689,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (egoAuraService != null) {
             egoAuraService.restart();
         }
+        if (legendaryArmorService != null) {
+            legendaryArmorService.restart();
+        }
     }
 
     /**
@@ -709,6 +733,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 20 ? "config-v0.14.1.bak.yml"
                 : version == 21 ? "config-v0.14.2.bak.yml"
                 : version == 22 ? "config-v0.14.3.bak.yml"
+                : version == 23 ? "config-v0.14.4.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
@@ -985,6 +1010,16 @@ public final class RoyRPGPlugin extends JavaPlugin {
 
     public com.roy.royrpg.ego.EgoAuraService egoAuraService() {
         return egoAuraService;
+    }
+
+    /** 0.15.0: 전설 방어구 4세트 서비스. */
+    public LegendaryArmorService legendaryArmorService() {
+        return legendaryArmorService;
+    }
+
+    /** 0.15.0: 🛡️ 전설 방어구 공방 GUI. */
+    public LegendaryArmorGui legendaryArmorGui() {
+        return legendaryArmorGui;
     }
 
     /**

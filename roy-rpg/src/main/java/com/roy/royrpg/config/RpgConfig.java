@@ -1566,4 +1566,38 @@ public final class RpgConfig {
     public boolean egoAnvilEnabled() {
         return egoEnabled() && getBoolean("ego.anvil.enabled", true);
     }
+
+    // ------------------------------------------------------------------
+    // 0.15.0 전설 방어구 4세트 (armor.*)
+    // ------------------------------------------------------------------
+
+    /** 전설 방어구 시스템 ON/OFF (armor.enabled, 기본 true). */
+    public boolean armorEnabled() {
+        return getBoolean("armor.enabled", true);
+    }
+
+    /** 세트 효과 주기 검사 간격(틱) — armor.set-check.interval-ticks (기본 10틱 = 0.5초 · 1~200). */
+    public int armorSetCheckIntervalTicks() {
+        return Math.max(1, Math.min(200, getInt("armor.set-check.interval-ticks", 10)));
+    }
+
+    /** 4세트 풀셋 전용 오라 파티클 ON/OFF (armor.aura.enabled, 기본 true). */
+    public boolean armorAuraEnabled() {
+        return getBoolean("armor.aura.enabled", true);
+    }
+
+    /** 4세트 풀셋 오라 파티클 주기(틱) — armor.aura.interval-ticks (기본 12틱 = 0.6초 · 1~200). */
+    public int armorAuraIntervalTicks() {
+        return Math.max(1, Math.min(200, getInt("armor.aura.interval-ticks", 12)));
+    }
+
+    /** 전설 방어구 제작에 필요한 에고 파편 수 — armor.craft.fragment-cost (기본 4 · 0~64). */
+    public int armorCraftFragmentCost() {
+        return Math.max(0, Math.min(64, getInt("armor.craft.fragment-cost", 4)));
+    }
+
+    /** 전설 방어구 제작에 필요한 해당 보스 전용 재료 수 — armor.craft.material-cost (기본 1 · 0~64). */
+    public int armorCraftMaterialCost() {
+        return Math.max(0, Math.min(64, getInt("armor.craft.material-cost", 1)));
+    }
 }

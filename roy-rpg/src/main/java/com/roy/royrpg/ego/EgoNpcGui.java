@@ -34,6 +34,7 @@ import org.bukkit.inventory.meta.ItemMeta;
  *  [20] 각성석 교환 (파편 5개 → 각성석 1개)   [24] 무한의 탑 입장권 (일반 30코인 · OP 무료)
  *  [28][30][32] OP 테스트 재료·파편·각성석
  *  [36][38][40][42][44] OP 테스트 에고 무기 5종 (적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터)
+ *  [47] 🛡️ 전설 방어구 공방 (0.15.0 — 클릭 시 전설 방어구 제작 GUI 오픈)
  *  [49] 📖 에고 무기 도감 (0.13.0 — 클릭 시 도감 GUI 오픈)
  *  [53] 닫기
  * </pre>
@@ -51,6 +52,8 @@ public final class EgoNpcGui implements Listener {
     public static final int SLOT_TICKET = 24;
     /** 0.13.0: 에고 무기 도감 버튼 — 기존 54칸 레이아웃을 구지 않고 비어 있던 하단 중앙 칸(49)을 씁니다. */
     public static final int SLOT_CODEX = 49;
+    /** 0.15.0: 🛡️ 전설 방어구 공방 버튼 — 비어 있던 47번 칸. */
+    public static final int SLOT_LEGENDARY_ARMOR = 47;
     public static final int SLOT_CLOSE = 53;
     /** 0.10.1: OP 전용 테스트 재료 3칸. */
     public static final int SLOT_OP_MATERIAL = 28;
@@ -239,6 +242,19 @@ public final class EgoNpcGui implements Listener {
             }
         }
 
+        if (plugin.legendaryArmorGui() != null) {
+            boolean armorOn = plugin.legendaryArmorService() != null && plugin.legendaryArmorService().enabled();
+            List<String> armorLore = new ArrayList<>();
+            armorLore.add("<gray>다이아 방어구 + 에고 파편 + 보스 전용 재료로 <white>전설 방어구 4세트</white>를 만듭니다.</gray>");
+            armorLore.add("<gray>염화 · 거신 · 뇌신 · 설원 갑옷 (2 / 3 / 4세트 효과)</gray>");
+            armorLore.add(armorOn ? "<yellow>▶ 클릭: 🛡️ 전설 방어구 공방 열기</yellow>"
+                    : "<red>전설 방어구 시스템이 config에서 비활성화되어 있습니다.</red>");
+            ItemStack armorBtn = ItemUtil.create(Material.SMITHING_TABLE, 1,
+                    "<gradient:#fbbf24:#f97316><bold>🛡️ 전설 방어구 공방</bold></gradient>", armorLore,
+                    armorOn, -1, false, Map.of());
+            applyItemModel(armorBtn, "roymc:flame_chestplate");
+            inventory.setItem(SLOT_LEGENDARY_ARMOR, armorBtn);
+        }
         inventory.setItem(SLOT_CODEX, ItemUtil.create(Material.BOOK, 1,
                 "<gold><bold>📖 에고 무기 도감</bold></gold>",
                 List.of("<gray>등록된 에고 무기 5종의 능력치·스킬·각성 효과를 한눈에 봅니다.</gray>",
@@ -365,6 +381,14 @@ public final class EgoNpcGui implements Listener {
             // 0.13.0: 에고 무기 도감 GUI 로 이동
             if (plugin.egoCodexGui() != null) {
                 plugin.egoCodexGui().open(player);
+                return true;
+            }
+            return false;
+        }
+        if (slot == SLOT_LEGENDARY_ARMOR) {
+            // 0.15.0: 🛡️ 전설 방어구 공방 GUI 로 이동
+            if (plugin.legendaryArmorGui() != null) {
+                plugin.legendaryArmorGui().open(player);
                 return true;
             }
             return false;

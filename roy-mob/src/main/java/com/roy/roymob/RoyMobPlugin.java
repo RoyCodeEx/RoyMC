@@ -35,8 +35,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * RoyCore · RoyRPG · RoyVisual 은 약한 의존(softdepend) — 없어도 단독 동작합니다.
  */
 public final class RoyMobPlugin extends JavaPlugin {
-    /** 현재 기본 config.yml 의 config-version (0.3.0 = 5). */
-    public static final int CURRENT_CONFIG_VERSION = 5;
+    /** 현재 기본 config.yml 의 config-version (0.3.1 = 6). */
+    public static final int CURRENT_CONFIG_VERSION = 6;
 
     private static RoyMobPlugin instance;
 
@@ -133,11 +133,10 @@ public final class RoyMobPlugin extends JavaPlugin {
     }
 
     /**
-     * 구버전(config-version 1 = 0.1.0 · 2 = 0.2.0 · 3 = 0.2.1 · 4 = 0.2.2) config.yml 을 백업하고
-     * 0.3.0 기본 config 로 교체합니다(새 키 {@code true-boss.*} · {@code boss.normal-awakening-stone-chance} ·
-     * {@code field-boss.true-boss-chance} · {@code bosses.<id>.true-*} · 진 보스 메시지 적용 · DB 없음 · PDC 데이터 유지).
+     * 구버전(config-version 1 = 0.1.0 · 2 = 0.2.0 · 3 = 0.2.1 · 4 = 0.2.2 · 5 = 0.3.0) config.yml 을 백업하고
+     * 0.3.1 기본 config 로 교체합니다(0.3.1 새 메시지 true-boss-armor-received/pending/ground · DB 없음 · PDC 데이터 유지).
      * 0.1.0 → {@code config-v0.1.0.bak.yml}, 0.2.0 → {@code config-v0.2.0.bak.yml}, 0.2.1 → {@code config-v0.2.1.bak.yml},
-     * 0.2.2 → {@code config-v0.2.2.bak.yml}.
+     * 0.2.2 → {@code config-v0.2.2.bak.yml}, 0.3.0 → {@code config-v0.3.0.bak.yml}.
      */
     private void migrateConfigIfNeeded() {
         File file = new File(getDataFolder(), "config.yml");
@@ -153,6 +152,7 @@ public final class RoyMobPlugin extends JavaPlugin {
                 : version == 2 ? "config-v0.2.0.bak.yml"
                 : version == 3 ? "config-v0.2.1.bak.yml"
                 : version == 4 ? "config-v0.2.2.bak.yml"
+                : version == 5 ? "config-v0.3.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {

@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "roymc:flame"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "roymc:flame"
+      }
+    ]
+  }
+}

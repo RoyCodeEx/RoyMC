@@ -77,6 +77,23 @@ public final class EgoSkillService {
         this.ego = ego;
     }
 
+    /**
+     * 0.15.0: 전설 방어구 4세트 조회 (미초기화·비활성 시 null → 배율 1.0 · 보너스 0).
+     */
+    private com.roy.royrpg.armor.LegendaryArmorService armor() {
+        return plugin.legendaryArmorService();
+    }
+
+    private double flameSkillArmorMultiplier(Player player) {
+        com.roy.royrpg.armor.LegendaryArmorService a = armor();
+        return a == null ? 1.0 : a.flameSkillDamageMultiplier(player);
+    }
+
+    private double frostDurationArmorMultiplier(Player player) {
+        com.roy.royrpg.armor.LegendaryArmorService a = armor();
+        return a == null ? 1.0 : a.frostDurationMultiplier(player);
+    }
+
     private RpgConfig cfg() {
         return plugin.rpgConfig();
     }
@@ -295,7 +312,9 @@ public final class EgoSkillService {
         double width = Math.max(0.4, Math.min(8.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "width", 1.6)));
         double durationSeconds = Math.max(0.2, Math.min(30.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "duration-seconds", 3.0)));
         int intervalTicks = Math.max(1, Math.min(100, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "tick-interval-ticks", 10)));
-        double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "damage-per-tick", 1.5));
+        // 0.15.0: 4셋 염화의 갑옷 — 적염도 화염 스킬 피해 +15%
+        final double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "damage-per-tick", 1.5))
+                * flameSkillArmorMultiplier(player);
         int fireTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_PATH, "fire-ticks", 40));
         boolean allowPvp = allowPvp();
 
@@ -434,7 +453,9 @@ public final class EgoSkillService {
         double durationSeconds = Math.max(0.5, Math.min(20.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "duration-seconds", 2.5)));
         int rotations = Math.max(1, Math.min(12, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "rotations", 3)));
         int intervalTicks = Math.max(1, Math.min(100, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "tick-interval-ticks", 10)));
-        double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "damage-per-tick", 2.0));
+        // 0.15.0: 4셋 염화의 갑옷 — 적염도 화염 스킬 피해 +15%
+        final double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "damage-per-tick", 2.0))
+                * flameSkillArmorMultiplier(player);
         int fireTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FLAME_WHIRLWIND, "fire-ticks", 40));
         boolean allowPvp = allowPvp();
         int totalTicks = Math.max(1, (int) Math.round(durationSeconds * 20.0));
@@ -568,7 +589,10 @@ public final class EgoSkillService {
     private boolean startChainLightning(Player player, String egoId, int level) {
         double initialRange = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "initial-range", 8.0), 2.0, 24.0);
         double jumpRange = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "jump-range", 5.0), 1.5, 16.0);
-        int maxTargets = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "max-targets", 4), 1, 8);
+        // 0.15.0: 4셋 뇌신의 갑옷 — 천뢰부 연쇄 번개 +1타
+        com.roy.royrpg.armor.LegendaryArmorService armorSvc = armor();
+        int chainBonus = armorSvc == null ? 0 : armorSvc.thunderChainBonusTargets(player);
+        int maxTargets = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "max-targets", 4) + chainBonus, 1, 8);
         int stepTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "step-ticks", 2), 1, 20);
         double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "damage", 5.0));
         double falloff = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_CHAIN_LIGHTNING, "damage-falloff", 0.85), 0.1, 1.0);
@@ -759,7 +783,9 @@ public final class EgoSkillService {
         int intervalTicks = clampInt(cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "interval-ticks", 2), 1, 20);
         double range = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "range", 24.0), 4.0, 64.0);
         double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "damage", 6.0));
-        int slowTicks = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "slow-ticks", 30));
+        // 0.15.0: 4셋 설원의 갑옷 — 빙월궁 결빙·서리 지속 +50%
+        final int slowTicks = (int) Math.round(Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "slow-ticks", 30))
+                * frostDurationArmorMultiplier(player));
         int slowAmp = Math.max(0, cfg().egoSkillInt(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "slow-amplifier", 0));
         double raySize = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_FROST_BURST, "hit-radius", 0.55), 0.05, 2.0);
         boolean allowPvp = allowPvp();
@@ -965,7 +991,9 @@ public final class EgoSkillService {
         double durationSeconds = clamp(cfg().egoSkillDouble(id, RpgConfig.EGO_SKILL_FROST_FIELD, "duration-seconds", 3.5), 0.5, 15.0);
         int intervalTicks = clampInt(cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "tick-interval-ticks", 10), 1, 60);
         double damagePerTick = Math.max(0.0, cfg().egoSkillDouble(id, RpgConfig.EGO_SKILL_FROST_FIELD, "damage-per-tick", 1.0));
-        int slowTicks = Math.max(0, cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "slow-ticks", 30));
+        // 0.15.0: 4셋 설원의 갑옷 — 빙월궁 결빙·서리 지속 +50%
+        final int slowTicks = (int) Math.round(Math.max(0, cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "slow-ticks", 30))
+                * frostDurationArmorMultiplier(player));
         int slowAmp = Math.max(0, cfg().egoSkillInt(id, RpgConfig.EGO_SKILL_FROST_FIELD, "slow-amplifier", 2));
         boolean allowPvp = allowPvp();
 
@@ -1119,6 +1147,11 @@ public final class EgoSkillService {
     private boolean startShockwave(Player player, String egoId, int level) {
         double radius = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "radius", 4.0), 1.0, 10.0);
         double damage = Math.max(0.0, cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "damage", 6.0));
+        // 0.15.0: 4셋 거신의 갑옷 — 진천 충격파 범위·피해 +20%
+        com.roy.royrpg.armor.LegendaryArmorService shockArmor = armor();
+        double shockMult = shockArmor == null ? 1.0 : shockArmor.jincheonShockwaveMultiplier(player);
+        radius = clamp(radius * shockMult, 1.0, 12.0);
+        damage = damage * shockMult;
         double knockback = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "knockback", 0.9), 0.0, 3.0);
         double vertical = clamp(cfg().egoSkillDouble(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "vertical", 0.35), 0.0, 1.5);
         boolean armorIgnore = cfg().egoSkillBoolean(egoId, RpgConfig.EGO_SKILL_SHOCKWAVE, "armor-ignore", true);

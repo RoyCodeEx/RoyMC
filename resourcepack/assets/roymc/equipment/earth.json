@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "roymc:earth"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "roymc:earth"
+      }
+    ]
+  }
+}

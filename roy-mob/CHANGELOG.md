@@ -1,3 +1,12 @@
+## 0.3.1 — 진(眞) 보스 전설 방어구 완제품 확률 드랍 연결 (`config-version 6`)
+
+- **진(眞) 보스 확률 드랍**: `true-boss.legendary-armor-drop-chance`(기본 0.35 · 0~1 · 0이면 비활성) 적중 시 해당 보스 테마 전설 방어구 완제품 1부위(투구·흉갑·레깅스·부츠 중 랜덤)를 `EgoRewardApi.createLegendaryArmor(bossId, "random")`(RoyRPG 0.15.0+) 로 만들어 지급 — ignis→염화의 갑옷 · gigantos→거신의 갑옷 · ragnar→뇌신의 갑옷 · nivea→설원의 갑옷. 확정 0강 에고 무기·전용 재료와 별개로 추가 지급.
+- **별도 획득 알림**: `🛡️ 진(眞) 보스 전설 방어구 획득: {armor} (전설 방어구 · 인벤토리)` · 인벤 가득 참 → 대기 보관함 알림(`/royrpg ego claim`) · 바닥 드롭 알림. `grantRewardItem` 의 `RewardKind.LEGENDARY_ARMOR` · 새 메시지 `true-boss-armor-received`/`-pending`/`-ground` · 레벨업+토스트 사운드·반짝임 파티클.
+- **안전 폴백**: RoyRPG 미설치·0.14.4 이하(`createLegendaryArmor` 없음 → `LinkageError`/`AbstractMethodError`)면 예외 없이 건너뛰고 기존 보상(전용 재료 + 에고 무기)만 지급. 일반 보스(`tier=normal`)·탑 보스(`dropReward=false`)는 드랍 없음.
+- **API**: `com.roy.roymob.api.EgoRewardApi` 에 `ItemStack createLegendaryArmor(String bossId, String slotOrRandom)` · `String legendaryArmorPlainName(ItemStack item)` 추가.
+- **config**: `config-version 5 → 6`(0.3.0 config는 `config-v0.3.0.bak.yml` 자동 백업 후 교체 · DB 없음) · `true-boss.legendary-armor-drop-chance` 주석 갱신.
+- **검증**: `./gradlew clean build --offline` 성공(`RoyMob-0.3.1.jar` · 경고·에러 0) · `T024Test` 104/104 PASS(roll 0.0/0.99 · 4보스 테마 · 일반/탑 미드랍 · 인벤 가득 참→대기 보관함→claim) · `T024OldCfg` 12/12 PASS · `T024NoMob` 11/11 PASS · `T023Test` 회귀 148/155(고정 버전 5건 + 신규 드랍으로 대기 보관함 2→3건 2건).
+
 # RoyMob CHANGELOG
 
 `roy-mob` 모듈(RoyMob)의 버전별 변경 이력을 최신순으로 정리한 문서입니다. 현재 기능·설정·API 문서는 [`README.md`](README.md)를 참고하세요.

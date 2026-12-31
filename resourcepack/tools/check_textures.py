@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.4.2).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.6.0).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
@@ -33,6 +33,13 @@
                            실루엣 좌우 대칭(>= 90%) · bbox 중심 x 31.5 ± 1.5 · bbox 44~60 ·
                            items/elite_crest.json → models/item/mob/elite_crest.json → textures/item/mob/elite_crest.png ·
                            parent=item/generated · display.head/fixed = 보스 왕관과 동일 표.
+  J. 전설 방어구 4세트 16아이콘 (v2.6.0, 항상 엄격 FAIL) : 64x64 RGBA · 반투명 0% · 연결 성분 1(부츠는 좌우 짝 2) ·
+                           구멍 0 · 좌우 대칭(>= 90%) · bbox 중심 x 31.5 ± 1.5 · bbox 44~60 · 평균 밝기 >= 72 ·
+                           textures/item/armor/{set}_{slot}.png → items/{set}_{slot}.json → models/item/armor/{set}_{slot}.json
+                           (parent=item/generated, layer0=roymc:item/armor/{set}_{slot})
+  K. 전설 방어구 착용 레이어 8장 + equipment 4개 (v2.6.0, 항상 엄격 FAIL) :
+                           textures/entity/equipment/humanoid/{set}.png · humanoid_leggings/{set}.png — 64x32 RGBA · 반투명 0% ·
+                           equipment/{set}.json — layers.humanoid[0].texture = layers.humanoid_leggings[0].texture = "roymc:{set}".
 """
 from __future__ import annotations
 
@@ -78,6 +85,12 @@ BOSS_GEAR = [
 ELITE_GEAR = [
     "elite_crest",         # 정예 서클릿 (금빛 밴드 + 자주/보라 뿔 + 보라 보석 · RoyRPG ELITE)
 ]
+# v2.6.0: RoyRPG 전설 방어구 4세트 x 4부위 = 16 아이콘 (64x64 RGBA · 불투명 픽셀아트 · 항상 엄격 FAIL 기준)
+ARMOR_SETS = ["flame", "earth", "storm", "frost"]          # 염화 · 거신 · 뇌신 · 설원
+ARMOR_SLOTS = ["helmet", "chestplate", "leggings", "boots"]
+ARMOR_ICONS = [f"{s}_{sl}" for s in ARMOR_SETS for sl in ARMOR_SLOTS]
+# 부츠는 좌우 한 짝(2개 연결 성분)을 허용 — 나머지 부위는 1개
+ARMOR_MAX_COMPS = {f"{s}_boots": 2 for s in ARMOR_SETS}
 # 머리 착용(display.head) 최적화 값 — 4종 공통 (Minecraft 26.3 CustomHeadLayer 실측 계산:
 #   translate(0,-0.25,0) · rotateY(180) · scale(0.625,-0.625,-0.625) 뒤 ItemTransform.apply(head) 순서).
 #   중심 = (0, -4 - 0.625*ty, 0.625*tz) px → (0, -11.0, -0.94) px: 머리(8px 큐브, top=-8px) 위에 2.5px 물림.
@@ -563,6 +576,133 @@ def check_boss_gear_models(r, pack_root):
               f"display.head {BOSS_GEAR_HEAD} · display.fixed {BOSS_GEAR_FIXED} (공통)")
 
 
+def check_armor(r, pack_root):
+    """v2.6.0 전설 방어구 4세트 — 인벤 아이콘 16장 · 착용 레이어 8장 · equipment 4개 · items/models JSON 검증."""
+    assets = os.path.join(pack_root, "assets", "roymc")
+    icon_dir = os.path.join(assets, "textures", "item", "armor")
+    # A. 인벤 아이콘 16장
+    for name in ARMOR_ICONS:
+        p = os.path.join(icon_dir, name + ".png")
+        if not os.path.exists(p):
+            r.add("FAIL", "armor:" + name, "PNG 파일 없음")
+            continue
+        m = analyze_png(p)
+        if m["size"] != (MOB_SIZE, MOB_SIZE):
+            r.add("FAIL", "armor:" + name, f"해상도 {m['size']} != {MOB_SIZE}x{MOB_SIZE}")
+        elif m["mode"] != "RGBA":
+            r.add("FAIL", "armor:" + name, f"모드 {m['mode']} != RGBA")
+        else:
+            r.add("PASS", "armor:" + name, f"{MOB_SIZE}x{MOB_SIZE} RGBA")
+        if m["semi"] > SEMI_WARN:
+            r.add("FAIL", "armor:" + name, f"반투명 픽셀 {m['semi']:.1f}% (기준 <= {SEMI_WARN:.0f}% · 반투명 0% 여야 함)")
+        else:
+            r.add("PASS", "armor:" + name, f"반투명 {m['semi']:.1f}% (불투명 {m['opaque']:.1f}%)")
+        if m["bbox"] is None:
+            r.add("FAIL", "armor:" + name, "가시 픽셀이 없습니다")
+            continue
+        if not (MOB_BBOX_MIN <= m["bw"] <= MOB_BBOX_MAX and MOB_BBOX_MIN <= m["bh"] <= MOB_BBOX_MAX):
+            r.add("FAIL", "armor:" + name, f"bounding box {m['bw']}x{m['bh']} 가 허용 범위({MOB_BBOX_MIN}~{MOB_BBOX_MAX}) 밖")
+        else:
+            r.add("PASS", "armor:" + name, f"bbox {m['bw']}x{m['bh']} (허용 {MOB_BBOX_MIN}~{MOB_BBOX_MAX})")
+        if m["mean_lum"] < LUM_FAIL:
+            r.add("FAIL", "armor:" + name, f"평균 밝기 {m['mean_lum']:.1f} < {LUM_FAIL:.0f} 차단 하한")
+        elif m["mean_lum"] < LUM_WARN:
+            r.add("WARN", "armor:" + name, f"평균 밝기 {m['mean_lum']:.1f} < {LUM_WARN:.0f} 경고 하한")
+        else:
+            r.add("PASS", "armor:" + name, f"평균 밝기 {m['mean_lum']:.1f} (하한 {LUM_WARN:.0f})")
+        max_comps = ARMOR_MAX_COMPS.get(name, 1)
+        comps = m["comps"]
+        n = len(comps)
+        main_cover = (comps[0] / sum(comps)) if comps else 0.0
+        # 부츠(max_comps 2)는 좌우 한 짝이 각각 50% → main_cover 기준은 단일 성분 부위에만 적용
+        cover_fail = max_comps == 1 and main_cover < MAIN_COVER_FAIL
+        if n > max_comps or cover_fail:
+            r.add("FAIL", "armor:" + name,
+                  f"연결 성분 {n}개 · 최대 성분 {comps[0] if comps else 0}px({main_cover * 100:.0f}%) — 허용 {max_comps}개")
+        else:
+            r.add("PASS", "armor:" + name, f"연결 성분 {n}개 · 최대 {comps[0]}px({main_cover * 100:.0f}%)")
+        if m["holes"] > HOLES_FAIL:
+            r.add("FAIL", "armor:" + name, f"실루엣 내부 투명 구멍 {m['holes']}px (허용 {HOLES_FAIL})")
+        else:
+            r.add("PASS", "armor:" + name, "내부 구멍 0px")
+        cdev = abs(m["center_x"] - 31.5)
+        if cdev > BOSS_GEAR_CENTER_TOL:
+            r.add("FAIL", "armor:" + name, f"bbox 중심 x {m['center_x']:.1f} (31.5 편차 {cdev:.1f} > {BOSS_GEAR_CENTER_TOL})")
+        else:
+            r.add("PASS", "armor:" + name, f"bbox 중심 x {m['center_x']:.1f} (31.5 ±{BOSS_GEAR_CENTER_TOL})")
+        if m["mask_sym"] < BOSS_GEAR_SYM_MIN:
+            r.add("FAIL", "armor:" + name, f"실루엣 좌우 대칭 {m['mask_sym'] * 100:.1f}% < {BOSS_GEAR_SYM_MIN * 100:.0f}%")
+        else:
+            r.add("PASS", "armor:" + name, f"실루엣 좌우 대칭 {m['mask_sym'] * 100:.1f}% (>= {BOSS_GEAR_SYM_MIN * 100:.0f}%)")
+
+        # items/{name}.json → models/item/armor/{name}.json → layer0 = roymc:item/armor/{name}
+        ip = os.path.join(assets, "items", name + ".json")
+        mp = os.path.join(assets, "models", "item", "armor", name + ".json")
+        if not os.path.exists(ip) or not os.path.exists(mp):
+            r.add("FAIL", "armor-json:" + name, "items 또는 models/item/armor JSON 없음")
+            continue
+        item_data = json.load(open(ip, encoding="utf-8"))
+        model_data = json.load(open(mp, encoding="utf-8"))
+        want_model = f"roymc:item/armor/{name}"
+        if item_data.get("model", {}).get("type") != "minecraft:model" or item_data.get("model", {}).get("model") != want_model:
+            r.add("FAIL", "armor-json:" + name, f"items JSON model != {want_model}")
+        elif model_data.get("parent") != "minecraft:item/generated":
+            r.add("FAIL", "armor-json:" + name, f"parent={model_data.get('parent')}")
+        elif model_data.get("textures", {}).get("layer0") != want_model:
+            r.add("FAIL", "armor-json:" + name, f"layer0={model_data.get('textures', {}).get('layer0')}")
+        else:
+            r.add("PASS", "armor-json:" + name, f"items → model {want_model} → layer0 · parent item/generated")
+
+    # B. 착용 레이어 8장 + equipment 4개
+    for set_id in ARMOR_SETS:
+        eqp = os.path.join(assets, "equipment", set_id + ".json")
+        if not os.path.exists(eqp):
+            r.add("FAIL", "armor-equipment:" + set_id, f"equipment/{set_id}.json 없음")
+        else:
+            try:
+                data = json.load(open(eqp, encoding="utf-8"))
+                layers = data.get("layers", {})
+                h = layers.get("humanoid", [{}])
+                l = layers.get("humanoid_leggings", [{}])
+                ht = h[0].get("texture") if isinstance(h, list) and h else None
+                lt = l[0].get("texture") if isinstance(l, list) and l else None
+                want = f"roymc:{set_id}"
+                if ht != want or lt != want:
+                    r.add("FAIL", "armor-equipment:" + set_id,
+                          f"layers.humanoid[0].texture={ht} / humanoid_leggings[0].texture={lt} != {want}")
+                else:
+                    r.add("PASS", "armor-equipment:" + set_id,
+                          f"layers.humanoid/humanoid_leggings → texture {want} (→ textures/entity/equipment/<layer>/{set_id}.png)")
+            except Exception as e:
+                r.add("FAIL", "armor-equipment:" + set_id, f"JSON 파싱 실패: {e}")
+        for layer in ("humanoid", "humanoid_leggings"):
+            lp = os.path.join(assets, "textures", "entity", "equipment", layer, set_id + ".png")
+            if not os.path.exists(lp):
+                r.add("FAIL", f"armor-layer:{layer}/{set_id}", "PNG 파일 없음")
+                continue
+            im = Image.open(lp)
+            a = np.array(im.convert("RGBA")).astype(float)
+            al = a[..., 3]
+            total = al.size
+            vis = int((al > 0).sum())
+            opaque = float((al >= 250).sum() / total * 100.0)
+            semi = float(((al > 0) & (al < 250)).sum() / total * 100.0)
+            problems = []
+            if im.size != (64, 32):
+                problems.append(f"해상도 {im.size} != (64, 32)")
+            if im.mode != "RGBA":
+                problems.append(f"모드 {im.mode} != RGBA")
+            if semi > 0.0:
+                problems.append(f"반투명 {semi:.2f}% > 0")
+            if vis <= 0:
+                problems.append("그려진 픽셀 없음")
+            if problems:
+                r.add("FAIL", f"armor-layer:{layer}/{set_id}", "; ".join(problems))
+            else:
+                r.add("PASS", f"armor-layer:{layer}/{set_id}",
+                      f"64x32 RGBA · 반투명 0% · 불투명 {opaque:.1f}% · 그려진 픽셀 {vis}개")
+
+
 def check_pack_meta(r, pack_root):
     p = os.path.join(pack_root, "pack.mcmeta")
     try:
@@ -627,6 +767,7 @@ def main():
     print("-" * 100)
     check_tiers(r, pack_root)
     check_json_refs(r, pack_root)
+    check_armor(r, pack_root)
     check_pack_meta(r, pack_root)
 
     # 결과 출력 (상세)

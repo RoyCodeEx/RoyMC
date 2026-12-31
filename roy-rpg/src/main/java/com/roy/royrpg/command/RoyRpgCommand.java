@@ -142,6 +142,16 @@ public final class RoyRpgCommand implements TabExecutor {
                 }
                 handleEgo(sender, args);
             }
+            // 0.15.0: /royrpg armor — 🛡️ 전설 방어구 공방 GUI (일반 플레이어)
+            case "armor", "방어구" -> {
+                if (!(sender instanceof Player player)) {
+                    Msg.send(sender, plugin, "player-only", Map.of());
+                    return true;
+                }
+                if (plugin.legendaryArmorGui() != null) {
+                    plugin.legendaryArmorGui().open(player);
+                }
+            }
             // 0.13.0: /royrpg test — OP 전용 원클릭 테스트 패널
             case "test" -> handleTest(sender);
             default -> Msg.send(sender, plugin, "unknown-command", Map.of());
@@ -991,7 +1001,7 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego", "test"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego", "armor", "test"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }

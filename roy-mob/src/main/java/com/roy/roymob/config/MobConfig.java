@@ -532,8 +532,9 @@ public final class MobConfig {
     }
 
     /**
-     * 다음 3단계(전설 방어구 세트)를 위한 자리 — true-boss.legendary-armor-drop-chance (기본 0.35).
-     * 아직 전설 방어구 아이템이 없으므로 현재는 확률만 읽고 드랍은 건너뜁니다(오류 0).
+     * 0.3.1: 진(眞) 보스 처치 시 전설 방어구 완제품 1부위 확률 드랍 — true-boss.legendary-armor-drop-chance (기본 0.35).
+     * 해당 보스 테마(ignis→flame · gigantos→earth · ragnar→storm · nivea→frost)의 4부위 중 랜덤 1부위를 RoyRPG 0.15.0+
+     * {@code EgoRewardApi.createLegendaryArmor(bossId, "random")} 로 만들어 지급합니다(0이면 비활성 · RoyRPG 미설치 시 건너뜀).
      */
     public double trueBossLegendaryArmorDropChance() {
         return Math.max(0.0, Math.min(1.0, getDouble("true-boss.legendary-armor-drop-chance", 0.35)));

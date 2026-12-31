@@ -428,7 +428,16 @@ public final class EgoFrostBowService implements Listener {
         // 얼음 화살 (일반 우클릭)
         Entity hit = event.getHitEntity();
         if (hit instanceof LivingEntity living && !(living instanceof ArmorStand)) {
-            applyFrostHit(living, EgoWeapon.FROST_BOW.id());
+            // 0.15.0: 4셋 설원의 갑옷 — 빙월궁 결빙·서리 지속 +50% (쏜 플레이어 기준)
+            double mult = 1.0;
+            org.bukkit.projectiles.ProjectileSource src = arrow.getShooter();
+            if (src instanceof Player shooter) {
+                com.roy.royrpg.armor.LegendaryArmorService armorSvc = plugin.legendaryArmorService();
+                if (armorSvc != null) {
+                    mult = armorSvc.frostDurationMultiplier(shooter);
+                }
+            }
+            applyFrostHit(living, EgoWeapon.FROST_BOW.id(), mult);
         } else if (impact != null && impact.getWorld() != null) {
             SkillEffects.safe(impact.getWorld(), Particle.SNOWFLAKE, impact.clone().add(0, 0.3, 0),
                     10, 0.3, 0.25, 0.3, 0.04);
@@ -450,12 +459,23 @@ public final class EgoFrostBowService implements Listener {
         return arrow.getLocation().clone();
     }
 
-    /** 얼음 화살 착탄 둔화 + 서리 파티클. (테스트에서 직접 호출 가능) */
+    /** 얼음 화살 착탄 둔화 + 서리 파티클. (테스트에서 직접 호출 가능 · 배율 1.0 = 기본) */
     public void applyFrostHit(LivingEntity target, String egoId) {
+        applyFrostHit(target, egoId, 1.0);
+    }
+
+    /**
+     * 0.15.0: 얼음 화살 착탄 둔화 + 서리 파티클 — {@code durationMultiplier} 로 둔화 지속시간을 배율 적용합니다
+     * (4셋 설원의 갑옷 = 1.5 → 결빙·서리 지속 +50%).
+     */
+    public void applyFrostHit(LivingEntity target, String egoId, double durationMultiplier) {
         if (target == null || !target.isValid()) {
             return;
         }
         int slowTicks = Math.max(0, plugin.rpgConfig().egoWeaponInt(egoId, "attack.slow-ticks", 40));
+        if (durationMultiplier > 0.0 && slowTicks > 0) {
+            slowTicks = (int) Math.round(slowTicks * durationMultiplier);
+        }
         int slowAmp = Math.max(0, plugin.rpgConfig().egoWeaponInt(egoId, "attack.slow-amplifier", 0));
         if (slowTicks > 0) {
             try {

@@ -1,5 +1,5 @@
 # ============================================================
-#  RoyMob 0.3.0 설정 (Paper 26.3 / Java 25)
+#  RoyMob 0.3.1 설정 (Paper 26.3 / Java 25)
 #  - 4번째 모듈: 필드 보스 4종 · 전용 강화재료 4종 · RoyRPG 무한의 탑 5/10층 연동
 #  - 보스 4종은 "동급 기본 스펙"입니다. 무기별 계급(HP·공격력 차등)을 두지 않으며,
 #      층수/난이도 배율(multiplier)만 공통 적용합니다:
@@ -33,10 +33,15 @@
 #      보라 빛기둥(#9B30FF) · 필드 15% 승격(field-boss.true-boss-chance) + 서버 전체 경고 ·
 #      확정 드랍: ignis→[에고] 적염도 · gigantos→[에고] 진천 · ragnar→[에고] 천뢰부 · nivea→[에고] 빙월궁 (0강 에고 무기 · PDC roymc:mob_tier 복원) ·
 #      일반 보스 각성석 확률 드랍(boss.normal-awakening-stone-chance: 0.25) ·
-#      다음 3단계(전설 방어구) 훅 true-boss.legendary-armor-drop-chance: 0.35 (아이템 미구현 → 현재는 건너뜀).
+#      진(眞) 보스 확률 드랍 훅 true-boss.legendary-armor-drop-chance: 0.35 (0.3.0에서는 자리만 잡아 둔 상태).
 #      구버전(0.2.2, config-version 4) config 는 config-v0.2.2.bak.yml 로 백업 후 교체됩니다.
+#  - 0.3.1(config-version 6): 진(眞) 보스 전설 방어구 완제품 확률 드랍 연결 —
+#      true-boss.legendary-armor-drop-chance(0.35) 적중 시 해당 보스 테마 전설 방어구 1부위(랜덤)를 RoyRPG 0.15.0+
+#      EgoRewardApi.createLegendaryArmor(bossId, "random") 로 만들어 인벤(또는 대기 보관함/바닥)에 지급 + 별도 획득 채팅 알림
+#      (true-boss-armor-received / -pending / -ground · RoyRPG 미설치·구버전이면 안전 스킵).
+#      구버전(0.3.0, config-version 5) config 는 config-v0.3.0.bak.yml 로 백업 후 교체됩니다.
 # ============================================================
-config-version: 5
+config-version: 6
 
 # ------------------------------------------------------------
 # 보스 공통 기본 스펙 (4종 동급)
@@ -110,7 +115,8 @@ true-boss:
   glow-color: DARK_PURPLE
   # 수직 빛기둥 색 (#9B30FF = rgb 155,48,255 보라색)
   pillar-color: "#9B30FF"
-  # 다음 3단계(전설 방어구 세트) 훅 — 아직 아이템이 없어서 확률만 읽고 드랍은 건너뜁니다(오류 0)
+  # 0.3.1: 전설 방어구 완제품(해당 보스 테마 4부위 중 랜덤 1부위) 확률 드랍 — 0이면 비활성 · 0~1
+  #   ignis→염화의 갑옷 · gigantos→거신의 갑옷 · ragnar→뇌신의 갑옷 · nivea→설원의 갑옷 (RoyRPG 0.15.0+ 필요 · 미설치 시 건너뜀)
   legendary-armor-drop-chance: 0.35
 
 # ------------------------------------------------------------
@@ -365,6 +371,10 @@ messages:
   true-boss-reward-received: "<gradient:#c084fc:#7c3aed><bold>💜 진(眞) 보스 보상 획득:</bold></gradient> <white>{weapon}</white> <gray>(0강 에고 무기 · 인벤토리)</gray>"
   true-boss-reward-pending: "<yellow>📦 인벤토리가 가득 차 <white>{weapon}</white>(0강 에고 무기)이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>"
   true-boss-reward-ground: "<gold>💜 진(眞) 보스 보상이 바닥에 떨어졌습니다: <white>{weapon}</white> ({x}, {y}, {z})</gold>"
+  # 0.3.1 진(眞) 보스 전설 방어구 확률 드랍 알림 ({armor} = 예: 염화의 투구)
+  true-boss-armor-received: "<gradient:#fbbf24:#f97316><bold>🛡️ 진(眞) 보스 전설 방어구 획득:</bold></gradient> <white>{armor}</white> <gray>(전설 방어구 · 인벤토리)</gray>"
+  true-boss-armor-pending: "<yellow>📦 인벤토리가 가득 차 <white>{armor}</white>(전설 방어구)이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>"
+  true-boss-armor-ground: "<gold>🛡️ 진(眞) 보스 전설 방어구가 바닥에 떨어졌습니다: <white>{armor}</white> ({x}, {y}, {z})</gold>"
   awakening-stone-received: "<green>✨ 보상 획득: <white>{material} x{amount}</white> (인벤토리)</green>"
   awakening-stone-pending: "<yellow>📦 인벤토리가 가득 차 <white>{material} x{amount}</white>이(가) 대기 보관함에 보관되었습니다!</yellow> <gray>/royrpg ego claim</gray>"
   awakening-stone-ground: "<gold>✨ 보스 보상이 바닥에 떨어졌습니다: <white>{material} x{amount}</white> ({x}, {y}, {z})</gold>"

@@ -4,6 +4,10 @@ import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.util.ItemUtil;
 import com.roy.roycore.zone.ZoneService;
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.armor.ArmorItemFactory;
+import com.roy.royrpg.armor.ArmorSlot;
+import com.roy.royrpg.armor.LegendaryArmorService;
+import com.roy.royrpg.armor.LegendaryArmorSet;
 import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.mob.RoyMobHook;
 import com.roy.royrpg.tower.TowerItemFactory;
@@ -63,6 +67,8 @@ public final class EgoTestPanelGui implements Listener {
     public static final int SLOT_ZONE_PREVIEW = 42;
     /** 0.14.0: 👹 보스 테스트(소환/제거) 서브페이지 열기. */
     public static final int SLOT_BOSS_TEST = 44;
+    /** 0.15.0: 🛡️ 전설 방어구 테스트 서브페이지 열기 (비어 있던 46번 칸). */
+    public static final int SLOT_ARMOR_TEST = 46;
     public static final int SLOT_CLOSE = 49;
 
     // 0.14.0 → 0.14.4 보스 서브페이지 (0.14.4: 36칸 — 진(眞) 보스 4종 버튼 추가)
@@ -77,6 +83,14 @@ public final class EgoTestPanelGui implements Listener {
     public static final int SLOT_BOSS_CLOSE = 31;
     public static final String[] BOSS_IDS = {"ignis", "gigantos", "ragnar", "nivea"};
 
+    // 0.15.0 전설 방어구 테스트 서브페이지 (27칸)
+    public static final int ARMOR_SIZE = 27;
+    public static final int SLOT_ARMOR_INFO = 4;
+    /** 세트 4종 풀셋(4부위) 즉시 지급 — LegendaryArmorSet.values() 순서 (flame · earth · storm · frost). */
+    public static final int[] SLOT_ARMOR_SETS = {10, 11, 12, 13};
+    public static final int SLOT_ARMOR_BACK = 18;
+    public static final int SLOT_ARMOR_CLOSE = 22;
+
     /** OP 테스트 패널 지급 수량. */
     public static final int GIVE_STONES = 10;
     public static final int GIVE_MATERIALS = 10;
@@ -90,6 +104,20 @@ public final class EgoTestPanelGui implements Listener {
 
     /** OP 테스트 패널 홀더. */
     public static final class PanelHolder implements InventoryHolder {
+        private Inventory inventory;
+
+        void setInventory(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return Objects.requireNonNull(inventory, "inventory");
+        }
+    }
+
+    /** 0.15.0 전설 방어구 테스트 서브페이지 홀더. */
+    public static final class ArmorPanelHolder implements InventoryHolder {
         private Inventory inventory;
 
         void setInventory(Inventory inventory) {
@@ -309,8 +337,148 @@ public final class EgoTestPanelGui implements Listener {
                 "<gradient:#ef4444:#f59e0b><bold>👹 보스 테스트</bold></gradient> <gray>(소환/제거)</gray>",
                 bossLore, mob, -1, false, Map.of()));
 
+        // 0.15.0: 🛡️ 전설 방어구 테스트 서브페이지 버튼
+        LegendaryArmorService armorSvc = plugin.legendaryArmorService();
+        boolean armorOn = armorSvc != null && armorSvc.enabled();
+        List<String> armorLore = new ArrayList<>();
+        armorLore.add("<gray>전설 방어구 4세트(염화·거신·뇌신·설원)의 <white>풀셋 4부위</white>를 즉시 지급하는</gray>");
+        armorLore.add("<gray>서브페이지를 엽니다. 세트 효과·오라·스킬 강화를 바로 시험할 수 있습니다.</gray>");
+        if (armorOn) {
+            armorLore.add("<gray>전설 방어구 시스템: <white>ON (4세트 x 4부위)</white></gray>");
+            armorLore.add("<gold>[OP 테스트]</gold> <yellow>▶ 클릭: 전설 방어구 테스트 열기</yellow>");
+        } else {
+            armorLore.add("<red>전설 방어구 시스템이 config에서 비활성화되어 있습니다. (armor.enabled)</red>");
+        }
+        ItemStack armorBtn = ItemUtil.create(Material.NETHERITE_CHESTPLATE, 1,
+                "<gradient:#fbbf24:#f97316><bold>🛡️ 전설 방어구 테스트</bold></gradient> <gray>(4세트 풀셋)</gray>",
+                armorLore, armorOn, -1, false, Map.of());
+        applyItemModel(armorBtn, "roymc:flame_chestplate");
+        inventory.setItem(SLOT_ARMOR_TEST, armorBtn);
+
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>OP 테스트 패널을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
+    }
+
+    // ------------------------------------------------------------------
+    // 0.15.0 전설 방어구 테스트 서브페이지 (27칸)
+    // ------------------------------------------------------------------
+
+    public Inventory createArmorInventory(Player player) {
+        ArmorPanelHolder holder = new ArmorPanelHolder();
+        Inventory inventory = Bukkit.createInventory(holder, ARMOR_SIZE, Msg.parse(
+                Msg.template(plugin, "test-armor-title", "<gradient:#fbbf24:#f97316><bold>🛡️ 전설 방어구 테스트</bold></gradient> <gray>· 4세트 풀셋 지급</gray>"),
+                Map.of()));
+        holder.setInventory(inventory);
+        fillArmorInventory(player, inventory);
+        return inventory;
+    }
+
+    public void fillArmorInventory(Player player, Inventory inventory) {
+        if (inventory == null) {
+            return;
+        }
+        ItemStack filler = ItemUtil.create(FILLER, 1, " ", List.of(), false, -1, false, Map.of());
+        for (int i = 0; i < ARMOR_SIZE; i++) {
+            inventory.setItem(i, filler);
+        }
+        LegendaryArmorService armorSvc = plugin.legendaryArmorService();
+        boolean armorOn = armorSvc != null && armorSvc.enabled();
+        inventory.setItem(SLOT_ARMOR_INFO, ItemUtil.create(Material.NETHERITE_CHESTPLATE, 1,
+                "<gradient:#fbbf24:#f97316><bold>🛡️ 전설 방어구 테스트</bold></gradient>",
+                List.of("<gray>세트를 클릭하면 그 세트의 <white>투구 · 흉갑 · 레깅스 · 부츠</white> 4부위를</gray>",
+                        "<gray>한 번에 지급합니다. (네더라이트와 동일 스탯 · 4세트 풀셋 오라 발동)</gray>",
+                        "<dark_gray>2세트 / 3세트 효과도 부위를 일부만 벗겨 바로 확인할 수 있습니다.</dark_gray>",
+                        armorOn ? "<gold>[OP 테스트]</gold> <yellow>▶ 세트 아이콘 클릭: 풀셋 즉시 지급</yellow>"
+                                : "<red>전설 방어구 시스템이 비활성화되어 있습니다. (armor.enabled)</red>"),
+                false, -1, false, Map.of()));
+        if (armorOn) {
+            LegendaryArmorSet[] sets = LegendaryArmorSet.values();
+            for (int i = 0; i < SLOT_ARMOR_SETS.length && i < sets.length; i++) {
+                LegendaryArmorSet set = sets[i];
+                ItemStack icon = ItemUtil.create(Material.NETHERITE_HELMET, 1,
+                        set.displayNameMini() + " <gray>· 풀셋 지급</gray>",
+                        List.of("<gray>2세트: <aqua>" + set.twoSetBonus() + "</aqua></gray>",
+                                "<gray>3세트: <aqua>" + set.threeSetBonus() + "</aqua></gray>",
+                                "<gold>4세트: <yellow>" + set.fourSetBonus() + "</yellow></gold>",
+                                "<gray>4세트 풀셋 오라: <white>전용 파티클</white></gray>",
+                                "<gray>짝꿍 에고 무기: <white>" + armorSvc.items().linkedEgoPlainName(set) + "</white></gray>",
+                                "<dark_gray>──────────────</dark_gray>",
+                                "<gold>[OP 테스트]</gold> <yellow>▶ 클릭: " + set.displayName() + " 풀셋(4부위) 즉시 지급</yellow>"),
+                        true, -1, false, Map.of());
+                applyItemModel(icon, ArmorItemFactory.itemModelKey(set, ArmorSlot.HELMET));
+                inventory.setItem(SLOT_ARMOR_SETS[i], icon);
+            }
+        }
+        inventory.setItem(SLOT_ARMOR_BACK, ItemUtil.create(Material.ARROW, 1,
+                Msg.template(plugin, "test-armor-back", "<gray>◀ OP 테스트 패널로 돌아가기</gray>"), List.of(), false, -1, false, Map.of()));
+        inventory.setItem(SLOT_ARMOR_CLOSE, ItemUtil.create(Material.BARRIER, 1,
+                Msg.template(plugin, "test-armor-close", "<gray>닫기</gray>"), List.of(), false, -1, false, Map.of()));
+    }
+
+    /** 전설 방어구 테스트 서브페이지 슬롯 → 세트 (없으면 null). */
+    public static LegendaryArmorSet armorSetForSlot(int slot) {
+        LegendaryArmorSet[] sets = LegendaryArmorSet.values();
+        for (int i = 0; i < SLOT_ARMOR_SETS.length && i < sets.length; i++) {
+            if (SLOT_ARMOR_SETS[i] == slot) {
+                return sets[i];
+            }
+        }
+        return null;
+    }
+
+    /** 0.15.0: 세트 풀셋(4부위) 즉시 지급 — OP 테스트 전용. */
+    public boolean grantLegendaryArmorFullSet(Player player, LegendaryArmorSet set) {
+        if (player == null || set == null) {
+            return false;
+        }
+        LegendaryArmorService armorSvc = plugin.legendaryArmorService();
+        if (armorSvc == null || !armorSvc.enabled()) {
+            Msg.send(player, plugin, "armor-disabled", Map.of());
+            return false;
+        }
+        List<ItemStack> pieces = new ArrayList<>();
+        for (ArmorSlot slot : ArmorSlot.values()) {
+            pieces.add(armorSvc.items().create(set, slot));
+        }
+        if (ego != null) {
+            ego.giveToPlayer(player, pieces);
+        } else {
+            player.getInventory().addItem(pieces.toArray(new ItemStack[0]));
+        }
+        Msg.send(player, plugin, "test-armor-given", Map.of("set", set.displayName(),
+                "count", String.valueOf(pieces.size()), "item", set.displayName()));
+        try {
+            player.playSound(player.getLocation(), org.bukkit.Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1.0f, 1.1f);
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        return true;
+    }
+
+    /** 0.15.0: 전설 방어구 테스트 서브페이지 클릭 처리 (자동 검증에서 직접 호출 가능). */
+    public boolean handleArmorClick(Player player, Inventory inventory, int slot) {
+        if (player == null || inventory == null) {
+            return false;
+        }
+        if (!player.isOp() && !player.hasPermission("royrpg.admin")) {
+            Msg.send(player, plugin, "no-permission", Map.of());
+            return false;
+        }
+        if (slot == SLOT_ARMOR_CLOSE) {
+            player.closeInventory();
+            return true;
+        }
+        if (slot == SLOT_ARMOR_BACK) {
+            player.openInventory(createInventory(player));
+            return true;
+        }
+        LegendaryArmorSet set = armorSetForSlot(slot);
+        if (set != null) {
+            boolean ok = grantLegendaryArmorFullSet(player, set);
+            fillArmorInventory(player, inventory);
+            return ok;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------
@@ -491,6 +659,13 @@ public final class EgoTestPanelGui implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInventoryClick(InventoryClickEvent event) {
         Inventory top = event.getView().getTopInventory();
+        if (top.getHolder() instanceof ArmorPanelHolder) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player) {
+                handleArmorClick(player, top, event.getRawSlot());
+            }
+            return;
+        }
         if (top.getHolder() instanceof BossPanelHolder) {
             event.setCancelled(true);
             if (event.getWhoClicked() instanceof Player player) {
@@ -511,7 +686,7 @@ public final class EgoTestPanelGui implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInventoryDrag(InventoryDragEvent event) {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
-        if (holder instanceof PanelHolder || holder instanceof BossPanelHolder) {
+        if (holder instanceof PanelHolder || holder instanceof BossPanelHolder || holder instanceof ArmorPanelHolder) {
             event.setCancelled(true);
         }
     }
@@ -575,6 +750,16 @@ public final class EgoTestPanelGui implements Listener {
                 return false;
             }
             player.openInventory(createBossInventory(player));
+            return true;
+        }
+        if (slot == SLOT_ARMOR_TEST) {
+            // 0.15.0: 🛡️ 전설 방어구 테스트 서브페이지
+            LegendaryArmorService armorSvc = plugin.legendaryArmorService();
+            if (armorSvc == null || !armorSvc.enabled()) {
+                Msg.send(player, plugin, "armor-disabled", Map.of());
+                return false;
+            }
+            player.openInventory(createArmorInventory(player));
             return true;
         }
         if (slot == SLOT_TIME_TOGGLE) {
