@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.4.0).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.4.1).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
@@ -20,10 +20,10 @@
   E. 연결 성분          : 고립된 부스러기 픽셀/끊어진 칼날(8-방향 connected components),
                            내부 구멍(투명 픽셀), 45° 대각선 정렬(PCA 주축 각도).
   F. JSON 참조 정합성   : items/*.json -> models/*.json -> textures/*.png 경로 존재,
-                           에고 무기 5종 모델 display(v2.4.0) — 회전은 바닐라 그대로 · 길이 sx=sy ·
-                           두께 sz(로컬 Z 압출 두께) 상향 · scale 변화 보정 후 손잡이 고정점 불변 ·
-                           진천은 128px 텍스처에서 잰 '손잡이 한가운데'가 손 원점에 옴 ·
-                           같은 무기의 등급/프레임(빙월궁 12장)은 완전히 동일한 display · gui 오버라이드 없음.
+                           에고 무기 5종 모델 display(v2.4.1) — 방글이 v2.0.0 정상 원본(바닐라 값) 원복 ·
+                           rotation·translation 은 컨텍스트별 바닐라 표 그대로 · scale 은 3축 균일 [s, s, s] ·
+                           parent handheld 4종 / 빙월궁 12장은 item/bow · gui 오버라이드 없음 ·
+                           같은 무기의 등급/프레임(빙월궁 12장)은 완전히 동일한 display.
   G. pack.mcmeta        : min_format [97, 1] / max_format 97 확인.
   H. 보스 왕관/투구 4종 (v2.4.0, 항상 엄격 FAIL) : 64x64 RGBA · 45° 대각선 기준 대신
                            실루엣 좌우 대칭(>= 90%) · bbox 중심 x = 31.5 ± 1.5 · bbox 44~60 ·
@@ -108,105 +108,44 @@ HOLES_FAIL = 0                  # 내부 투명 구멍 허용 개수
 ANGLE_WARN = 6.0                # 45° 대각선 주축 각도 편차 경고 (도)
 ANGLE_FAIL = 10.0               # 45° 대각선 주축 각도 편차 차단 (도)
 
-VANILLA_HANDHELD = {
-    "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13], "scale": 0.68},
-    "firstperson_lefthand": {"rotation": [0, 90, -25], "translation": [1.13, 3.2, 1.13], "scale": 0.68},
-    "thirdperson_righthand": {"rotation": [0, -90, 55], "translation": [0, 4.0, 0.5], "scale": 0.85},
-    "thirdperson_lefthand": {"rotation": [0, 90, -55], "translation": [0, 4.0, 0.5], "scale": 0.85},
+# ---- v2.4.1 에고 무기 5종 display 사양 (방글이 v2.0.0 정상 원본 = 바닐라 값 원복) ----
+# handheld 4종: 1·3인칭 모두 rotation [0, -90, 55] (좌손 [0, 90, -55]) · translation 1p [1.13, 3.2, 1.13] / 3p [0, 4, 0.5]
+# bow 12장: parent minecraft:item/bow · 바닐라 bow rotation/translation 그대로
+#   (1p [0, -90, 25] / [0, 90, -25] · translation [1.13, 3.2, 1.13], 3p [-80, 260, -40] / [-80, -280, 40] · translation [-1, -2, 2.5])
+# scale 은 세 축 모두 같은 값(균일)만 허용 — 길이(sx=sy)와 두께(sz)를 따로 늘리지 않는다(gui 오버라이드 없음).
+V241_HANDHELD = {
+    "firstperson_righthand": {"rotation": [0, -90, 55], "translation": [1.13, 3.2, 1.13]},
+    "firstperson_lefthand": {"rotation": [0, 90, -55], "translation": [1.13, 3.2, 1.13]},
+    "thirdperson_righthand": {"rotation": [0, -90, 55], "translation": [0, 4.0, 0.5]},
+    "thirdperson_lefthand": {"rotation": [0, 90, -55], "translation": [0, 4.0, 0.5]},
 }
-VANILLA_BOW = {
-    "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13], "scale": 0.68},
-    "firstperson_lefthand": {"rotation": [0, 90, -25], "translation": [1.13, 3.2, 1.13], "scale": 0.68},
-    "thirdperson_righthand": {"rotation": [-80, 260, -40], "translation": [-1, -2, 2.5], "scale": 0.9},
-    "thirdperson_lefthand": {"rotation": [-80, -280, 40], "translation": [-1, -2, 2.5], "scale": 0.9},
+V241_BOW = {
+    "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13]},
+    "firstperson_lefthand": {"rotation": [0, 90, -25], "translation": [1.13, 3.2, 1.13]},
+    "thirdperson_righthand": {"rotation": [-80, 260, -40], "translation": [-1, -2, 2.5]},
+    "thirdperson_lefthand": {"rotation": [-80, -280, 40], "translation": [-1, -2, 2.5]},
 }
-
-# ---- v2.3.1 에고 무기 5종 display 사양 ----
-# scale = [길이 sx, 길이 sy, 두께 sz] — item/generated(handheld·bow)는 PNG를 z=[7.5, 8.5](1/16 블록)로 압출하므로
-# display의 세 번째 값(sz, 회전 전 모델 로컬 Z축)이 실제 칼의 두께다.
 DISPLAY_GROUPS = {
-    "sword": ("minecraft:item/handheld", VANILLA_HANDHELD, [
+    "sword": ("minecraft:item/handheld", V241_HANDHELD, [
         "ego_sword_01", "ego_sword_01_t1", "ego_sword_01_t2"]),
-    "thunder_axe": ("minecraft:item/handheld", VANILLA_HANDHELD, [
+    "thunder_axe": ("minecraft:item/handheld", V241_HANDHELD, [
         "ego_thunder_axe_01", "ego_thunder_axe_01_t1", "ego_thunder_axe_01_t2"]),
-    "jincheon": ("minecraft:item/handheld", VANILLA_HANDHELD, [
+    "jincheon": ("minecraft:item/handheld", V241_HANDHELD, [
         "ego_jincheon_01", "ego_jincheon_01_t1", "ego_jincheon_01_t2"]),
-    "god_eater": ("minecraft:item/handheld", VANILLA_HANDHELD, [
+    "god_eater": ("minecraft:item/handheld", V241_HANDHELD, [
         "ego_god_eater_01", "ego_god_eater_01_t1", "ego_god_eater_01_t2"]),
-    "frost_bow": ("minecraft:item/bow", VANILLA_BOW, [
+    "frost_bow": ("minecraft:item/bow", V241_BOW, [
         "ego_frost_bow_01" + t + p for t in ("", "_t1", "_t2") for p in ("", "_pulling_0", "_pulling_1", "_pulling_2")]),
 }
-# v2.4.0 목표 스케일: (3인칭 길이 sx=sy, 1인칭 길이 sx=sy, 두께 sz)
-#   인게임 피드백(두께 sz=1.6~1.9가 안 바뀐 것처럼 보임) → MC 26.3 허용 상한(4.0) 안에서 sz를 확실히 두툼하게,
-#   빙월궁·진천은 크기(3인칭/1인칭)도 추가 상향.
+# v2.4.1 균일 스케일 표: (3인칭 s, 1인칭 s) → scale [s, s, s]
 SCALE_SPEC = {
-    "sword": (1.18, 0.92, 2.80),
-    "thunder_axe": (1.32, 0.96, 2.80),
-    "jincheon": (1.80, 1.26, 3.20),
-    "god_eater": (1.28, 0.96, 2.80),
-    "frost_bow": (1.50, 1.08, 2.40),
+    "sword": (1.05, 0.80),
+    "thunder_axe": (1.10, 0.84),
+    "jincheon": (1.35, 0.95),
+    "god_eater": (1.05, 0.80),
+    "frost_bow": (1.15, 0.86),
 }
-# v2.4.0 진천 손 위치 보정 — 128x128 텍스처에서 픽셀 단위로 잰 '손잡이(붉은 자루) 한가운데' 평균 픽셀 좌표
-# (t0/t1/t2 3장 각각의 자루 마스크 중심 → 평균 (17.44, 107.55) px). 모델 좌표(16px=1블록 · 중심 원점)로 변환해
-# 모든 보기(컨텍스트)에서 이 점이 손 원점에 오도록 translation 을 계산합니다 (t0/t1/t2 display 완전 동일).
-JINCHEON_GRIP_PX128 = (17.44, 107.55)
-JINCHEON_GRIP_Q = np.array([(JINCHEON_GRIP_PX128[0] / 128.0 - 0.5) * 16.0,
-                            (0.5 - JINCHEON_GRIP_PX128[1] / 128.0) * 16.0, 0.0])
-# v2.3.0(직전 버전) display: 갓이터·적염도·천뢰부·빙월궁은 바닐라 값, 진천만 3인칭 1.15 · 1인칭 0.85
-V230_JINCHEON_SCALE = {"thirdperson_righthand": 1.15, "thirdperson_lefthand": 1.15,
-                       "firstperson_righthand": 0.85, "firstperson_lefthand": 0.85}
 DISPLAY_CTX = ("firstperson_righthand", "firstperson_lefthand", "thirdperson_righthand", "thirdperson_lefthand")
-ANCHOR_TOL = 0.05        # 손잡이 고정점 어긋남 허용 (1/16 블록 단위 → 64px 텍스처로 0.2px)
-
-
-def _rx(d):
-    a = np.radians(d); c, s = np.cos(a), np.sin(a)
-    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]], float)
-
-
-def _ry(d):
-    a = np.radians(d); c, s = np.cos(a), np.sin(a)
-    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]], float)
-
-
-def _rz(d):
-    a = np.radians(d); c, s = np.cos(a), np.sin(a)
-    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], float)
-
-
-def _applied(entry, left):
-    """Minecraft 26.3 ItemTransform.apply가 실제로 적용하는 (R, T, S).
-    왼손(applyLeftHandFix)은 translation.x · rotation.y · rotation.z의 부호를 반전한다.
-    Quaternionf().rotationXYZ(rx, ry, rz) = qx*qy*qz → R = Rx·Ry·Rz.
-    T는 JSON과 같은 1/16 블록 단위."""
-    rx, ry, rz = entry["rotation"]
-    if left:
-        ry, rz = -ry, -rz
-    R = _rx(rx) @ _ry(ry) @ _rz(rz)
-    tx, ty, tz = entry["translation"]
-    if left:
-        tx = -tx
-    return R, np.array([tx, ty, tz], float), np.array(entry["scale"], float)
-
-
-def _hand_point(entry, left):
-    """그 display에서 '손 원점(hand origin)'에 놓이는 텍스처 위 점 (센터 기준 모델 단위)."""
-    R, T, S = _applied(entry, left)
-    return -(R.T @ T) / S
-
-
-def _world(entry, left, q):
-    """센터 기준 모델 점 q의 손 프레임 상 위치(1/16 블록 단위)."""
-    R, T, S = _applied(entry, left)
-    return T + R @ (S * q)
-
-
-def _old_v230_entry(family, ctx):
-    """v2.3.0 시점 그 무기의 display (손잡이 고정점 계산 기준)."""
-    ref = VANILLA_BOW if family == "frost_bow" else VANILLA_HANDHELD
-    s = V230_JINCHEON_SCALE[ctx] if family == "jincheon" else ref[ctx]["scale"]
-    return {"rotation": ref[ctx]["rotation"][:], "translation": ref[ctx]["translation"][:],
-            "scale": [s, s, s]}
 
 
 def components(mask):
@@ -514,18 +453,17 @@ def check_json_refs(r, pack_root):
 
 
 def check_display(r, pack_root):
-    """에고 무기 5종 display(v2.3.1) 검증.
-    - 회전은 바닐라 공식 그대로, 길이 sx=sy=SCALE_SPEC, 두께 sz=SCALE_SPEC(로컬 Z)
-    - gui 오버라이드 없음, translation은 Minecraft 클램프(±80) 이내
-    - scale 변화 보정 검증: v2.3.0에서 손 원점에 있던 텍스처 위 점(그립 고정점)이
-      v2.3.1에서도 같은 손 위치(원점)에 남는지 행렬로 직접 계산 (허용 {ANCHOR_TOL} × 1/16블록 = 64px 기준 0.2px)
+    """에고 무기 5종 display(v2.4.1) 검증 — 방글이 v2.0.0 정상 원본(바닐라 값) 기준.
+    - parent: handheld 4종 minecraft:item/handheld · 빙월궁 12장 minecraft:item/bow
+    - rotation · translation: 컨텍스트별 바닐라 표(V241_HANDHELD / V241_BOW)와 정확히 일치
+    - scale: 세 축 균일 [s, s, s] (SCALE_SPEC: 3인칭 s3, 1인칭 s1) · 클램프(±4) 이내
+    - translation 클램프(±80) 이내 · gui 오버라이드 없음
     - 같은 무기의 t0/t1/t2(빙월궁은 pulling 9장 포함 12장)은 완전히 동일한 display"""
     models_dir = os.path.join(pack_root, "assets", "roymc", "models", "item", "ego")
     for fam, (parent, ref, files) in DISPLAY_GROUPS.items():
-        s3, s1, sz = SCALE_SPEC[fam]
+        s3, s1 = SCALE_SPEC[fam]
         problems = []
         disp_seen = None
-        worst = 0.0
         for n in files:
             mp = os.path.join(models_dir, n + ".json")
             if not os.path.exists(mp):
@@ -533,7 +471,7 @@ def check_display(r, pack_root):
                 continue
             data = json.load(open(mp, encoding="utf-8"))
             if data.get("parent") != parent:
-                problems.append(f"{n}: parent={data.get('parent')}")
+                problems.append(f"{n}: parent={data.get('parent')} != {parent}")
             disp = data.get("display", {})
             if "gui" in disp:
                 problems.append(f"{n}: gui 오버라이드 존재")
@@ -546,38 +484,27 @@ def check_display(r, pack_root):
                 if not isinstance(d, dict):
                     problems.append(f"{n}.{ctx} 누락")
                     continue
-                left = ctx.endswith("lefthand")
                 if d.get("rotation") != ref[ctx]["rotation"]:
                     problems.append(f"{n}.{ctx}.rotation={d.get('rotation')} != {ref[ctx]['rotation']}")
-                sc = [float(x) for x in d.get("scale", [1, 1, 1])]
-                want = [s3 if "third" in ctx else s1] * 2 + [sz]
-                if any(abs(sc[i] - want[i]) > 1e-6 for i in range(3)):
-                    problems.append(f"{n}.{ctx}.scale={sc} != {want}")
                 tr = [float(x) for x in d.get("translation", [0, 0, 0])]
+                want_tr = ref[ctx]["translation"]
+                if any(abs(tr[i] - want_tr[i]) > 1e-6 for i in range(3)):
+                    problems.append(f"{n}.{ctx}.translation={tr} != {want_tr}")
                 if any(abs(x) > 80.0 for x in tr):
                     problems.append(f"{n}.{ctx}.translation={tr} 이 클램프(±80) 밖")
+                sc = [float(x) for x in d.get("scale", [1, 1, 1])]
+                want_s = s3 if "third" in ctx else s1
+                want = [want_s, want_s, want_s]
+                if any(abs(sc[i] - want[i]) > 1e-6 for i in range(3)):
+                    problems.append(f"{n}.{ctx}.scale={sc} != {want}")
                 if any(abs(x) > 4.0 for x in sc):
                     problems.append(f"{n}.{ctx}.scale={sc} 이 클램프(±4) 밖")
-                # 손잡이 고정점 불변 검증 (v2.4.0: 진천은 128px 텍스처에서 잰 '손잡이 한가운데' 기준)
-                if fam == "jincheon":
-                    q0 = JINCHEON_GRIP_Q
-                else:
-                    old_e = _old_v230_entry(fam, ctx)
-                    q0 = _hand_point(old_e, left)
-                w = _world({"rotation": d["rotation"], "translation": tr, "scale": sc}, left, q0)
-                res = float(np.linalg.norm(w))
-                worst = max(worst, res)
-                if res > ANCHOR_TOL:
-                    anchor_name = "손잡이 중심" if fam == "jincheon" else "손잡이 고정점"
-                    problems.append(f"{n}.{ctx}: {anchor_name} {res:.3f} 이동(> {ANCHOR_TOL})")
         if problems:
             r.add("FAIL", "display:" + fam, "; ".join(problems[:6]) + (" …" if len(problems) > 6 else ""))
         else:
-            anchor_desc = (f"진천 손잡이 중심 q=({JINCHEON_GRIP_Q[0]:+.2f},{JINCHEON_GRIP_Q[1]:+.2f}) px128{JINCHEON_GRIP_PX128}"
-                           if fam == "jincheon" else "손잡이 고정점(v2.3.0)")
             r.add("PASS", "display:" + fam,
-                  f"{len(files)}개 모델 동일 display · 3p {s3} / 1p {s1} / 두께 sz {sz} · 회전=바닐라 · "
-                  f"{anchor_desc} 잔차 최대 {worst:.3f} (≤{ANCHOR_TOL}, 1/16블록)")
+                  f"{len(files)}개 모델 동일 display · parent {parent} · 3p scale {s3} / 1p scale {s1} (3축 균일) · "
+                  f"rotation·translation = 바닐라 v2.0.0 원본 · gui 없음")
 
 
 def check_boss_gear_models(r, pack_root):

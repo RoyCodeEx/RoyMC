@@ -13,7 +13,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 | 2차 RPG | `roy-rpg` | **RoyRPG** (`RoyRPG-0.14.1.jar`) | **0.14.1** | 무기 스킬·특수 인챈트 20종, 보조직업 5종, `/roy` 허브, 일일 퀘스트, 파티, Frontier 난이도·정예·현상수배, Wave, 무한의 탑, 에고 무기 5종(+에고 도감 · OP 테스트 패널 · **에고 무기 선택 교환권**), **RoyMob 연동(무한의 탑 5/10층 보스) · 강화 재료 역할 분리(1~3강 각성석 전용 · 4~5강 보스 전용 재료 전용)** |
 | 3차 연출 | `roy-visual` | **RoyVisual** (`RoyVisual-0.2.1.jar`) | **0.2.1** | 계절 파티클, Wave·Tower 연출, 에고 5종 고유 스킬·강화 연출, 개인 토글(`on|low|off`) |
 | 4차 보스 | `roy-mob` | **RoyMob** (`RoyMob-0.2.0.jar`) | **0.2.0** | 필드 보스 4종(**염화의 군주 이그니스** · **대지의 거신 기간토스** · **뇌신 라그나르** · **설원의 여왕 니베아**) — 동급 기본 스펙 · 패턴 3종 + 최종 페이즈(HP ≤ 30%) · **지형 영구 파괴/변경/화재 OFF** · Frontier 바이옴 가중치 필드 스폰(Homestead 절대 금지) · 전용 강화재료 4종(`ember_core`·`colossus_heart`·`storm_essence`·`frost_crystal`) · **보스 외형 1단계(전용 왕관/투구·염색 가죽 갑옷·전용 무기 자동 장착 · 드랍 확률 0.0f · 상시 오라 파티클 · gigantos 투구 ItemDisplay 추적 · `config-version 2`)** · `RoyMobApi` 서비스 |
-| 리소스팩 | `resourcepack/` | 리소스팩 (`resourcepack-v2.4.0` 태그) | **v2.4.0** | **에고 무기 5종 128×128 텍스처**(v2.0.1 128px 원본 정규화 4종 + **갓이터 128px 직선형 양날 대검 재제작**), 빙월궁 pulling 12장 동일 디자인, **에고 무기 5종 `display` 크기·두께 2차 상향(3인칭 길이 1.18~1.80 · 1인칭 0.92~1.26 · 두께 `sz` 2.4~3.2 · 진천 손잡이 중심 손 위치 보정)**, **RoyMob 보스 전용 왕관/투구 4종 64×64(`boss_crown_ignis`·`boss_helm_gigantos`·`boss_crown_ragnar`·`boss_crown_nivea` · `display.head` 머리 착용 최적화)**, 개인 금고 모델, 전용 강화재료 4종, `resourcepack/tools/check_textures.py` 자동 검사 |
+| 리소스팩 | `resourcepack/` | 리소스팩 (`resourcepack-v2.4.1` 태그) | **v2.4.1** | **에고 무기 5종 128×128 텍스처** — 적염도·천뢰부·빙월궁·진천은 v2.0.1 128px 원본 정규화 그대로(바이트 동일), **갓이터 `t0/t1/t2`는 `god_eater_ref.jpg` 레퍼런스대로 AI 픽셀아트 재제작(흑청 흑요석 검신 + 은빛 해골·쌍두 용 크로스가드 + 룬·균열 발광, 등급별 시안 발광·오라)**, **에고 무기 5종 `display`를 방글이 v2.0.0 정상 원본(바닐라 값)으로 원복 — `rotation`·`translation` 바닐라 그대로, 3축 균일 `scale`(적염도·갓이터 3인칭 1.05/1인칭 0.80 · 천뢰부 1.10/0.84 · 빙월궁(12장) 1.15/0.86 · 진천 1.35/0.95)**, RoyMob 보스 전용 왕관/투구 4종 64×64, 개인 금고 모델, 전용 강화재료 4종, `resourcepack/tools/check_textures.py` 자동 검사 |
 
 > **버전 갱신 규칙**: 새 버전을 낼 때 이 `README.md`에서는 위 버전 숫자만 1줄 바꾸고, 상세 변경 이력은 [`CHANGELOG.md`](CHANGELOG.md) 맨 위에 추가합니다.
 
@@ -41,7 +41,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ### 서버 설치
 1. Paper 26.3 서버의 `plugins/`에 네 jar(`RoyCore-1.7.4.jar` · `RoyRPG-0.14.1.jar` · `RoyVisual-0.2.1.jar` · `RoyMob-0.2.0.jar`)를 함께 넣습니다. (`RoyMob`은 `RoyRPG`의 `softdepend` — 미설치 시 `RoyRPG`는 기존 바닐라 보스로 안전 폴백합니다. 0.1.0 config 는 `config-v0.1.0.bak.yml` 자동 백업 후 교체됩니다.)
-2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.4.0`).
+2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.4.1`).
 3. 서버를 재시작합니다. 첫 실행 후 `plugins/RoyCore/config.yml` · `plugins/RoyRPG/config.yml` · `plugins/RoyVisual/config.yml` · `plugins/RoyMob/config.yml`이 생성됩니다.
 4. RoyCore 마을 포탈 목적지 등 초기 좌표는 서버에서 `/roycore portal setdest` 등으로 지정합니다.
 
@@ -57,7 +57,7 @@ RoyMC/
 ├─ build.sh / build.bat       # 한 번에 빌드 (build.bat은 dist\ 복사)
 ├─ README.md                  # 이 문서 (현재 버전·빠른 시작·명령어 요약)
 ├─ CHANGELOG.md               # 전체 버전별 변경 이력 (최신순)
-├─ resourcepack/              # 리소스팩 소스 (v2.4.0 · tools/check_textures.py · tools/gen_ego_god_eater.py · tools/gen_boss_crowns.py · tools/gen_mob_materials.py)
+├─ resourcepack/              # 리소스팩 소스 (v2.4.1 · tools/check_textures.py · tools/gen_boss_crowns.py · tools/gen_mob_materials.py)
 ├─ roy-core/                  # RoyCore 1.7.4 — 상세: roy-core/README.md · roy-core/CHANGELOG.md
 ├─ roy-rpg/                   # RoyRPG 0.14.1 — 상세: roy-rpg/README.md · roy-rpg/CHANGELOG.md
 ├─ roy-visual/                # RoyVisual 0.2.1 — 상세: roy-visual/README.md · roy-visual/CHANGELOG.md
