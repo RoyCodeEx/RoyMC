@@ -9,16 +9,27 @@ import com.roy.roymob.config.MobConfig;
 import com.roy.roymob.field.FieldBossService;
 import com.roy.roymob.gui.BossTestGui;
 import com.roy.roymob.item.MobItemFactory;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * RoyMob 0.1.0 — 4번째 모듈: 필드 보스 4종 + 전용 강화재료 4종 + RoyRPG 무한의 탑 5/10층 연동.
+ * RoyMob 0.2.0 — 4번째 모듈: 필드 보스 4종 + 전용 강화재료 4종 + RoyRPG 무한의 탑 5/10층 연동.
+ * 0.2.0 추가: 보스 4종 외형 1단계(전용 왕관/투구 · 염색 가죽 갑옷 · 전용 무기 자동 장착 · 드랍 확률 0.0f)
+ * + 상시 오라 파티클(config {@code visual.*}, {@code config-version 2}).
  * RoyCore · RoyRPG · RoyVisual 은 약한 의존(softdepend) — 없어도 단독 동작합니다.
  */
 public final class RoyMobPlugin extends JavaPlugin {
+    /** 현재 기본 config.yml 의 config-version (0.2.0 = 2). */
+    public static final int CURRENT_CONFIG_VERSION = 2;
+
     private static RoyMobPlugin instance;
 
     private MobConfig mobConfig;
@@ -59,6 +70,7 @@ public final class RoyMobPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         instance = this;
+        migrateConfigIfNeeded();
         saveDefaultConfig();
         mobConfig = new MobConfig(this);
         items = new MobItemFactory(this, mobConfig);
@@ -80,7 +92,7 @@ public final class RoyMobPlugin extends JavaPlugin {
             getLogger().warning("plugin.yml에 명령어 'roymob'이 등록되어 있지 않습니다.");
         }
 
-        bossManager.start();
+        bossManager.start(); // 내부에서 BossVisualService(외형·오라) 태스크도 시작
         fieldBossService.start();
 
         getLogger().info("RoyMob 활성화 완료 — " + getPluginMeta().getVersion()
@@ -94,8 +106,38 @@ public final class RoyMobPlugin extends JavaPlugin {
                 + " [" + String.join(",", mobConfig.fieldAllowedWorlds()) + " / 금지 " + String.join(",", mobConfig.fieldForbiddenWorlds())
                 + " · " + mobConfig.fieldIntervalSeconds() + "초 · 상한 " + mobConfig.fieldMaxActive() + "]"
                 + " · 각성석 대체 " + (mobConfig.replaceAwakeningStone() ? "ON" : "OFF")
+                + " · 외형 장비=" + (mobConfig.visualEquipmentEnabled() ? "ON" : "OFF")
+                + " / 오라=" + (mobConfig.visualAuraEnabled() ? "ON(" + mobConfig.visualAuraIntervalTicks() + "t)" : "OFF")
+                + " · config-version=" + getConfig().getInt("config-version", 1)
                 + " · RoyRPG 연동=" + (Bukkit.getPluginManager().isPluginEnabled("RoyRPG") ? "ON" : "OFF")
                 + " · RoyCore=" + (Bukkit.getPluginManager().isPluginEnabled("RoyCore") ? "ON" : "OFF") + ")");
+    }
+
+    /**
+     * 구버전(config-version 1 = 0.1.0) config.yml 을 {@code config-v0.1.0.bak.yml} 로 백업하고
+     * 0.2.0 기본 config 로 교체합니다(새 키 {@code visual.*} 적용 · DB 없음 · PDC 데이터 유지).
+     */
+    private void migrateConfigIfNeeded() {
+        File file = new File(getDataFolder(), "config.yml");
+        if (!file.isFile()) {
+            return;
+        }
+        YamlConfiguration existing = YamlConfiguration.loadConfiguration(file);
+        int version = existing.getInt("config-version", 1);
+        if (version >= CURRENT_CONFIG_VERSION) {
+            return;
+        }
+        String backupName = version <= 1 ? "config-v0.1.0.bak.yml" : "config-v" + version + ".bak.yml";
+        File backup = new File(getDataFolder(), backupName);
+        try {
+            Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            saveResource("config.yml", true);
+            getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
+                    + "(으)로 백업하고 RoyMob " + getPluginMeta().getVersion() + " 기본 config.yml을 새로 만들었습니다. "
+                    + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요.");
+        } catch (IOException | RuntimeException ex) {
+            getLogger().log(Level.WARNING, "구버전 config.yml 백업/교체에 실패했습니다. 기존 설정 파일을 그대로 사용합니다.", ex);
+        }
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.roy.roymob.api.ActiveBossInfo;
 import com.roy.roymob.config.MobConfig;
 import com.roy.roymob.item.MobItemFactory;
 import com.roy.roymob.util.Msg;
+import com.roy.roymob.visual.BossVisualService;
 import com.roy.roycore.RoyCorePlugin;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -94,6 +95,7 @@ public final class BossManager {
     private final MobConfig config;
     private final MobItemFactory items;
     private final BossPatterns patterns;
+    private final BossVisualService visuals;
     private final Map<UUID, ActiveBoss> active = new LinkedHashMap<>();
     private final Set<UUID> fallingBlocks = new HashSet<>();
     private final Set<UUID> projectiles = new HashSet<>();
@@ -104,6 +106,12 @@ public final class BossManager {
         this.config = config;
         this.items = items;
         this.patterns = new BossPatterns(plugin, config, this);
+        this.visuals = new BossVisualService(plugin, config, items);
+    }
+
+    /** 0.2.0 보스 외형(장비·오라) 서비스. */
+    public BossVisualService visuals() {
+        return visuals;
     }
 
     // ------------------------------------------------------------------
@@ -113,12 +121,16 @@ public final class BossManager {
     public void start() {
         stop();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 10L, 10L);
+        visuals.start();
     }
 
     public void stop() {
         if (tickTask != null) {
             tickTask.cancel();
             tickTask = null;
+        }
+        if (visuals != null) {
+            visuals.stop();
         }
     }
 
@@ -148,6 +160,9 @@ public final class BossManager {
             }
         }
         projectiles.clear();
+        if (visuals != null) {
+            visuals.shutdown();
+        }
     }
 
     public boolean isTickTaskRunning() {
@@ -247,6 +262,7 @@ public final class BossManager {
                 source == null ? SOURCE_COMMAND : source, dropReward, bar, maxHealth);
         boss.nextPatternTick = Bukkit.getCurrentTick() + config.patternIntervalTicks();
         active.put(entity.getUniqueId(), boss);
+        visuals.apply(boss); // 0.2.0 외형 장비 장착 + (기간토스) 투구 ItemDisplay · 상태 등록
         updateViewers(boss);
         Player nearest = nearestPlayer(location, config.bossBaseFollowRange());
         if (nearest != null && entity instanceof Mob mob) {
@@ -689,7 +705,15 @@ public final class BossManager {
     }
 
     void cleanup(ActiveBoss b) {
-        if (b == null || b.bar == null) {
+        if (b == null) {
+            return;
+        }
+        try {
+            visuals.remove(b.entityId()); // 추적 ItemDisplay(기간토스 투구) 100% 제거
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        if (b.bar == null) {
             return;
         }
         for (UUID id : new ArrayList<>(b.viewers)) {

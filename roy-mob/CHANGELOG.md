@@ -6,6 +6,24 @@
 
 ---
 
+## 0.2.0 — 보스 4종 외형 1단계 (전용 왕관/투구 · 염색 가죽 갑옷 · 전용 무기 · 상시 오라 파티클 · `config-version 2`)
+
+리소스팩 `resourcepack-v2.4.0`(보스 4종 전용 왕관/투구 64×64 4장 + `items/*.json`·`models/item/mob/*.json`)과 짝을 이루는 외형 업데이트입니다. 클라이언트 모드 없이 `item_model` + 파티클만 사용하며, 관절형 `ItemDisplay` 3D 모델은 보류했습니다.
+
+| 항목 | 내용 |
+|---|---|
+| 전용 장비 자동 장착 | 보스 소환 시 **머리** · **염색 가죽 갑옷** · **전용 무기** 자동 장착. 모든 장비 슬롯 드랍 확률 `0.0f` + `BossListener` 가 `EntityDeathEvent`(MONITOR) 에서 PDC `roymc:mob_equip` 아이템을 한 번 더 제거(**죽어도 장비 드랍 0 절대 보장**). 장비의 `attribute_modifiers` 는 비워 보스 스펙(ARMOR 8 · ATTACK_DAMAGE 14 · HP 600) 불변. |
+| `ignis` | 머리 `roymc:boss_crown_ignis`(염화의 왕관 · CustomHeadLayer) · 적흑 가죽 상의 `#4A1010` / 하의 `#390C0C` / 부츠 `#2C0808` · 손 `NETHERITE_SWORD` + `roymc:ego_sword_01_t2` 불타는 대검(글로우). |
+| `gigantos` | `IRON_GOLEM` 렌더러에는 머리/갑옷 레이어가 없어 **ItemDisplay 1개**(`roymc:boss_helm_gigantos` 거신의 투구 · FIXED · billboard FIXED · 변환 스케일 1.6 · 비영속)를 머리 꼭대기(`bbox maxY − vertical-offset + scale/2`)로 **매 틱 추적** · 보스 yaw 따라감 · 사망/제거/종료 시 100% 삭제. 장비 슬롯은 비워 둠. |
+| `ragnar` | 머리 `roymc:boss_crown_ragnar`(뇌신의 관) · 남청 가죽 상의 `#1D3B60` / 하의 `#17304E` / 부츠 `#122640`(장착은 되지만 바닐라 일리저 렌더러는 갑옷 레이어를 그리지 않음) · 손 `NETHERITE_AXE` + `roymc:ego_thunder_axe_01_t2` 뇌전의 도끼(글로우). |
+| `nivea` | 머리 `roymc:boss_crown_nivea`(설원의 왕관) · 빙청색 가죽 상의 `#D9F0FD` / 하의 `#C2E6FA` / 부츠 `#ABDAF4`(+글로우) · 손 `BOW` + `roymc:ego_frost_bow_01_t2` 서리 활(글로우). |
+| 상시 오라 파티클 | `BossVisualService` 1틱 태스크 · `visual.aura.enabled`(기본 true) · `interval-ticks`(기본 10틱 = 0.5초 · 1~200). `ignis` `FLAME`+`LAVA`+`LARGE_SMOKE` · `gigantos` 흙/금빛 `DUST`(`#D6B25E`·`#8B6B3B`)+`BLOCK`(COARSE_DIRT) 먼지 링 · `ragnar` `ELECTRIC_SPARK`+청백 `DUST`(`#7CE8FF`) · `nivea` `SNOWFLAKE`+`END_ROD`. 활성 보스가 없으면 즉시 반환 · 보스 사라지면 펄스 중단(누수 0) · 순수 파티클만(지형 변경·화재 0). |
+| 설정 | **`config-version 1 → 2`** (0.1.0 config 는 `config-v0.1.0.bak.yml` 자동 백업 후 교체) · `visual.equipment.enabled: true` · `visual.aura.enabled: true` · `visual.aura.interval-ticks: 10` · `visual.gigantos.helm-display.{scale: 1.6, vertical-offset: 0.25, forward-offset: 0.0}` · `MobConfig` 접근자 · `replace-awakening-stone` 기본 false 유지. |
+| 새 코드 | `com.roy.roymob.visual.BossVisualService`(장비 장착·ItemDisplay 추적·오라 펄스·진단 카운터) · `MobItemFactory.createBossHeadgear/createBossArmor/createBossWeapon`·`isBossEquipment`·`bossEquipmentTag`·`itemModelOf`·PDC `roymc:mob_equip` · `BossKeys.PDC_MOB_EQUIP_DISPLAY` · `BossManager.visuals()`. |
+| 자동 검증 | `T019Test`(4모듈 동시 · Paper 26.3 build 278) **85/85 PASS** (장비·드랍률 0·사망 비드랍·ItemDisplay 추적/정리·오라 펄스/중단·config 게이트 ON/OFF·지형 0 diff·FIRE 0) · `T018Test` 회귀 **203/206**(실패 3건은 0.1.0 고정 버전·config-version 단정뿐) · `T018SoloMob` 회귀 15/18(같은 3건) · 구버전 config 승계 확인 · `./gradlew clean build --offline` 경고·에러 0건. |
+
+---
+
 ## 1. 0.1.0 — 신규 4번째 모듈 (필드 보스 4종 · 전용 강화재료 4종 · Frontier 바이옴 스폰 · `RoyMobApi`)
 
 `roy-mob/` 모듈을 새로 만들었습니다. `softdepend: [RoyCore, RoyRPG, RoyVisual]` — 하드 의존 없이 단독 기동되며, `RoyRPG`에는 `softdepend: [RoyMob]`로 약하게 붙습니다.

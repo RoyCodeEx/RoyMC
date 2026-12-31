@@ -277,4 +277,36 @@ public final class MobConfig {
     public boolean fieldAnnounceCoordinates() {
         return getBoolean("field-boss.announce-coordinates", true);
     }
+
+    // ---------------------------------------------------------------- visual (0.2.0 보스 외형·오라)
+
+    /** 보스 스폰 시 전용 왕관/투구·갑옷·무기 자동 장착 + (기간토스) 투구 ItemDisplay. */
+    public boolean visualEquipmentEnabled() {
+        return getBoolean("visual.equipment.enabled", true);
+    }
+
+    /** 보스 상시 오라 파티클 ON/OFF. */
+    public boolean visualAuraEnabled() {
+        return getBoolean("visual.aura.enabled", true);
+    }
+
+    /** 오라 펄스 간격(틱 · 기본 10 = 0.5초 · 1~200). */
+    public long visualAuraIntervalTicks() {
+        return Math.max(1, Math.min(200, getInt("visual.aura.interval-ticks", 10)));
+    }
+
+    /** 기간토스 투구 ItemDisplay 표시 배율 (1블록 스프라이트 기준 · 0.2~4.0). */
+    public double gigantosHelmDisplayScale() {
+        return Math.max(0.2, Math.min(4.0, getDouble("visual.gigantos.helm-display.scale", 1.6)));
+    }
+
+    /** 기간토스 투구를 머리 꼭대기(바운딩박스 maxY)에서 아래로 내리는 양(블록 · 기본 0.25). */
+    public double gigantosHelmVerticalOffset() {
+        return getDouble("visual.gigantos.helm-display.vertical-offset", 0.25);
+    }
+
+    /** 기간토스 투구를 보스 정면으로 당기는 양(블록 · 기본 0.0). */
+    public double gigantosHelmForwardOffset() {
+        return getDouble("visual.gigantos.helm-display.forward-offset", 0.0);
+    }
 }

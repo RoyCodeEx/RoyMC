@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.3.1).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.4.0).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
@@ -12,17 +12,23 @@
 - FAIL이 1건 이상이면 종료 코드 1, 없으면 0.
 
 검사 항목:
-  A. 해상도/모드        : 모든 에고 무기 PNG 가 64x64 · RGBA 인가.
+  A. 해상도/모드        : 모든 에고 무기 PNG 가 128x128 (v2.4.0) · RGBA 인가.
+                           RoyMob 전용 재료·보스 왕관/투구 PNG 는 64x64 · RGBA 인가.
   B. 알파 비율          : alpha==0 / alpha>=250(불투명) / 반투명(0<alpha<250) 비율 리포트.
   C. bounding box       : 크기(w x h)와 t0/t1/t2 등급 간 편차.
   D. 평균 밝기          : 회색 슬롯(#8b8b8b)에서 묻히지 않는지(휘도 하한).
   E. 연결 성분          : 고립된 부스러기 픽셀/끊어진 칼날(8-방향 connected components),
                            내부 구멍(투명 픽셀), 45° 대각선 정렬(PCA 주축 각도).
   F. JSON 참조 정합성   : items/*.json -> models/*.json -> textures/*.png 경로 존재,
-                           에고 무기 5종 모델 display(v2.3.1) — 회전은 바닐라 그대로 · 길이 sx=sy ·
-                           두께 sz(로컬 Z 압출 두께) 확대 · scale 변화 보정 후 손잡이 고정점 불변 ·
+                           에고 무기 5종 모델 display(v2.4.0) — 회전은 바닐라 그대로 · 길이 sx=sy ·
+                           두께 sz(로컬 Z 압출 두께) 상향 · scale 변화 보정 후 손잡이 고정점 불변 ·
+                           진천은 128px 텍스처에서 잰 '손잡이 한가운데'가 손 원점에 옴 ·
                            같은 무기의 등급/프레임(빙월궁 12장)은 완전히 동일한 display · gui 오버라이드 없음.
   G. pack.mcmeta        : min_format [97, 1] / max_format 97 확인.
+  H. 보스 왕관/투구 4종 (v2.4.0, 항상 엄격 FAIL) : 64x64 RGBA · 45° 대각선 기준 대신
+                           실루엣 좌우 대칭(>= 90%) · bbox 중심 x = 31.5 ± 1.5 · bbox 44~60 ·
+                           연결 성분 1 · 내부 구멍 0 · 밝기 하한 · 모델 parent=item/generated ·
+                           display.head(머리 착용 최적화) / display.fixed(ItemDisplay용) 값이 4종 공통 표와 일치.
 """
 from __future__ import annotations
 
@@ -56,6 +62,22 @@ MOB_MATERIALS = [
     "storm_essence",    # 뇌신의 정수 (ragnar · 천뢰부)
     "frost_crystal",    # 빙결의 결정 (nivea · 빙월궁)
 ]
+# v2.4.0: RoyMob 보스 4종 전용 왕관/투구 (64x64 RGBA · 불투명 픽셀아트 · 항상 엄격 FAIL 기준)
+#   - 같은 폴더(textures/item/mob/)에 두고, 엄격 검사만 왕관/투구 기준(대각선 대신 좌우 대칭·중심)으로 바꿉니다.
+BOSS_GEAR = [
+    "boss_crown_ignis",    # 염화의 왕관 (ignis)
+    "boss_helm_gigantos",  # 거신의 투구 (gigantos)
+    "boss_crown_ragnar",   # 뇌신의 관 (ragnar)
+    "boss_crown_nivea",    # 설원의 왕관 (nivea)
+]
+# 머리 착용(display.head) 최적화 값 — 4종 공통 (Minecraft 26.3 CustomHeadLayer 실측 계산:
+#   translate(0,-0.25,0) · rotateY(180) · scale(0.625,-0.625,-0.625) 뒤 ItemTransform.apply(head) 순서).
+#   중심 = (0, -4 - 0.625*ty, 0.625*tz) px → (0, -11.0, -0.94) px: 머리(8px 큐브, top=-8px) 위에 2.5px 물림.
+BOSS_GEAR_HEAD = {"rotation": [0, 180, 0], "translation": [0, 11.2, -1.5], "scale": [1.1, 1.1, 1.1]}
+# ItemDisplay(FIXED) 전용 — 기가토스 투구를 머리 위에 띄울 때 모델 자체 변환은 항등.
+BOSS_GEAR_FIXED = {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]}
+BOSS_GEAR_SYM_MIN = 0.90      # 실루엣(alpha>=128) 좌우 미러 일치율 하한
+BOSS_GEAR_CENTER_TOL = 1.5    # bbox 중심 x의 31.5 편차 허용 (px)
 # 서로 같은 실루엣이어야 하는 등급 묶음(t0/t1/t2)
 TIER_GROUPS = [
     ("flame_sword", ["ego_sword_01", "ego_sword_01_t1", "ego_sword_01_t2"]),
@@ -65,17 +87,20 @@ TIER_GROUPS = [
     ("frost_bow", ["ego_frost_bow_01", "ego_frost_bow_01_t1", "ego_frost_bow_01_t2"]),
 ]
 
-SIZE = 64                       # 64x64 고정
+SIZE = 128                      # 에고 무기 PNG 128x128 고정 (v2.4.0)
+MOB_SIZE = 64                   # RoyMob 재료·보스 왕관/투구 64x64 고정
 SEMI_WARN = 5.0                 # 반투명 비율 경고 (%)
 SEMI_FAIL = 15.0                # 반투명 비율 차단 (%)
 OPAQUE_WARN = 12.0              # 불투명(alpha>=250) 비율 경고 하한 (%)
 OPAQUE_FAIL = 8.0               # 불투명 비율 차단 하한 (%)
 LUM_WARN = 72.0                 # 평균 휘도 경고 하한
 LUM_FAIL = 65.0                 # 평균 휘도 차단 하한
-BBOX_MIN = 44                   # bounding box 최소 변 길이(px)
-BBOX_MAX = 60                   # bounding box 최대 변 길이(px)
-TIER_DEV_WARN = 4               # 등급 간 bbox 편차 경고 (px)
-TIER_DEV_FAIL = 8               # 등급 간 bbox 편차 차단 (px)
+BBOX_MIN = 88                   # bounding box 최소 변 길이(px) — 128px 기준 (64px 기준 44)
+BBOX_MAX = 124                  # bounding box 최대 변 길이(px) — 128px 기준 (64px 기준 60)
+MOB_BBOX_MIN = 44               # 64px 모브 텍스처 bbox 최소
+MOB_BBOX_MAX = 60               # 64px 모브 텍스처 bbox 최대
+TIER_DEV_WARN = 8               # 등급 간 bbox 편차 경고 (px) — 128px 기준 (64px 기준 4)
+TIER_DEV_FAIL = 16              # 등급 간 bbox 편차 차단 (px) — 128px 기준 (64px 기준 8)
 COMPS_WARN = 1                  # 고립 성분 허용(경고) 개수
 COMPS_FAIL = 1                  # 고립 성분 허용(차단) 개수  (> 이면 차단)
 MAIN_COVER_FAIL = 0.80          # 최대 연결 성분이 전체 픽셀의 이 비율 미만이면 '끊어진 칼날' 차단
@@ -111,14 +136,22 @@ DISPLAY_GROUPS = {
     "frost_bow": ("minecraft:item/bow", VANILLA_BOW, [
         "ego_frost_bow_01" + t + p for t in ("", "_t1", "_t2") for p in ("", "_pulling_0", "_pulling_1", "_pulling_2")]),
 }
-# v2.3.1 목표 스케일: (3인칭 길이 sx=sy, 1인칭 길이 sx=sy, 두께 sz)
+# v2.4.0 목표 스케일: (3인칭 길이 sx=sy, 1인칭 길이 sx=sy, 두께 sz)
+#   인게임 피드백(두께 sz=1.6~1.9가 안 바뀐 것처럼 보임) → MC 26.3 허용 상한(4.0) 안에서 sz를 확실히 두툼하게,
+#   빙월궁·진천은 크기(3인칭/1인칭)도 추가 상향.
 SCALE_SPEC = {
-    "sword": (1.14, 0.89, 1.70),
-    "thunder_axe": (1.28, 0.94, 1.60),
-    "jincheon": (1.60, 1.14, 1.90),
-    "god_eater": (1.23, 0.92, 1.62),
-    "frost_bow": (1.28, 0.94, 1.45),
+    "sword": (1.18, 0.92, 2.80),
+    "thunder_axe": (1.32, 0.96, 2.80),
+    "jincheon": (1.80, 1.26, 3.20),
+    "god_eater": (1.28, 0.96, 2.80),
+    "frost_bow": (1.50, 1.08, 2.40),
 }
+# v2.4.0 진천 손 위치 보정 — 128x128 텍스처에서 픽셀 단위로 잰 '손잡이(붉은 자루) 한가운데' 평균 픽셀 좌표
+# (t0/t1/t2 3장 각각의 자루 마스크 중심 → 평균 (17.44, 107.55) px). 모델 좌표(16px=1블록 · 중심 원점)로 변환해
+# 모든 보기(컨텍스트)에서 이 점이 손 원점에 오도록 translation 을 계산합니다 (t0/t1/t2 display 완전 동일).
+JINCHEON_GRIP_PX128 = (17.44, 107.55)
+JINCHEON_GRIP_Q = np.array([(JINCHEON_GRIP_PX128[0] / 128.0 - 0.5) * 16.0,
+                            (0.5 - JINCHEON_GRIP_PX128[1] / 128.0) * 16.0, 0.0])
 # v2.3.0(직전 버전) display: 갓이터·적염도·천뢰부·빙월궁은 바닐라 값, 진천만 3인칭 1.15 · 1인칭 0.85
 V230_JINCHEON_SCALE = {"thirdperson_righthand": 1.15, "thirdperson_lefthand": 1.15,
                        "firstperson_righthand": 0.85, "firstperson_lefthand": 0.85}
@@ -269,12 +302,15 @@ def analyze_png(path):
     comps = components(mask)
     holes = interior_holes(mask)
     angle = pca_angle(mask)
+    center_x = (bbox[0] + bbox[2]) / 2.0 if bbox else -1.0
+    mask_sym = float((mask == mask[:, ::-1]).mean()) if mask.any() else 0.0
     return {
         "size": im.size, "mode": mode,
         "zero": zero, "opaque": opaque, "semi": semi,
         "mean_lum": mean_lum,
         "bbox": bbox, "bw": bw, "bh": bh,
         "comps": comps, "holes": holes, "angle": angle,
+        "center_x": center_x, "mask_sym": mask_sym,
     }
 
 
@@ -312,15 +348,15 @@ def check_alpha(r, name, m, strict):
         r.add("PASS", name, f"불투명 {m['opaque']:.1f}% (기준 >= {OPAQUE_WARN:.0f}%)")
 
 
-def check_shape(r, name, m, strict):
+def check_shape(r, name, m, strict, diagonal=True, bbox_min=BBOX_MIN, bbox_max=BBOX_MAX):
     if m["bbox"] is None:
         r.add("FAIL" if strict else "WARN", name, "가시 픽셀이 없습니다")
         return
-    if not (BBOX_MIN <= m["bw"] <= BBOX_MAX and BBOX_MIN <= m["bh"] <= BBOX_MAX):
+    if not (bbox_min <= m["bw"] <= bbox_max and bbox_min <= m["bh"] <= bbox_max):
         r.add("FAIL" if strict else "WARN", name,
-              f"bounding box {m['bw']}x{m['bh']} 가 허용 범위({BBOX_MIN}~{BBOX_MAX}) 밖")
+              f"bounding box {m['bw']}x{m['bh']} 가 허용 범위({bbox_min}~{bbox_max}) 밖")
     else:
-        r.add("PASS", name, f"bbox {m['bw']}x{m['bh']} (허용 {BBOX_MIN}~{BBOX_MAX})")
+        r.add("PASS", name, f"bbox {m['bw']}x{m['bh']} (허용 {bbox_min}~{bbox_max})")
 
     # 밝기 (휘도 하한)
     if m["mean_lum"] < LUM_FAIL:
@@ -347,6 +383,21 @@ def check_shape(r, name, m, strict):
         r.add("FAIL" if strict else "WARN", name, f"실루엣 내부 투명 구멍 {m['holes']}px (허용 {HOLES_FAIL})")
     else:
         r.add("PASS", name, "내부 구멍 0px")
+
+    if not diagonal:
+        # 보스 왕관/투구: 대각선 무기 기준 대신 중심 정렬 + 좌우 대칭 실루엣
+        cdev = abs(m["center_x"] - 31.5)
+        if cdev > BOSS_GEAR_CENTER_TOL:
+            r.add("FAIL" if strict else "WARN", name,
+                  f"bbox 중심 x {m['center_x']:.1f} (31.5 편차 {cdev:.1f} > {BOSS_GEAR_CENTER_TOL})")
+        else:
+            r.add("PASS", name, f"bbox 중심 x {m['center_x']:.1f} (31.5 ±{BOSS_GEAR_CENTER_TOL})")
+        if m["mask_sym"] < BOSS_GEAR_SYM_MIN:
+            r.add("FAIL" if strict else "WARN", name,
+                  f"실루엣 좌우 대칭 {m['mask_sym'] * 100:.1f}% < {BOSS_GEAR_SYM_MIN * 100:.0f}%")
+        else:
+            r.add("PASS", name, f"실루엣 좌우 대칭 {m['mask_sym'] * 100:.1f}% (>= {BOSS_GEAR_SYM_MIN * 100:.0f}%)")
+        return
 
     # 45° 대각선 정렬
     dev = abs(m["angle"] - 45.0)
@@ -458,6 +509,8 @@ def check_json_refs(r, pack_root):
 
     # v2.3.1 에고 무기 5종 display 사양 (회전·두께·손잡이 고정점·등급/프레임 동일성)
     check_display(r, pack_root)
+    # v2.4.0 보스 왕관/투구 4종 모델 사양 (head 최적화 · fixed ItemDisplay용)
+    check_boss_gear_models(r, pack_root)
 
 
 def check_display(r, pack_root):
@@ -503,20 +556,73 @@ def check_display(r, pack_root):
                 tr = [float(x) for x in d.get("translation", [0, 0, 0])]
                 if any(abs(x) > 80.0 for x in tr):
                     problems.append(f"{n}.{ctx}.translation={tr} 이 클램프(±80) 밖")
-                # 손잡이 고정점 불변 검증
-                old_e = _old_v230_entry(fam, ctx)
-                q0 = _hand_point(old_e, left)
+                if any(abs(x) > 4.0 for x in sc):
+                    problems.append(f"{n}.{ctx}.scale={sc} 이 클램프(±4) 밖")
+                # 손잡이 고정점 불변 검증 (v2.4.0: 진천은 128px 텍스처에서 잰 '손잡이 한가운데' 기준)
+                if fam == "jincheon":
+                    q0 = JINCHEON_GRIP_Q
+                else:
+                    old_e = _old_v230_entry(fam, ctx)
+                    q0 = _hand_point(old_e, left)
                 w = _world({"rotation": d["rotation"], "translation": tr, "scale": sc}, left, q0)
                 res = float(np.linalg.norm(w))
                 worst = max(worst, res)
                 if res > ANCHOR_TOL:
-                    problems.append(f"{n}.{ctx}: 손잡이 고정점 {res:.3f} 이동(> {ANCHOR_TOL})")
+                    anchor_name = "손잡이 중심" if fam == "jincheon" else "손잡이 고정점"
+                    problems.append(f"{n}.{ctx}: {anchor_name} {res:.3f} 이동(> {ANCHOR_TOL})")
         if problems:
             r.add("FAIL", "display:" + fam, "; ".join(problems[:6]) + (" …" if len(problems) > 6 else ""))
         else:
+            anchor_desc = (f"진천 손잡이 중심 q=({JINCHEON_GRIP_Q[0]:+.2f},{JINCHEON_GRIP_Q[1]:+.2f}) px128{JINCHEON_GRIP_PX128}"
+                           if fam == "jincheon" else "손잡이 고정점(v2.3.0)")
             r.add("PASS", "display:" + fam,
                   f"{len(files)}개 모델 동일 display · 3p {s3} / 1p {s1} / 두께 sz {sz} · 회전=바닐라 · "
-                  f"손잡이 고정점 잔차 최대 {worst:.3f} (≤{ANCHOR_TOL}, 1/16블록)")
+                  f"{anchor_desc} 잔차 최대 {worst:.3f} (≤{ANCHOR_TOL}, 1/16블록)")
+
+
+def check_boss_gear_models(r, pack_root):
+    """v2.4.0 보스 왕관/투구 4종 모델 JSON 검증 — item_model → model → texture 연결,
+    parent=minecraft:item/generated, display.head(머리 착용 최적화)·display.fixed(ItemDisplay용) 값이
+    4종 모두 BOSS_GEAR_HEAD / BOSS_GEAR_FIXED 와 정확히 같고 서로 동일한지 확인합니다."""
+    assets = os.path.join(pack_root, "assets", "roymc")
+    problems = []
+    for n in BOSS_GEAR:
+        ip = os.path.join(assets, "items", n + ".json")
+        mp = os.path.join(assets, "models", "item", "mob", n + ".json")
+        if not os.path.exists(ip):
+            problems.append(f"{n}: items/{n}.json 없음")
+            continue
+        if not os.path.exists(mp):
+            problems.append(f"{n}: models/item/mob/{n}.json 없음")
+            continue
+        item_data = json.load(open(ip, encoding="utf-8"))
+        model_data = json.load(open(mp, encoding="utf-8"))
+        want_model = f"roymc:item/mob/{n}"
+        if item_data.get("model", {}).get("type") != "minecraft:model" or item_data.get("model", {}).get("model") != want_model:
+            problems.append(f"{n}: items JSON model != {want_model}")
+        if model_data.get("parent") != "minecraft:item/generated":
+            problems.append(f"{n}: parent={model_data.get('parent')}")
+        if model_data.get("textures", {}).get("layer0") != want_model:
+            problems.append(f"{n}: layer0={model_data.get('textures', {}).get('layer0')}")
+        disp = model_data.get("display", {})
+        if json.dumps(disp.get("head"), sort_keys=True) != json.dumps(BOSS_GEAR_HEAD, sort_keys=True):
+            problems.append(f"{n}: display.head={disp.get('head')} != {BOSS_GEAR_HEAD}")
+        if json.dumps(disp.get("fixed"), sort_keys=True) != json.dumps(BOSS_GEAR_FIXED, sort_keys=True):
+            problems.append(f"{n}: display.fixed={disp.get('fixed')} != {BOSS_GEAR_FIXED}")
+        for ctx in ("head", "fixed"):
+            d = disp.get(ctx, {})
+            tr = [float(x) for x in d.get("translation", [0, 0, 0])]
+            sc = [float(x) for x in d.get("scale", [1, 1, 1])]
+            if any(abs(x) > 80.0 for x in tr):
+                problems.append(f"{n}.{ctx}.translation={tr} 클램프(±80) 밖")
+            if any(abs(x) > 4.0 for x in sc):
+                problems.append(f"{n}.{ctx}.scale={sc} 클램프(±4) 밖")
+    if problems:
+        r.add("FAIL", "boss-gear-models", "; ".join(problems[:6]) + (" …" if len(problems) > 6 else ""))
+    else:
+        r.add("PASS", "boss-gear-models",
+              f"{len(BOSS_GEAR)}종 items→model→texture · parent item/generated · display.head {BOSS_GEAR_HEAD} · "
+              f"display.fixed {BOSS_GEAR_FIXED} (4종 공통)")
 
 
 def check_pack_meta(r, pack_root):
@@ -547,15 +653,19 @@ def main():
 
     r = Report()
     all_weapons = STRICT_WEAPONS + LEGACY_WEAPONS
-    all_textures = all_weapons + MOB_MATERIALS
+    all_textures = all_weapons + MOB_MATERIALS + BOSS_GEAR
+    strict_textures = STRICT_WEAPONS + MOB_MATERIALS + BOSS_GEAR
     metrics = {}
     print(f"== RoyMC 리소스팩 PNG 검사: {pack_root}")
-    print(f"   엄격(FAIL) 대상: {', '.join(STRICT_WEAPONS + MOB_MATERIALS)}  |  기존 파일은 WARN만"
+    print(f"   엄격(FAIL) 대상: {', '.join(strict_textures)}  |  기존 파일은 WARN만"
           + (" (--strict-all: 전체 엄격)" if strict_all else ""))
     print("-" * 100)
     print(f"{'texture':34s} {'size':>8s} {'mode':5s} {'zero%':>6s} {'opaque%':>8s} {'semi%':>6s} {'lum':>6s} {'bbox':>14s} {'comps':>6s} {'holes':>6s} {'angle':>6s}")
     for name in all_textures:
-        is_mob = name in MOB_MATERIALS
+        is_mob = name in MOB_MATERIALS or name in BOSS_GEAR
+        is_boss_gear = name in BOSS_GEAR
+        exp_size = MOB_SIZE if is_mob else SIZE
+        bbox_lo, bbox_hi = (MOB_BBOX_MIN, MOB_BBOX_MAX) if is_mob else (BBOX_MIN, BBOX_MAX)
         p = os.path.join(mob_dir if is_mob else tex_dir, name + ".png")
         if not os.path.exists(p):
             r.add("FAIL", name, "PNG 파일 없음")
@@ -568,14 +678,14 @@ def main():
               f"{m['zero']:6.1f} {m['opaque']:8.1f} {m['semi']:6.1f} {m['mean_lum']:6.1f} {bb:>14s} "
               f"{len(m['comps']):6d} {m['holes']:6d} {m['angle']:6.1f}")
         # A. 해상도/모드
-        if m["size"] != (SIZE, SIZE):
-            r.add("FAIL", name, f"해상도 {m['size']} != {SIZE}x{SIZE}")
+        if m["size"] != (exp_size, exp_size):
+            r.add("FAIL", name, f"해상도 {m['size']} != {exp_size}x{exp_size}")
         elif m["mode"] != "RGBA":
             r.add("FAIL", name, f"모드 {m['mode']} != RGBA")
         else:
-            r.add("PASS", name, "64x64 RGBA")
+            r.add("PASS", name, f"{exp_size}x{exp_size} RGBA")
         check_alpha(r, name, m, strict)
-        check_shape(r, name, m, strict)
+        check_shape(r, name, m, strict, diagonal=not is_boss_gear, bbox_min=bbox_lo, bbox_max=bbox_hi)
     print("-" * 100)
     check_tiers(r, pack_root)
     check_json_refs(r, pack_root)

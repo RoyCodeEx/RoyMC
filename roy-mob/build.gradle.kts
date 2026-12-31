@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.roy.roymob"
-version = "0.1.0"
+version = "0.2.0"
 
 dependencies {
     // RoyCore(출석 대기 보관함 grantItemsSafely)는 선택 연동 — compileOnly + 런타임 존재 확인(softdepend)

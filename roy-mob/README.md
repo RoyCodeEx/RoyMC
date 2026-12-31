@@ -1,4 +1,4 @@
-# roy-mob — RoyMob 0.1.0 (Paper 26.3 / Java 25)
+# roy-mob — RoyMob 0.2.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 4차 모듈입니다. **필드 보스 4종**(염화의 군주 이그니스 · 대지의 거신 기간토스 · 뇌신 라그나르 · 설원의 여왕 니베아)과 **전용 강화재료 4종**, **Frontier 바이옴 가중치 필드 스폰**, `RoyRPG` 무한의 탑 5/10층 연동용 공개 API(`RoyMobApi`)를 담당합니다.
 
@@ -6,9 +6,9 @@
 |---|---|
 | 모듈 이름 | `roy-mob` (Gradle 프로젝트 `:roy-mob`) |
 | 플러그인 이름 (`plugin.yml` `name`) | **RoyMob** |
-| 현재 버전 | **0.1.0** (`roy-mob/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
+| 현재 버전 | **0.2.0** (`roy-mob/build.gradle.kts` → `plugin.yml`의 `${version}` 치환) |
 | 의존 | `compileOnly(project(":roy-core"))` · `plugin.yml` `softdepend: [RoyCore, RoyRPG, RoyVisual]` (하드 의존 없음 — 단독 기동 가능) |
-| 서버 설치 | `plugins/`에 `RoyMob-0.1.0.jar` (+ `RoyCore-1.7.4.jar` · `RoyRPG-0.14.0.jar` · `RoyVisual-0.2.1.jar` · 리소스팩 `v2.3.0`) |
+| 서버 설치 | `plugins/`에 `RoyMob-0.2.0.jar` (+ `RoyCore-1.7.4.jar` · `RoyRPG-0.14.0.jar` · `RoyVisual-0.2.1.jar` · 리소스팩 `v2.4.0`) |
 | DB | 없음 (모든 상태는 PDC·메모리·`config.yml`) |
 
 > **지형 보호 원칙**: 모든 패턴·최종 페이즈는 **파티클·사운드·투사체·임시 낙하 블록(착지 시 취소)·`strikeLightningEffect`(실제 번개 아님·화재 없음)** 만 사용합니다. **블록 영구 파괴/변경/점화 0건** — 낙하 암석은 `EntityChangeBlockEvent` 취소, 보스는 환경 피해 면역·보스끼리/일반 몹 간 피해 차단.
@@ -31,13 +31,30 @@
 - **바이옴 매칭 가중치** (`field-boss.*`): `ignis`=네더/배드랜드/사막·용암 지대 · `gigantos`=산악/고지대/동굴 · `ragnar`=평원/고원(폭풍 ×2 · 천둥 ×3) · `nivea`=설원/빙하. 매칭 바이옴이 없으면 `fallback-random: true`면 랜덤 1종.
 - **전용 재료**: PDC `roymc:mob_material = ember_core | colossus_heart | storm_essence | frost_crystal` · `item_model = roymc:<id>` (리소스팩 v2.3.0 아이콘). 보스 처치(필드/명령 소환 · `dropReward=true`) 시 1개 드랍(킬러가 있으면 RoyCore `grantItemsSafely`로 안전 지급). 탑 보스(`source=tower`)는 자체 드랍 없이 `RoyRPG`가 파티원 개인별 지급.
 
-## 2. 필드 보스 스폰
+## 2. 보스 외형 — 전용 왕관/투구 · 염색 갑옷 · 전용 무기 + 상시 오라 (0.2.0)
+
+보스를 소환하면 전용 외형 장비를 자동 장착하고 종류별 오라 파티클을 상시 방출합니다(클라이언트 모드 없이 `item_model`·파티클만 사용하는 **외형 1단계** — 관절형 `ItemDisplay` 3D 모델은 보류). **장비 슬롯 드랍 확률은 모두 `0.0f`** 이고 사망 드랍 목록에서도 한 번 더 걷어내므로 죽여도 장비가 떨어지지 않습니다. 장비 아이템의 `attribute_modifiers` 는 비워 두어 **보스 스펙(공격력 14·방어 8·HP 600)은 그대로**입니다.
+
+| 보스 | 머리 | 갑옷 (염색 가죽) | 무기 (`item_model` 재사용) | 상시 오라 (기본 0.5초 간격) |
+|---|---|---|---|---|
+| `ignis` (WITHER_SKELETON · HumanoidMobRenderer) | `roymc:boss_crown_ignis` **염화의 왕관** — 머리 슬롯(CustomHeadLayer) | 상의 `#4A1010` · 하의 `#390C0C` · 부츠 `#2C0808` 적흑색 | `NETHERITE_SWORD` + `roymc:ego_sword_01_t2` **불타는 대검**(글로우) | `FLAME` + `LAVA` + `LARGE_SMOKE` |
+| `gigantos` (IRON_GOLEM · IronGolemRenderer) | `roymc:boss_helm_gigantos` **거신의 투구** — **ItemDisplay 1개**를 머리 꼭대기에 부착(매 틱 추적 · 사망/제거 시 100% 삭제) | 없음 (IRON_GOLEM 렌더러에 갑옷 레이어 없음) | 없음 | 흙빛/금빛 `DUST`(`#D6B25E`·`#8B6B3B`) + `BLOCK`(COARSE_DIRT) 먼지 링 |
+| `ragnar` (VINDICATOR · IllagerRenderer) | `roymc:boss_crown_ragnar` **뇌신의 관** — 머리 슬롯 | 상의 `#1D3B60` · 하의 `#17304E` · 부츠 `#122640` 남청 (장착은 되지만 바닐라 일리저 렌더러는 갑옷 레이어를 그리지 않음) | `NETHERITE_AXE` + `roymc:ego_thunder_axe_01_t2` **뇌전의 도끼**(글로우) | `ELECTRIC_SPARK` + 청백 `DUST`(`#7CE8FF`) |
+| `nivea` (STRAY · HumanoidMobRenderer) | `roymc:boss_crown_nivea` **설원의 왕관** — 머리 슬롯 | 상의 `#D9F0FD` · 하의 `#C2E6FA` · 부츠 `#ABDAF4` 빙청색(**글로우**) | `BOW` + `roymc:ego_frost_bow_01_t2` **서리 활**(글로우) | `SNOWFLAKE` + `END_ROD` |
+
+- **머리 착용 방식**: `ignis`·`ragnar`·`nivea` 는 리소스팩 모델의 `display.head` 로 머리 위에 얹힙니다. 값은 Minecraft 26.3 `CustomHeadLayer` 소스로 계산했습니다 — `translate(0,-0.25+yOffset,0)` → `rotateY(180)` → `scale(0.625,-0.625,-0.625)` 뒤 `ItemTransform.apply(head)`(translation/16 → Rx·Ry·Rz → scale → translate(-0.5)) 순서이므로, `display.head` `translation [0,11.2,-1.5]` · `scale [1.1,1.1,1.1]` = 머리 중심에서 `(0, -11.0, -0.94)px`(머리 꼭대기 -8px 위에 2.5px 물림)에 10.9px 폭으로 앉습니다(등급·보스 스케일 2.6은 머리 파트와 함께 자동 확대). 모델은 `parent: minecraft:item/generated`, `display.fixed` 는 항등(ItemDisplay 용).
+- **기간토스 투구 부착 방식**: `IRON_GOLEM` 의 `IronGolemRenderer` 에는 `CustomHeadLayer`·`HumanoidArmorLayer` 가 없어 머리 슬롯에 넣어도 보이지 않습니다(일리저와 같은 이유). 그래서 `ItemDisplay` 1개를 소환해 `ItemDisplayTransform.FIXED` · `billboard FIXED` · 변환 스케일 `1.6`(투구 가시 폭 1.22블록 ≈ 기간토스 머리 폭 1.3블록)으로 **보스 바운딩박스(스케일 2.6 반영)의 머리 꼭대기 `maxY - vertical-offset + scale/2`** 로 매 틱 텔레포트하며 보스 yaw 를 따라갑니다. `visual.gigantos.helm-display.{scale,vertical-offset,forward-offset}` 로 인게임 미세 조정이 가능하고, 보스 사망·`clear`·`removeBoss`·서버 종료 시 100% 제거됩니다(`setPersistent(false)` — 재시작 유령 없음).
+- **장비 식별 PDC**: 모든 외형 장비 아이템에 `roymc:mob_equip = <bossId>:<head|chest|legs|feet|hand>` — `BossListener` 가 `EntityDeathEvent`(MONITOR)에서 이 표식이 붙은 드랍을 제거합니다(드랍 확률 0 + 이중 방어). 기간토스 투구 `ItemDisplay` 엔티티에는 `roymc:mob_equip_display = gigantos`.
+- **오라**: `visual.aura.enabled`(기본 true) · `visual.aura.interval-ticks`(기본 10틱 = 0.5초, 1~200). `BossVisualService` 1틱 태스크가 ItemDisplay 추적과 오라 펄스를 맡고, 활성 보스가 없으면 즉시 반환하며 보스가 사라지면 펄스도 멈춥니다(잔여 태스크·엔티티 누수 0). 오라·장비 모두 순수 파티클·`item_model` 만 사용합니다(블록 변경·화재 없음).
+- **진단 API(테스트용)**: `RoyMobPlugin.bossManager().visuals()` → `visualCount()` · `trackedDisplayCount()` · `trackedDisplays(bossId)` · `auraPulses(type)` · `auraParticleCalls(type)`.
+
+## 3. 필드 보스 스폰
 
 - `field-boss.allowed-worlds: [Frontier]` · **`forbidden-worlds: [Homestead]`** — 금지 월드가 항상 우선(이중 방어선: 스폰 함수에서도 재검사). `Homestead`에는 **절대 스폰되지 않습니다**.
 - 주기 타이머 `field-boss.interval-seconds: 3600` · 근처 반경 `nearby-radius: 64` 안에 허용 월드 플레이어가 있을 때만 · 동시 활성 상한 `max-active: 1` · 스폰 거리 `min-distance 24` ~ `max-distance 48` (지면·발/머리 통과 가능한 자리 탐색).
 - 스폰 시 서버 전체 알림 + (좌표 힌트 ON이면) 좌표 안내 · 콘솔 로그.
 
-## 3. 명령어
+## 4. 명령어
 
 | 명령어 | 권한 | 요약 |
 |---|---|---|
@@ -47,7 +64,7 @@
 | `/roymob gui` | `roymob.admin` | OP용 보스 테스트 GUI(27칸 · 보스 4종 즉시 소환 · 일괄 제거 · 닫기) |
 | `/roymob info` | `roymob.admin` | 버전·보스 4종·스펙·필드 설정·각성석 대체 스위치·재료 목록 |
 
-## 4. config 핵심 키 (`roy-mob/config.yml`, `config-version: 1`)
+## 5. config 핵심 키 (`roy-mob/config.yml`, `config-version: 2` — 0.1.0 config-version 1 은 `config-v0.1.0.bak.yml` 자동 백업 후 교체)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -70,8 +87,11 @@
 | `field-boss.multiplier` | `1.0` | 필드 보스 공통 배율 |
 | `field-boss.announce` / `announce-coordinates` | true / true | 서버 전체 알림 · 좌표 힌트 |
 | `messages.*` | MiniMessage | 모든 안내 문구 |
+| `visual.equipment.enabled` | `true` | 보스 소환 시 전용 왕관/투구·염색 갑옷·무기 자동 장착 (false 면 외형 장비 미적용 · 오라는 그대로) |
+| `visual.aura.enabled` / `visual.aura.interval-ticks` | true / 10 | 상시 오라 파티클 ON/OFF · 펄스 간격(틱 · 1~200) |
+| `visual.gigantos.helm-display.scale` / `vertical-offset` / `forward-offset` | 1.6 / 0.25 / 0.0 | 기간토스 투구 ItemDisplay 미세 조정 (`vertical-offset` 양수 = 머리 안쪽으로 겹침 · `scale` 0.2~4.0) |
 
-## 5. 공개 API — `com.roy.roymob.api.RoyMobApi`
+## 6. 공개 API — `com.roy.roymob.api.RoyMobApi`
 
 Bukkit `ServicesManager`에 등록됩니다 (`Bukkit.getServicesManager().load(RoyMobApi.class)`).
 
@@ -81,18 +101,22 @@ Bukkit `ServicesManager`에 등록됩니다 (`Bukkit.getServicesManager().load(R
 - `replaceAwakeningStone()` · `isEgoMaterial(item, egoId)` — RoyRPG 강화 모루가 사용
 - `forcePattern(entityUuid, index)` · `forceFinalPhase(entityUuid)` — 자동 테스트용
 
-엔티티 PDC: `roymc:mob_boss = <bossId>` · `roymc:mob_boss_uid` · `roymc:mob_source` · `roymc:mob_falling_block` · `roymc:mob_projectile` · 아이템 `roymc:mob_material`.
+엔티티 PDC: `roymc:mob_boss = <bossId>` · `roymc:mob_boss_uid` · `roymc:mob_source` · `roymc:mob_falling_block` · `roymc:mob_projectile` · `roymc:mob_equip_display` · 아이템 `roymc:mob_material` · `roymc:mob_equip`.
 
-## 6. 자동 검증 요약 (Paper 26.3 build 278)
+## 7. 자동 검증 요약 (Paper 26.3 build 278)
 
-- **`T018Test`** (RoyCore 1.7.4 + RoyRPG 0.14.0 + RoyVisual 0.2.1 + RoyMob 0.1.0) **206/206 PASS** — 보스 4종 소환·동급 스펙 × 배율(HP 상한 1024 확인)·PDC·보스바 색/진행도/이름·패턴 3종×4 + 최종 페이즈(이그니스 `isVisualFire`, 화염 틱 0)·**지형 스냅샷(570~630 × 63~72) 0 diff · FIRE 0**·처치 재료 드랍(필드/명령) vs 탑 비드랍·`clearAll`·필드 가중치/폭풍 배수/바이옴 매칭 스폰/Homestead 차단/max-active·탑 5/10/15층 보스·파티 개인별 보상·10층 최초 1회 교환권·재도전 분기·`royrpg_tower_milestones`·인벤 가득 참 대기 보관→`/royrpg ego claim`·선택 교환권 GUI·OP 테스트 패널 36/44·전용 재료 대체 강화(false/true)·기존 기능 회귀.
-- **`T018SoloMob`** (RoyMob 단독 — RoyCore·RoyRPG·RoyVisual 미설치) **18/18 PASS** — 단독 기동·소환·패턴 지형 무변경·최종 페이즈·처치 시 월드 드랍 폴백·콘솔 명령 3종.
-- **`T018NoMob`** (RoyMob 미설치) **22/22 PASS** + 0.13.0 config 승계 **24/24 PASS** — RoyRPG 안전 폴백 확인.
+- **`T019Test`** (RoyCore 1.7.4 + RoyRPG 0.14.0 + RoyVisual 0.2.1 + RoyMob 0.2.0) **85/85 PASS** — 0.2.0 보스 외형·오라 검증: 버전·`config-version 2`·visual 기본값 / 4종 소환 시 ignis·ragnar·nivea 머리 왕관(`item_model`·PDC·`display` 슬롯·드랍확률 0.0f)·염색 가죽 3부위 색·전용 무기(재질·`item_model`·글로우)·nivea 갑옷 글로우·gigantos 장비 슬롯 비움+`ItemDisplay` 1개(FIXED·billboard·scale 1.6·비영속·머리 위치·PDC) / **장비 장착 후에도 ARMOR 8.0 · ATTACK_DAMAGE 14.0 · HP 600 불변**(base=value) / gigantos 텔레포트 후 3틱 내 ItemDisplay 추적·yaw 일치 / 오라 4종 펄스·파티클 호출 수(26틱 ≥2펄스) / **4종 처치 시 드랍 목록·바닥 아이템에 외형 장비 0**(재료 1개는 정상 드랍) + 추적 ItemDisplay·시각 상태 100% 정리 / 처치 후 26틱 오라 0 / `removeBoss`·`clearAll` 즉시 정리 / `reloadConfig` 로 `visual.equipment`·`visual.aura` OFF → 장비·ItemDisplay·오라 0, 복구 후 다시 착용 / **지형 스냅샷 0 diff · FIRE 0 · FallingBlock 0 · 잔여 ItemDisplay 0** / tower 소스 처치(재료·장비 모두 0) 및 API 회귀.
+- **`T018Test` 회귀** (같은 서버 · 0.2.0 jar) **203/206 PASS** — 유일한 3건은 0.1.0 고정 단정(`RoyMob 0.1.0` · `config-version 1` · `api.version() 0.1.0`)뿐이고, 기능 206개 항목 중 기존 203개는 그대로 PASS(예외 0건).
+- **`T018SoloMob` 회귀** (RoyMob 단독 — RoyCore·RoyRPG·RoyVisual 미설치) **15/18 PASS** — 실패 3건은 같은 버전·`config-version` 단정뿐, 단독 기동·소환·패턴 지형 무변경·처치 드랍·콘솔 명령은 모두 PASS.
+- **구버전 config 승계**: `config-version: 1`(0.1.0) 파일로 기동 → `config-v0.1.0.bak.yml` 바이트 동일 백업 + `config-version: 2` 기본 config 생성 + 기동 로그 `외형 장비=ON / 오라=ON(10t)` 확인.
 
-## 7. 인게임 수동 확인 체크리스트
+## 8. 인게임 수동 확인 체크리스트
 
 - [ ] `/roymob gui` → 4종 소환 버튼으로 각 보스 등장·보스바 색(빨/노랑/파랑/흰)·이름 확인, `clear`로 일괄 제거
 - [ ] 각 보스와 전투: 장판 예고 후 패턴 발동, HP 30% 이하에서 최종 페이즈 메시지·연출(불/번개/얼음), **주변 블록·불 변화 0**
-- [ ] 처치 시 전용 재료(염화의 핵/거신의 심장/뇌신의 정수/빙결의 결정) 드랍 + 리소스팩 v2.3.0 아이콘 표시
+- [ ] 처치 시 전용 재료(염화의 핵/거신의 심장/뇌신의 정수/빙결의 결정) 드랍 + 리소스팩 v2.4.0 아이콘 표시
+- [ ] (0.2.0) 4종 소환 시 외형: ignis 불꽃 왕관·적흑 가죽·불타는 대검 / gigantos 머리 위 금빛 균열 투구가 따라다님 / ragnar 번개 관·뇌전 도끼 / nivea 얼음 티아라·빙청 글로우 가죽·서리 활 + 상시 오라 파티클
+- [ ] (0.2.0) 보스를 죽여도 왕관·투구·갑옷·무기가 **드랍되지 않음**(재료 1개만 드랍) · `clear` 후 머리 위 투구 ItemDisplay 가 즉시 사라짐
+- [ ] (0.2.0) 기간토스 투구가 머리에서 떠 보이거나 파묻히면 `config.yml` 의 `visual.gigantos.helm-display.scale / vertical-offset / forward-offset` 만 조정
 - [ ] Frontier에서 필드 보스 알림·좌표 힌트 확인, `Homestead`에서는 절대 스폰되지 않음
 - [ ] 무한의 탑 5·10·15층 보스(4종 랜덤) 클리어 → 파티원 각자 각성석+전용 재료, 10층 최초 1회만 선택 교환권 → 우클릭 GUI에서 무기 1자루 교환

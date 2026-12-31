@@ -1,6 +1,7 @@
 package com.roy.roymob.boss;
 
 import com.roy.roymob.RoyMobPlugin;
+import com.roy.roymob.item.MobItemFactory;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.LivingEntity;
@@ -121,6 +122,13 @@ public final class BossListener implements Listener {
         LivingEntity entity = event.getEntity();
         if (!isBoss(entity)) {
             return;
+        }
+        // 0.2.0: 보스 외형 장비(PDC roymc:mob_equip)는 드랍 확률 0.0f + 이중 방어 —
+        // 사망 드랍 목록에 혹시 섞여도 여기서 한 번 더 걷어냅니다(장비 드랍 0 절대 보장).
+        try {
+            event.getDrops().removeIf(MobItemFactory::isBossEquipment);
+        } catch (RuntimeException ignored) {
+            // 무시
         }
         plugin.bossManager().handleDeath(entity, entity.getKiller());
     }

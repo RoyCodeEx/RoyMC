@@ -1,7 +1,7 @@
 name: RoyMob
 version: '${version}'
 main: com.roy.roymob.RoyMobPlugin
-description: 'Paper 26.3 RoyMob 0.1.0 - 4번째 모듈: field bosses 4종(염화의 군주 이그니스 · 대지의 거신 기간토스 · 뇌신 라그나르 · 설원의 여왕 니베아) · 동급 기본 스펙(무기별 계급 없음 · 층수/난이도 배율만 공통) · 패턴 3종 + 최종 페이즈(HP <= 30%) · 지형 영구 파괴/변경/화재 OFF(strikeLightningEffect·파티클·임시 연출만) · Frontier 바이옴 가중치 필드 스폰(Homestead 절대 금지 · allowed-worlds/forbidden-worlds · max-active) · 전용 강화재료 4종 아이템(염화의 핵 ember_core · 거신의 심장 colossus_heart · 뇌신의 정수 storm_essence · 빙결의 결정 frost_crystal · item_model) · replace-awakening-stone 스위치 · /roymob spawn|clear|list|gui|info · RoyCore/RoyRPG/RoyVisual 약한 의존(softdepend)'
+description: 'Paper 26.3 RoyMob 0.2.0 - 4번째 모듈: field bosses 4종(염화의 군주 이그니스 · 대지의 거신 기간토스 · 뇌신 라그나르 · 설원의 여왕 니베아) · 동급 기본 스펙(무기별 계급 없음 · 층수/난이도 배율만 공통) · 패턴 3종 + 최종 페이즈(HP <= 30%) · 지형 영구 파괴/변경/화재 OFF(strikeLightningEffect·파티클·임시 연출만) · Frontier 바이옴 가중치 필드 스폰(Homestead 절대 금지 · allowed-worlds/forbidden-worlds · max-active) · 0.2.0 보스 외형 1단계(전용 왕관/투구 item_model boss_crown_ignis·boss_helm_gigantos·boss_crown_ragnar·boss_crown_nivea · 염색 가죽 갑옷 · 전용 무기 ego 모델 · 드랍 확률 0.0f · 상시 오라 파티클 visual.aura · gigantos 투구 ItemDisplay 추적 · config-version 2) · 전용 강화재료 4종 아이템(염화의 핵 ember_core · 거신의 심장 colossus_heart · 뇌신의 정수 storm_essence · 빙결의 결정 frost_crystal · item_model) · replace-awakening-stone 스위치 · /roymob spawn|clear|list|gui|info · RoyCore/RoyRPG/RoyVisual 약한 의존(softdepend)'
 author: Roy
 api-version: '26.3'
 softdepend: [RoyCore, RoyRPG, RoyVisual]
