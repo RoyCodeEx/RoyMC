@@ -1,18 +1,19 @@
 # RoyMC — Paper 26.3 멀티 모듈 모노레포
 
-Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러그인 3단 구성을 하나의 저장소에서 관리하는 **Gradle 멀티 프로젝트 모노레포**입니다.
+Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러그인 4단 구성(RoyCore · RoyRPG · RoyVisual · RoyMob)을 하나의 저장소에서 관리하는 **Gradle 멀티 프로젝트 모노레포**입니다.
 
 - 저장소: <https://github.com/RoyCodeEx/RoyMC> (구 `RoyMC-Core`, 2026-12-26 이름 변경)
-- 루트 프로젝트 이름: `RoyMC` (`settings.gradle.kts`에 `roy-core` · `roy-rpg` · `roy-visual` 3개 모듈 포함)
+- 루트 프로젝트 이름: `RoyMC` (`settings.gradle.kts`에 `roy-core` · `roy-rpg` · `roy-visual` · `roy-mob` 4개 모듈 포함)
 
 ## 현재 버전
 
 | 구성 | 모듈 폴더 | 플러그인 / 산출물 | 현재 버전 | 담당 |
 |---|---|---|---|---|
 | 1차 코어 | `roy-core` | **RoyCore** (`RoyCore-1.7.4.jar`) | **1.7.4** | 공통 PDC·SQLite API, 출석 달력·상점, 포탈, 마을·탑 게시판, 개인 금고, 개인 구역 보호(+경계 미리보기 · 방문 알림 · 간단 방명록), 장식 NPC·아무 블록 상점 |
-| 2차 RPG | `roy-rpg` | **RoyRPG** (`RoyRPG-0.13.0.jar`) | **0.13.0** | 무기 스킬·특수 인챈트 20종, 보조직업 5종, `/roy` 허브, 일일 퀘스트, 파티, Frontier 난이도·정예·현상수배, Wave, 무한의 탑, 에고 무기 5종(+에고 도감 · OP 테스트 패널) |
+| 2차 RPG | `roy-rpg` | **RoyRPG** (`RoyRPG-0.14.0.jar`) | **0.14.0** | 무기 스킬·특수 인챈트 20종, 보조직업 5종, `/roy` 허브, 일일 퀘스트, 파티, Frontier 난이도·정예·현상수배, Wave, 무한의 탑, 에고 무기 5종(+에고 도감 · OP 테스트 패널 · **에고 무기 선택 교환권**), **RoyMob 연동(무한의 탑 5/10층 보스 · 전용 강화재료 대체)** |
 | 3차 연출 | `roy-visual` | **RoyVisual** (`RoyVisual-0.2.1.jar`) | **0.2.1** | 계절 파티클, Wave·Tower 연출, 에고 5종 고유 스킬·강화 연출, 개인 토글(`on|low|off`) |
-| 리소스팩 | `resourcepack/` | 리소스팩 (`resourcepack-v2.2.1` 태그) | **v2.2.1** | 에고 무기 5종 64×64 텍스처(바닐라 표준 45° 구도 정규화 · **갓이터 3등급 재제작**), 빙월궁 pulling 3단계, 바닐라 공식 `display`, 개인 금고 모델, `resourcepack/tools/check_textures.py` 자동 검사 |
+| 4차 보스 | `roy-mob` | **RoyMob** (`RoyMob-0.1.0.jar`) | **0.1.0** | 필드 보스 4종(**염화의 군주 이그니스** · **대지의 거신 기간토스** · **뇌신 라그나르** · **설원의 여왕 니베아**) — 동급 기본 스펙 · 패턴 3종 + 최종 페이즈(HP ≤ 30%) · **지형 영구 파괴/변경/화재 OFF** · Frontier 바이옴 가중치 필드 스폰(Homestead 절대 금지) · 전용 강화재료 4종(`ember_core`·`colossus_heart`·`storm_essence`·`frost_crystal`) · `RoyMobApi` 서비스 |
+| 리소스팩 | `resourcepack/` | 리소스팩 (`resourcepack-v2.3.0` 태그) | **v2.3.0** | 에고 무기 5종 64×64 텍스처(바닐라 표준 45° 구도 정규화 · 갓이터 3등급 재제작), 빙월궁 pulling 3단계, 바닐라 공식 `display`, 개인 금고 모델, **RoyMob 전용 강화재료 4종 64×64 픽셀아트**(`ember_core`·`colossus_heart`·`storm_essence`·`frost_crystal`), `resourcepack/tools/check_textures.py` 자동 검사 |
 
 > **버전 갱신 규칙**: 새 버전을 낼 때 이 `README.md`에서는 위 버전 숫자만 1줄 바꾸고, 상세 변경 이력은 [`CHANGELOG.md`](CHANGELOG.md) 맨 위에 추가합니다.
 
@@ -31,35 +32,36 @@ build.bat
 ```bash
 # Linux / macOS (저장소 루트에서)
 export JAVA_HOME=/path/to/jdk-25
-./gradlew clean build               # 3개 모듈 전체
+./gradlew clean build               # 4개 모듈 전체
 ./gradlew :roy-core:build           # 특정 모듈만
 ./gradlew clean build --offline     # 캐시 사용(오프라인) 빌드
 ```
-- 결과물: `roy-core/build/libs/RoyCore-1.7.4.jar`, `roy-rpg/build/libs/RoyRPG-0.13.0.jar`, `roy-visual/build/libs/RoyVisual-0.2.1.jar` (`build.bat`은 `dist\`에도 복사)
+- 결과물: `roy-core/build/libs/RoyCore-1.7.4.jar`, `roy-rpg/build/libs/RoyRPG-0.14.0.jar`, `roy-visual/build/libs/RoyVisual-0.2.1.jar`, `roy-mob/build/libs/RoyMob-0.1.0.jar` (`build.bat`은 `dist\`에도 복사)
 - jar는 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외). 모듈 jar는 합쳐지지 않습니다.
 
 ### 서버 설치
-1. Paper 26.3 서버의 `plugins/`에 세 jar(`RoyCore-1.7.4.jar` · `RoyRPG-0.13.0.jar` · `RoyVisual-0.2.1.jar`)를 함께 넣습니다.
-2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.2.1`).
-3. 서버를 재시작합니다. 첫 실행 후 `plugins/RoyCore/config.yml` · `plugins/RoyRPG/config.yml` · `plugins/RoyVisual/config.yml`이 생성됩니다.
+1. Paper 26.3 서버의 `plugins/`에 네 jar(`RoyCore-1.7.4.jar` · `RoyRPG-0.14.0.jar` · `RoyVisual-0.2.1.jar` · `RoyMob-0.1.0.jar`)를 함께 넣습니다. (`RoyMob`은 `RoyRPG`의 `softdepend` — 미설치 시 `RoyRPG`는 기존 바닐라 보스로 안전 폴백합니다.)
+2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.3.0`).
+3. 서버를 재시작합니다. 첫 실행 후 `plugins/RoyCore/config.yml` · `plugins/RoyRPG/config.yml` · `plugins/RoyVisual/config.yml` · `plugins/RoyMob/config.yml`이 생성됩니다.
 4. RoyCore 마을 포탈 목적지 등 초기 좌표는 서버에서 `/roycore portal setdest` 등으로 지정합니다.
 
-의존 순서: `RoyCore` → `RoyRPG`(`depend: [RoyCore]`) → `RoyVisual`(`depend: [RoyCore]` + `softdepend: [RoyRPG]`). `RoyRPG` 없이도 `RoyVisual`의 계절 파티클은 단독 동작합니다.
+의존 순서: `RoyCore` → `RoyRPG`(`depend: [RoyCore]`, `softdepend: [RoyMob]`) → `RoyVisual`(`depend: [RoyCore]` + `softdepend: [RoyRPG]`) · `RoyMob`(`softdepend: [RoyCore, RoyRPG, RoyVisual]` — RoyCore 없이도 단독 기동). `RoyRPG` 없이도 `RoyVisual`의 계절 파티클은 단독 동작하고, `RoyMob` 미설치 시에도 `RoyRPG`는 그대로 동작합니다.
 
 ## 모듈 구조
 
 ```text
 RoyMC/
-├─ settings.gradle.kts        # include("roy-core", "roy-rpg", "roy-visual")
+├─ settings.gradle.kts        # include("roy-core", "roy-rpg", "roy-visual", "roy-mob")
 ├─ build.gradle.kts           # subprojects 공통: Java 25 툴체인 · UTF-8 · mavenCentral/PaperMC 저장소
 ├─ gradlew / gradlew.bat, gradle/wrapper/   # Gradle 9.8.1 Wrapper
 ├─ build.sh / build.bat       # 한 번에 빌드 (build.bat은 dist\ 복사)
 ├─ README.md                  # 이 문서 (현재 버전·빠른 시작·명령어 요약)
 ├─ CHANGELOG.md               # 전체 버전별 변경 이력 (최신순)
-├─ resourcepack/              # 리소스팩 소스 (v2.2.1 · tools/check_textures.py · tools/gen_ego_god_eater.py)
+├─ resourcepack/              # 리소스팩 소스 (v2.3.0 · tools/check_textures.py · tools/gen_ego_god_eater.py · tools/gen_mob_materials.py)
 ├─ roy-core/                  # RoyCore 1.7.4 — 상세: roy-core/README.md · roy-core/CHANGELOG.md
-├─ roy-rpg/                   # RoyRPG 0.13.0 — 상세: roy-rpg/README.md · roy-rpg/CHANGELOG.md
-└─ roy-visual/                # RoyVisual 0.2.1 — 상세: roy-visual/README.md · roy-visual/CHANGELOG.md
+├─ roy-rpg/                   # RoyRPG 0.14.0 — 상세: roy-rpg/README.md · roy-rpg/CHANGELOG.md
+├─ roy-visual/                # RoyVisual 0.2.1 — 상세: roy-visual/README.md · roy-visual/CHANGELOG.md
+└─ roy-mob/                   # RoyMob 0.1.0 — 상세: roy-mob/README.md · roy-mob/CHANGELOG.md
 ```
 
 ## 핵심 명령어
@@ -74,6 +76,7 @@ RoyMC/
 | `/job` | `royrpg.use` | 보조직업 상태·목록·선택·전환 (`벌목꾼·광부·발굴가·낚시꾼·농부`) |
 | `/party` (별칭 `/p`) | `royrpg.use` | 파티 생성·초대·수락·거절·탈퇴·추방·해산·정보·채팅 (최대 4명) |
 | `/royvisual` | `royvisual.admin`(계절 강제) | 계절 확인·강제 지정, 개인 연출 토글 `particles <on|low|off>` |
+| `/roymob` | `roymob.admin` (OP) | 보스 관리 — `spawn <ignis\|gigantos\|ragnar\|nivea> [배율]` · `clear` · `list` · `gui`(OP 보스 테스트 GUI) · `info` |
 
 명령어·권한·설정 키·public API 전체는 각 모듈 README에 있습니다.
 
@@ -81,5 +84,6 @@ RoyMC/
 
 - **전체 변경 이력(최신순)**: [`CHANGELOG.md`](CHANGELOG.md)
 - **RoyCore (1.7.4)**: [`roy-core/README.md`](roy-core/README.md) · 상세 이력 [`roy-core/CHANGELOG.md`](roy-core/CHANGELOG.md)
-- **RoyRPG (0.13.0)**: [`roy-rpg/README.md`](roy-rpg/README.md) · 상세 이력 [`roy-rpg/CHANGELOG.md`](roy-rpg/CHANGELOG.md)
+- **RoyRPG (0.14.0)**: [`roy-rpg/README.md`](roy-rpg/README.md) · 상세 이력 [`roy-rpg/CHANGELOG.md`](roy-rpg/CHANGELOG.md)
 - **RoyVisual (0.2.1)**: [`roy-visual/README.md`](roy-visual/README.md) · 상세 이력 [`roy-visual/CHANGELOG.md`](roy-visual/CHANGELOG.md)
+- **RoyMob (0.1.0)**: [`roy-mob/README.md`](roy-mob/README.md) · 상세 이력 [`roy-mob/CHANGELOG.md`](roy-mob/CHANGELOG.md)

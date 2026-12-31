@@ -6,6 +6,22 @@
 
 ---
 
+## 0.14.0 패치 요약 (0.13.0 → 0.14.0 — RoyMob 연동: 무한의 탑 5/10층 보스 · 에고 무기 선택 교환권 · OP 테스트 패널 보스 소환 · 전용 재료 대체 강화 · config-version 19)
+
+**RoyCore 1.7.4 · RoyVisual 0.2.1 무변경** · **RoyMob 0.1.0 신규**(`softdepend: [RoyMob]`) · 리소스팩 v2.3.0(전용 재료 4종 텍스처).
+
+| 항목 | 내용 |
+|---|---|
+| 무한의 탑 5층 단위 BOSS (RoyMob softdepend) | `floor % 5 == 0` BOSS 층 → `RoyMobApi`로 보스 4종(`ignis`·`gigantos`·`ragnar`·`nivea`) 중 랜덤 1종 소환. 스탯은 동급 기본 스펙 × **층수/파티 공통 배율** `min(tower.max-hp-multiplier, 1+(floor-1)×tower.hp-per-floor) × tower.party-hp-multiplier(인원)` (HP는 바닐라 `MAX_HEALTH` 상한 1024 · 공격력 `14×(1+(배율-1)×0.5)`). 엔티티 PDC `roymc:tower_mob = sessionId`로 기존 `TowerListener` 처치 처리 재사용. **RoyMob 미설치/false/소환 실패 → 기존 바닐라 보스 폴백**(`currentBossId=null`). |
+| 5층 단위 보상 (파티 개인별) | 클리어 시 참여 파티원 전원에게 **개인별** 각성석 `tower.boss.reward-awakening-stone`(1) + 해당 보스 전용 강화재료 `reward-boss-material`(1) 확정 지급(`RoyCore AttendanceService.grantItemsSafely` — 인벤 가득 차면 대기 보관함 → `/royrpg ego claim`). |
+| 10층 최초 1회 클리어 교환권 | `floor == 10` 첫 클리어인 플레이어에게만 **`에고 무기 선택 교환권`** `tower.boss.floor-10-first-clear-ticket`(1)장. DB **`royrpg_tower_milestones(player_uuid, milestone, claimed_at)`**(`milestone=floor_10_ego_ticket`, `INSERT OR IGNORE` 원자 기록 · 플레이어별 영구 1회). 이미 받은 사람·재도전 시 각성석+전용 재료만 + "이미 받았습니다" 안내. (기존 `royrpg_tower_first_clear`와 별개 테이블 — 이름 충돌 때문에 `royrpg_tower_milestones`로 명명.) 기존 first-clear 보상(5/10/15/20)은 그대로 유지. |
+| `에고 무기 선택 교환권` (`EgoSelectGui`) | 아이템: `ego.items.select_ticket`(PAPER · `🎟 에고 무기 선택 교환권` · PDC `roymc:ego_item_type=select_ticket`) · **우클릭** → 27칸 선택 GUI(활성 에고 무기 5종 `적염도·천뢰부·빙월궁·진천·갓이터` config 자동 순회, 11~15번) → 클릭 즉시 교환권 1장 소모 + 해당 무기 1자루(0강·미귀속). 교환권 없음/미활성/빈칸/닫기 처리. |
+| 전용 재료 강화 대체 | `RoyMob` `replace-awakening-stone`(기본 false)이 true면 `EgoService.enhance`·강화 모루(`EgoAnvilGui`)에서 **해당 무기의 보스 재료**를 각성석 대신 소모 허용(각성석도 계속 사용 가능 · 다른 무기 재료·갓이터는 불가). 메시지 `ego-enhance-need-stone`을 `{cost}` 표기로 변경. |
+| OP 테스트 패널 확장 | 54칸 레이아웃·기존 슬롯 전부 유지 + **36번 `🎟 에고 무기 선택 교환권 1장 지급`** · **44번 `👹 보스 테스트 (소환/제거)`** → 27칸 서브페이지(10~13 보스 4종 즉시 소환 · 15 활성 보스 일괄 제거 · 18 돌아가기 · 22 닫기, `RoyMob` 미설치 시 빨간 안내 + 클릭 시 `test-boss-unavailable`). |
+| 명령어 | `/royrpg ego claim`(일반 플레이어 · RoyCore 대기 보관함 수령) · `/royrpg ego give <플레이어> ticket [수량]`(admin · 별칭 `교환권`/`select_ticket`) · `/royrpg info`에 0.14.0 줄·테이블 20개·`royrpg_tower_milestones` 추가 · 탭 완성 갱신 · `/royrpg reset <플레이어> tower`가 마일스톤도 삭제. |
+| config·메시지 | `config-version **18 → 19**`(0.13.0 config는 `config-v0.13.0.bak.yml` 자동 백업 후 교체 · DB 유지) · `tower.boss.*`(enabled·reward-awakening-stone·reward-boss-material·floor-10-first-clear-ticket) · `ego.items.select_ticket` · 새 메시지 `tower-boss-reward`·`tower-boss-ticket`·`tower-boss-ticket-already`·`ego-select-ticket-*`·`ego-claim-*`·`test-select-ticket-given`·`test-boss-*`. |
+| 자동 검증 | Paper 26.3 build 278 · `T018Test`(RoyCore 1.7.4 + RoyRPG 0.14.0 + RoyVisual 0.2.1 + RoyMob 0.1.0) **206/206 PASS**, 예외 0건 — 파티 2인 5층 보스 개인별 각성석+재료 · 10층 최초 1회 교환권(DB 행 2개)·재도전 시 교환권 0·각성석+재료 · 15층 교환권 없음 · 인벤 가득 참 → 대기 보관함 → `/royrpg ego claim` · 선택 GUI 우클릭→선택→1장 소모+무기 지급→교환권 없음 거부→비활성 제외 · 패널 36/44 버튼·서브페이지 소환/제거 · 강화 모루 false/true 대체 · `/royrpg info`·탭 · 도감·대장장이·제작 회귀. `T018NoMob`(RoyMob 미설치) **22/22 PASS** + 0.13.0 config 승계(백업 `config-v0.13.0.bak.yml`) **24/24 PASS** — 바닐라 보스 폴백·새 보상/교환권 없음·기존 first-clear 유지·패널 44 안내. 컴파일 경고·에러 0건. |
+
 ## 0.13.0 패치 요약 (0.12.2 → 0.13.0 — 에고 무기 도감 GUI · OP 원클릭 테스트 패널 · 기동 로그 버전 동적 출력 · config-version 18)
 
 **RoyCore 1.7.4 · RoyVisual 0.2.1 · 리소스팩 v2.2.1은 함께 배포**합니다(수정 모듈: `roy-rpg/` 전용 · 리소스팩 파일 변경 없음).

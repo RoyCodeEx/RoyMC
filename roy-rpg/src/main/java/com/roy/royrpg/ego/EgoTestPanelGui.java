@@ -5,6 +5,7 @@ import com.roy.roycore.util.ItemUtil;
 import com.roy.roycore.zone.ZoneService;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.config.RpgConfig;
+import com.roy.royrpg.mob.RoyMobHook;
 import com.roy.royrpg.tower.TowerItemFactory;
 import com.roy.royrpg.util.Msg;
 import java.util.ArrayList;
@@ -12,8 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -26,20 +29,21 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
- * 0.13.0 OP 전용 원클릭 테스트 패널 (/royrpg test · OP 또는 royrpg.admin).
+ * 0.13.0 → 0.14.0 OP 전용 원클릭 테스트 패널 (/royrpg test · OP 또는 royrpg.admin).
  *
  * <pre>
  *  [4] 안내
  *  [10..14] 에고 무기 5종 0강 즉시 지급 (tier0 아이콘)
  *  [19..23] 에고 무기 5종 5강 즉시 지급 (tier2 아이콘)
  *  [28] 에고 스킬 쿨타임 즉시 초기화   [30] 각성석 10개   [32] 에고 재료 10개   [34] 무한의 탑 입장권 5장
+ *  [36] 🎟 에고 무기 선택 교환권 1장 지급 (0.14.0)
  *  [38] 현재 월드 낮/밤 전환          [40] 맑음/비 전환   [42] 내 구역 경계 미리보기 (RoyCore 연동)
+ *  [44] 👹 보스 테스트(소환/제거) → 27칸 서브페이지 (0.14.0 · RoyMob 연동)
  *  [49] 닫기
  * </pre>
  *
- * <p>모든 버튼은 기존 서비스 메서드({@link EgoService#grantOpTestItem}, {@link TowerItemFactory#give},
- * {@link com.roy.royrpg.skill.SkillCooldownService#clearPlayer}, RoyCore {@link ZoneService#showBoundary})를
- * 그대로 재사용하며, 서버단에서 한 번 더 OP 권한을 검증합니다.</p>
+ * <p>보스 서브페이지(27칸): [10..13] ignis · gigantos · ragnar · nivea 즉시 소환 · [15] 활성 보스 일괄 제거 ·
+ * [18] 돌아가기 · [22] 닫기. RoyMob 미설치 시 안내 메시지만 보냅니다.</p>
  */
 public final class EgoTestPanelGui implements Listener {
     public static final int SIZE = 54;
@@ -52,15 +56,30 @@ public final class EgoTestPanelGui implements Listener {
     public static final int SLOT_STONE_10 = 30;
     public static final int SLOT_MATERIAL_10 = 32;
     public static final int SLOT_TICKET_5 = 34;
+    /** 0.14.0: 에고 무기 선택 교환권 1장 지급. */
+    public static final int SLOT_SELECT_TICKET = 36;
     public static final int SLOT_TIME_TOGGLE = 38;
     public static final int SLOT_WEATHER_TOGGLE = 40;
     public static final int SLOT_ZONE_PREVIEW = 42;
+    /** 0.14.0: 👹 보스 테스트(소환/제거) 서브페이지 열기. */
+    public static final int SLOT_BOSS_TEST = 44;
     public static final int SLOT_CLOSE = 49;
+
+    // 0.14.0 보스 서브페이지 (27칸)
+    public static final int BOSS_SIZE = 27;
+    public static final int SLOT_BOSS_INFO = 4;
+    /** 보스 4종 슬롯 — ignis · gigantos · ragnar · nivea (BossType 순서). */
+    public static final int[] SLOT_BOSSES = {10, 11, 12, 13};
+    public static final int SLOT_BOSS_CLEAR = 15;
+    public static final int SLOT_BOSS_BACK = 18;
+    public static final int SLOT_BOSS_CLOSE = 22;
+    public static final String[] BOSS_IDS = {"ignis", "gigantos", "ragnar", "nivea"};
 
     /** OP 테스트 패널 지급 수량. */
     public static final int GIVE_STONES = 10;
     public static final int GIVE_MATERIALS = 10;
     public static final int GIVE_TICKETS = 5;
+    public static final int GIVE_SELECT_TICKETS = 1;
 
     private static final Material FILLER = Material.GRAY_STAINED_GLASS_PANE;
     private static final String SEPARATOR = "<dark_gray>──────────────</dark_gray>";
@@ -69,6 +88,20 @@ public final class EgoTestPanelGui implements Listener {
 
     /** OP 테스트 패널 홀더. */
     public static final class PanelHolder implements InventoryHolder {
+        private Inventory inventory;
+
+        void setInventory(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return Objects.requireNonNull(inventory, "inventory");
+        }
+    }
+
+    /** 0.14.0 보스 테스트 서브페이지 홀더. */
+    public static final class BossPanelHolder implements InventoryHolder {
         private Inventory inventory;
 
         void setInventory(Inventory inventory) {
@@ -121,6 +154,16 @@ public final class EgoTestPanelGui implements Listener {
         return false;
     }
 
+    /** 보스 서브페이지 슬롯에 해당하는 보스 ID (없으면 null). */
+    public static String bossIdForSlot(int slot) {
+        for (int i = 0; i < SLOT_BOSSES.length && i < BOSS_IDS.length; i++) {
+            if (SLOT_BOSSES[i] == slot) {
+                return BOSS_IDS[i];
+            }
+        }
+        return null;
+    }
+
     public Inventory createInventory(Player player) {
         PanelHolder holder = new PanelHolder();
         Inventory inventory = Bukkit.createInventory(holder, SIZE, Msg.parse(TITLE, Map.of()));
@@ -147,6 +190,8 @@ public final class EgoTestPanelGui implements Listener {
                         "<gray>현재 월드: <white>" + (world == null ? "?" : world.getName()) + "</white></gray>",
                         "<gray>시간대: <white>" + (world == null ? "?" : timeLabel(world)) + "</white> · 날씨: <white>"
                                 + (world == null ? "?" : weatherLabel(world)) + "</white></gray>",
+                        "<gray>RoyMob 보스 연동: <white>" + (RoyMobHook.available()
+                                ? "ON (활성 보스 " + RoyMobHook.activeCount() + "마리)" : "OFF") + "</white></gray>",
                         "<dark_gray>OP 또는 royrpg.admin 권한 전용</dark_gray>"),
                 false, -1, false, Map.of()));
 
@@ -215,6 +260,12 @@ public final class EgoTestPanelGui implements Listener {
         }
         inventory.setItem(SLOT_TICKET_5, ticketIcon);
 
+        // 0.14.0: 에고 무기 선택 교환권 1장 지급
+        inventory.setItem(SLOT_SELECT_TICKET, withOpFooter(
+                ego.items().createItem(EgoItemFactory.ITEM_SELECT_TICKET, GIVE_SELECT_TICKETS),
+                "<yellow>▶ 클릭: " + Msg.plain(Msg.parse(cfg().egoItemName(EgoItemFactory.ITEM_SELECT_TICKET), Map.of())) + " "
+                        + GIVE_SELECT_TICKETS + "장 지급</yellow>"));
+
         boolean day = world != null && isDay(world);
         inventory.setItem(SLOT_TIME_TOGGLE, ItemUtil.create(day ? Material.SUNFLOWER : Material.CLOCK, 1,
                 "<gold><bold>🌗 낮 / 밤 전환</bold></gold>",
@@ -241,8 +292,105 @@ public final class EgoTestPanelGui implements Listener {
                                 : "<red>/roycore zone show 를 직접 실행하세요.</red>"),
                 false, -1, false, Map.of()));
 
+        // 0.14.0: 👹 보스 테스트 서브페이지 버튼
+        boolean mob = RoyMobHook.available();
+        List<String> bossLore = new ArrayList<>();
+        bossLore.add("<gray>RoyMob 보스 4종(이그니스·기간토스·라그나르·니베아)을 즉시 소환하고</gray>");
+        bossLore.add("<gray>활성 보스를 일괄 제거하는 서브페이지를 엽니다.</gray>");
+        if (mob) {
+            bossLore.add("<gray>현재 활성 보스: <white>" + RoyMobHook.activeCount() + "마리</white></gray>");
+            bossLore.add("<gold>[OP 테스트]</gold> <yellow>▶ 클릭: 보스 테스트 열기</yellow>");
+        } else {
+            bossLore.add("<red>RoyMob 플러그인이 설치되어 있지 않습니다. (roy-mob 모듈 필요)</red>");
+        }
+        inventory.setItem(SLOT_BOSS_TEST, ItemUtil.create(Material.DRAGON_EGG, 1,
+                "<gradient:#ef4444:#f59e0b><bold>👹 보스 테스트</bold></gradient> <gray>(소환/제거)</gray>",
+                bossLore, mob, -1, false, Map.of()));
+
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>OP 테스트 패널을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
+    }
+
+    // ------------------------------------------------------------------
+    // 0.14.0 보스 테스트 서브페이지
+    // ------------------------------------------------------------------
+
+    public Inventory createBossInventory(Player player) {
+        BossPanelHolder holder = new BossPanelHolder();
+        Inventory inventory = Bukkit.createInventory(holder, BOSS_SIZE, Msg.parse(
+                Msg.template(plugin, "test-boss-title", "<gradient:#ef4444:#f59e0b><bold>👹 보스 테스트</bold></gradient> <gray>· 소환 / 제거</gray>"),
+                Map.of()));
+        holder.setInventory(inventory);
+        fillBossInventory(player, inventory);
+        return inventory;
+    }
+
+    public void fillBossInventory(Player player, Inventory inventory) {
+        if (inventory == null) {
+            return;
+        }
+        ItemStack filler = ItemUtil.create(FILLER, 1, " ", List.of(), false, -1, false, Map.of());
+        for (int i = 0; i < BOSS_SIZE; i++) {
+            inventory.setItem(i, filler);
+        }
+        boolean mob = RoyMobHook.available();
+        inventory.setItem(SLOT_BOSS_INFO, ItemUtil.create(Material.WITHER_SKELETON_SKULL, 1,
+                "<gradient:#ef4444:#f59e0b><bold>👹 보스 테스트</bold></gradient>",
+                List.of(Msg.template(plugin, "test-boss-info",
+                                "<gray>RoyMob 보스 4종을 즉시 소환해 패턴·보스바를 시험합니다.</gray>"),
+                        "<gray>동급 기본 스펙 · 지형 파괴/화재 OFF · 최종 페이즈 HP 30% 이하</gray>",
+                        "<gray>활성 보스: <white>" + RoyMobHook.activeCount() + "마리</white></gray>",
+                        mob ? "<gold>[OP 테스트]</gold> <yellow>▶ 보스 아이콘 클릭: 즉시 소환</yellow>"
+                                : "<red>RoyMob 플러그인이 설치되어 있지 않습니다.</red>"),
+                false, -1, false, Map.of()));
+        if (mob) {
+            for (int i = 0; i < SLOT_BOSSES.length && i < BOSS_IDS.length; i++) {
+                String bossId = BOSS_IDS[i];
+                String bossName = RoyMobHook.bossPlainName(bossId);
+                ItemStack icon = RoyMobHook.createMaterial(bossId, 1);
+                if (icon == null) {
+                    icon = ItemUtil.create(Material.REDSTONE_TORCH, 1, bossName, List.of(), false, -1, false, Map.of());
+                } else {
+                    icon = icon.clone();
+                }
+                ItemMeta meta = icon.getItemMeta();
+                if (meta != null) {
+                    List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
+                    lore.add(Msg.parse("<gray>전용 재료: <white>" + RoyMobHook.materialPlainName(bossId) + "</white></gray>", Map.of()));
+                    lore.add(Msg.parse("<dark_gray>──────────────</dark_gray>", Map.of()));
+                    lore.add(Msg.parse("<gold>[OP 테스트]</gold> <yellow>▶ 클릭: 즉시 소환</yellow>", Map.of()));
+                    meta.displayName(Msg.parse(bossName, Map.of()));
+                    meta.lore(lore);
+                    icon.setItemMeta(meta);
+                }
+                inventory.setItem(SLOT_BOSSES[i], icon);
+            }
+        }
+        inventory.setItem(SLOT_BOSS_CLEAR, ItemUtil.create(Material.TNT, 1,
+                "<red><bold>🗑 활성 보스 일괄 제거</bold></red>",
+                List.of("<gray>활성 보스 <white>" + RoyMobHook.activeCount() + "마리</white>를 모두 제거합니다.</gray>",
+                        mob ? "<yellow>▶ 클릭: 일괄 제거</yellow>"
+                                : "<red>RoyMob 플러그인이 설치되어 있지 않습니다.</red>"),
+                false, -1, false, Map.of()));
+        inventory.setItem(SLOT_BOSS_BACK, ItemUtil.create(Material.ARROW, 1,
+                Msg.template(plugin, "test-boss-back", "<gray>◀ OP 테스트 패널로 돌아가기</gray>"), List.of(), false, -1, false, Map.of()));
+        inventory.setItem(SLOT_BOSS_CLOSE, ItemUtil.create(Material.BARRIER, 1,
+                Msg.template(plugin, "test-boss-close", "<gray>닫기</gray>"), List.of(), false, -1, false, Map.of()));
+    }
+
+    /** 플레이어 앞 소환 좌표 (바라보는 블록이 있으면 그 위, 없으면 앞 8블록). */
+    public static Location bossSpawnLocation(Player player) {
+        Location base = player.getLocation().clone();
+        Block target = null;
+        try {
+            target = player.getTargetBlockExact(12);
+        } catch (RuntimeException ignored) {
+            target = null;
+        }
+        if (target != null) {
+            return target.getLocation().add(0, 1, 0);
+        }
+        return base.add(base.getDirection().setY(0).normalize().multiply(8));
     }
 
     private static ZoneService zoneService() {
@@ -313,6 +461,13 @@ public final class EgoTestPanelGui implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInventoryClick(InventoryClickEvent event) {
         Inventory top = event.getView().getTopInventory();
+        if (top.getHolder() instanceof BossPanelHolder) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player) {
+                handleBossClick(player, top, event.getRawSlot());
+            }
+            return;
+        }
         if (!(top.getHolder() instanceof PanelHolder)) {
             return;
         }
@@ -325,7 +480,8 @@ public final class EgoTestPanelGui implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof PanelHolder) {
+        InventoryHolder holder = event.getView().getTopInventory().getHolder();
+        if (holder instanceof PanelHolder || holder instanceof BossPanelHolder) {
             event.setCancelled(true);
         }
     }
@@ -376,6 +532,21 @@ public final class EgoTestPanelGui implements Listener {
             fillInventory(player, inventory);
             return true;
         }
+        if (slot == SLOT_SELECT_TICKET) {
+            // 0.14.0: 에고 무기 선택 교환권 1장 지급 (OP 테스트)
+            boolean ok = ego.grantOpTestItem(player, EgoItemFactory.ITEM_SELECT_TICKET, null, false, GIVE_SELECT_TICKETS);
+            fillInventory(player, inventory);
+            return ok;
+        }
+        if (slot == SLOT_BOSS_TEST) {
+            // 0.14.0: 👹 보스 테스트 서브페이지
+            if (!RoyMobHook.available()) {
+                Msg.send(player, plugin, "test-boss-unavailable", Map.of());
+                return false;
+            }
+            player.openInventory(createBossInventory(player));
+            return true;
+        }
         if (slot == SLOT_TIME_TOGGLE) {
             World world = player.getWorld();
             if (world == null) {
@@ -413,6 +584,59 @@ public final class EgoTestPanelGui implements Listener {
                 return false;
             }
             zones.showBoundary(player);
+            return true;
+        }
+        return false;
+    }
+
+    /** 0.14.0: 보스 테스트 서브페이지 클릭 처리 (자동 검증에서 직접 호출 가능). */
+    public boolean handleBossClick(Player player, Inventory inventory, int slot) {
+        if (player == null || inventory == null) {
+            return false;
+        }
+        if (!player.isOp() && !player.hasPermission("royrpg.admin")) {
+            Msg.send(player, plugin, "no-permission", Map.of());
+            return false;
+        }
+        if (slot == SLOT_BOSS_CLOSE) {
+            player.closeInventory();
+            return true;
+        }
+        if (slot == SLOT_BOSS_BACK) {
+            player.openInventory(createInventory(player));
+            return true;
+        }
+        if (slot == SLOT_BOSS_CLEAR) {
+            if (!RoyMobHook.available()) {
+                Msg.send(player, plugin, "test-boss-unavailable", Map.of());
+                return false;
+            }
+            int removed = RoyMobHook.clearAll();
+            Msg.send(player, plugin, removed > 0 ? "test-boss-cleared" : "test-boss-clear-none",
+                    Map.of("count", String.valueOf(removed)));
+            fillBossInventory(player, inventory);
+            return true;
+        }
+        String bossId = bossIdForSlot(slot);
+        if (bossId != null) {
+            if (!RoyMobHook.available()) {
+                Msg.send(player, plugin, "test-boss-unavailable", Map.of());
+                return false;
+            }
+            Location spot = bossSpawnLocation(player);
+            java.util.UUID id = RoyMobHook.spawnBoss(bossId, spot, 1.0, "command", true);
+            if (id == null) {
+                Msg.send(player, plugin, "test-boss-spawn-failed",
+                        Map.of("boss", RoyMobHook.bossPlainName(bossId)));
+                return false;
+            }
+            Msg.send(player, plugin, "test-boss-spawned", Map.of(
+                    "boss", RoyMobHook.bossPlainName(bossId),
+                    "world", spot.getWorld() == null ? "?" : spot.getWorld().getName(),
+                    "x", String.valueOf(spot.getBlockX()),
+                    "y", String.valueOf(spot.getBlockY()),
+                    "z", String.valueOf(spot.getBlockZ())));
+            fillBossInventory(player, inventory);
             return true;
         }
         return false;

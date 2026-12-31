@@ -73,6 +73,8 @@ public final class EgoItemFactory {
     public static final String ITEM_MATERIAL = "material";
     public static final String ITEM_FRAGMENT = "fragment";
     public static final String ITEM_STONE = "stone";
+    /** 0.14.0: 에고 무기 선택 교환권 — 활성 에고 무기 5종 중 1자루를 골라 교환 (10층 최초 1회 클리어 보상). */
+    public static final String ITEM_SELECT_TICKET = "select_ticket";
 
     private static final String SEPARATOR = "<dark_gray>──────────────────</dark_gray>";
 
@@ -532,13 +534,18 @@ public final class EgoItemFactory {
     // 에고 아이템 3종 (재료 · 파편 · 각성석)
     // ------------------------------------------------------------------
 
-    /** 에고 아이템 1종 1개. itemType: material | fragment | stone. */
+    /** 에고 아이템 1종 1개. itemType: material | fragment | stone | select_ticket. */
     public ItemStack createItem(String itemType, int amount) {
         String type = normalizeItemType(itemType);
         RpgConfig c = cfg();
         int costWeapon = c.egoSwordMaterialCost();
         int costStone = c.egoStoneFragmentCost();
         List<String> lore = switch (type) {
+            case ITEM_SELECT_TICKET -> List.of(
+                    "<gray>우클릭하면 활성 에고 무기 5종 중 <white>원하는 1자루</white>를 고르는 창이 열립니다.</gray>",
+                    "<gray>선택 즉시 교환권 1장이 소모되고 무기 1자루를 받습니다.</gray>",
+                    "<gray>무한의 탑 10층 최초 1회 클리어 보상으로 받습니다.</gray>",
+                    "<dark_gray>PDC 서명이 붙은 RoyRPG 전용 아이템 (roymc:ego_item_type = select_ticket)</dark_gray>");
             case ITEM_FRAGMENT -> List.of(
                     "<gray>" + costStone + "개를 모아 대장장이에게 가져가면 <white>각성석 1개</white>로 바꿉니다.</gray>",
                     "<gray>교환 비율: 파편 <yellow>" + costStone + "개</yellow> → 각성석 1개</gray>",
@@ -582,6 +589,30 @@ public final class EgoItemFactory {
     }
 
     // ------------------------------------------------------------------
+    // 0.14.0 에고 무기 선택 교환권
+    // ------------------------------------------------------------------
+
+    /** 에고 무기 선택 교환권 1장. */
+    public ItemStack createSelectTicketOne() {
+        return createItem(ITEM_SELECT_TICKET, 1);
+    }
+
+    /** 에고 무기 선택 교환권 {@code amount}장을 스택 크기에 맞춰 나눠 만듭니다. */
+    public List<ItemStack> createSelectTicketStacks(int amount) {
+        return createItemStacks(ITEM_SELECT_TICKET, amount);
+    }
+
+    /** 아이템이 에고 무기 선택 교환권인지. */
+    public boolean isSelectTicket(ItemStack item) {
+        return isEgoItemType(item, ITEM_SELECT_TICKET);
+    }
+
+    /** 인벤토리(보관 36 + 핫바 + 보조손 + 갑옷)의 에고 무기 선택 교환권 수. */
+    public int countSelectTickets(Player player) {
+        return countItem(player, ITEM_SELECT_TICKET);
+    }
+
+    // ------------------------------------------------------------------
     // 판별 · 조회
     // ------------------------------------------------------------------
 
@@ -597,6 +628,7 @@ public final class EgoItemFactory {
         return switch (itemType.trim().toLowerCase(java.util.Locale.ROOT)) {
             case ITEM_FRAGMENT, "파편" -> ITEM_FRAGMENT;
             case ITEM_STONE, "각성석" -> ITEM_STONE;
+            case ITEM_SELECT_TICKET, "ticket", "교환권", "선택교환권", "선택 교환권" -> ITEM_SELECT_TICKET;
             default -> ITEM_MATERIAL;
         };
     }
@@ -721,7 +753,7 @@ public final class EgoItemFactory {
             return null;
         }
         return switch (type) {
-            case ITEM_MATERIAL, ITEM_FRAGMENT, ITEM_STONE -> type;
+            case ITEM_MATERIAL, ITEM_FRAGMENT, ITEM_STONE, ITEM_SELECT_TICKET -> type;
             default -> null;
         };
     }

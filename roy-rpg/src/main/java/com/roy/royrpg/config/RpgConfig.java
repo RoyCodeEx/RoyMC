@@ -1116,6 +1116,27 @@ public final class RpgConfig {
         return plugin.getConfig().getConfigurationSection("tower.rewards.first-clear");
     }
 
+    // --- 0.14.0 RoyMob 연동 (tower.boss.*) ---
+    /** 무한의 탑 BOSS 층 RoyMob 보스 연동 사용 여부 (RoyMob 미설치 시 자동 폴백). */
+    public boolean towerBossEnabled() {
+        return getBoolean("tower.boss.enabled", true);
+    }
+
+    /** 5층 단위 보스 클리어 시 파티원 개인별 각성석 지급 수. */
+    public int towerBossStoneReward() {
+        return Math.max(0, Math.min(64, getInt("tower.boss.reward-awakening-stone", 1)));
+    }
+
+    /** 5층 단위 보스 클리어 시 파티원 개인별 전용 강화재료 지급 수. */
+    public int towerBossMaterialReward() {
+        return Math.max(0, Math.min(64, getInt("tower.boss.reward-boss-material", 1)));
+    }
+
+    /** 10층 최초 1회 클리어 시 지급하는 에고 무기 선택 교환권 수. */
+    public int towerFloor10TicketAmount() {
+        return Math.max(0, Math.min(64, getInt("tower.boss.floor-10-first-clear-ticket", 1)));
+    }
+
     // --- 0.10.0 무한의 탑 에고 보상 (tower.rewards.ego-fragment.*) ---
     public double towerBossFragmentChance() {
         return Math.max(0.0, Math.min(1.0, getDouble("tower.rewards.ego-fragment.boss-chance", 1.0)));
@@ -1386,11 +1407,12 @@ public final class RpgConfig {
         return Math.max(1, getInt(egoWeaponBase(egoId) + ".enhance.stone-cost", 1));
     }
 
-    // --- 에고 아이템 3종 (ego.items.<material|fragment|stone>) ---
+    // --- 에고 아이템 (ego.items.<material|fragment|stone|select_ticket>) ---
     public Material egoItemMaterial(String itemType) {
         String fallback = switch (itemType) {
             case "fragment" -> "AMETHYST_SHARD";
             case "stone" -> "NETHER_STAR";
+            case "select_ticket" -> "PAPER";
             default -> "BLAZE_ROD";
         };
         String raw = getString("ego.items." + itemType + ".material", fallback);
@@ -1405,6 +1427,7 @@ public final class RpgConfig {
         String fallback = switch (itemType) {
             case "fragment" -> "<light_purple><bold>✦ 각성석 파편</bold></light_purple>";
             case "stone" -> "<gradient:#f59e0b:#fde68a><bold>✦ 각성석</bold></gradient>";
+            case "select_ticket" -> "<gradient:#a78bfa:#f472b6><bold>🎟 에고 무기 선택 교환권</bold></gradient>";
             default -> "<gold><bold>🔥 에고 무기 재료</bold></gold>";
         };
         return getString("ego.items." + itemType + ".name", fallback);
@@ -1414,6 +1437,7 @@ public final class RpgConfig {
         String fallback = switch (itemType) {
             case "fragment" -> "roymc:ego_fragment_01";
             case "stone" -> "roymc:ego_awakening_stone_01";
+            case "select_ticket" -> "";
             default -> "roymc:ego_material_01";
         };
         return getString("ego.items." + itemType + ".model", fallback);

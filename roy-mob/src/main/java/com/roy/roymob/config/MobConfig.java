@@ -1,0 +1,280 @@
+package com.roy.roymob.config;
+
+import com.roy.roymob.RoyMobPlugin;
+import com.roy.roymob.boss.BossType;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.kyori.adventure.bossbar.BossBar;
+import org.bukkit.Material;
+import org.bukkit.entity.EntityType;
+
+/**
+ * RoyMob config.yml 접근자 — 키가 없어도 코드 기본값으로 안전하게 동작합니다.
+ * 보스 4종은 동급 기본 스펙(공통 {@code boss.base.*})만 사용합니다.
+ */
+public final class MobConfig {
+    private final RoyMobPlugin plugin;
+
+    public MobConfig(RoyMobPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    private double getDouble(String path, double def) {
+        double v = plugin.getConfig().getDouble(path, def);
+        return Double.isFinite(v) ? v : def;
+    }
+
+    private int getInt(String path, int def) {
+        return plugin.getConfig().getInt(path, def);
+    }
+
+    private boolean getBoolean(String path, boolean def) {
+        return plugin.getConfig().getBoolean(path, def);
+    }
+
+    private String getString(String path, String def) {
+        String v = plugin.getConfig().getString(path, def);
+        return v == null ? def : v;
+    }
+
+    // ---------------------------------------------------------------- boss base (공통)
+
+    public double bossBaseMaxHealth() {
+        return Math.max(1.0, getDouble("boss.base.max-health", 600.0));
+    }
+
+    public double bossBaseAttackDamage() {
+        return Math.max(0.0, getDouble("boss.base.attack-damage", 14.0));
+    }
+
+    public double bossBaseArmor() {
+        return Math.max(0.0, getDouble("boss.base.armor", 8.0));
+    }
+
+    public double bossBaseKnockbackResistance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("boss.base.knockback-resistance", 0.7)));
+    }
+
+    public double bossBaseMovementSpeed() {
+        return Math.max(0.05, getDouble("boss.base.movement-speed", 0.28));
+    }
+
+    public double bossBaseScale() {
+        return Math.max(0.5, Math.min(8.0, getDouble("boss.base.scale", 2.6)));
+    }
+
+    public double bossBaseFollowRange() {
+        return Math.max(8.0, getDouble("boss.base.follow-range", 48.0));
+    }
+
+    public double multiplierAtkFactor() {
+        return Math.max(0.0, Math.min(2.0, getDouble("boss.multiplier-atk-factor", 0.5)));
+    }
+
+    public double finalPhaseHpRatio() {
+        return Math.max(0.01, Math.min(0.99, getDouble("boss.final-phase-hp-ratio", 0.30)));
+    }
+
+    public double finalPhaseIntervalFactor() {
+        return Math.max(0.2, Math.min(1.5, getDouble("boss.final-phase-interval-factor", 0.7)));
+    }
+
+    public double finalRadiusFactor() {
+        return Math.max(1.0, Math.min(3.0, getDouble("boss.final-radius-factor", 1.35)));
+    }
+
+    public boolean bossbarEnabled() {
+        return getBoolean("boss.bossbar.enabled", true);
+    }
+
+    public double bossbarRange() {
+        return Math.max(8.0, getDouble("boss.bossbar.range", 64.0));
+    }
+
+    public int dropMaterialAmount() {
+        return Math.max(1, Math.min(64, getInt("boss.drop-material-amount", 1)));
+    }
+
+    // ---------------------------------------------------------------- patterns
+
+    public long patternIntervalTicks() {
+        return Math.max(20, Math.min(600, getInt("patterns.interval-ticks", 70)));
+    }
+
+    public long telegraphTicks() {
+        return Math.max(5, Math.min(200, getInt("patterns.telegraph-ticks", 30)));
+    }
+
+    public double damageMultiplier() {
+        return Math.max(0.0, getDouble("patterns.damage-multiplier", 1.0));
+    }
+
+    public double patternValue(String key, double def) {
+        return Math.max(0.0, getDouble("patterns.values." + key, def));
+    }
+
+    public double patternRadius(String key, double def) {
+        return Math.max(0.5, getDouble("patterns.radii." + key, def));
+    }
+
+    // ---------------------------------------------------------------- bosses.<id>
+
+    public EntityType bossEntity(BossType type) {
+        String raw = getString("bosses." + type.id() + ".entity", type.defaultEntity().name());
+        try {
+            EntityType parsed = EntityType.valueOf(raw == null ? type.defaultEntity().name()
+                    : raw.trim().toUpperCase(Locale.ROOT));
+            Class<? extends org.bukkit.entity.Entity> cls = parsed.getEntityClass();
+            if (cls != null && org.bukkit.entity.LivingEntity.class.isAssignableFrom(cls)) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 폴백
+        }
+        return type.defaultEntity();
+    }
+
+    public String bossName(BossType type) {
+        return getString("bosses." + type.id() + ".name",
+                "<bold>" + type.defaultName() + "</bold>");
+    }
+
+    public String bossBarTitle(BossType type) {
+        return getString("bosses." + type.id() + ".bar-title", bossName(type));
+    }
+
+    public BossBar.Color bossBarColor(BossType type) {
+        String raw = getString("bosses." + type.id() + ".bar-color", type.defaultBarColor().name());
+        try {
+            return BossBar.Color.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (RuntimeException ex) {
+            return type.defaultBarColor();
+        }
+    }
+
+    /** 보스 전용 재료 ID (materials.<id> 키). */
+    public String bossMaterialId(BossType type) {
+        return getString("bosses." + type.id() + ".material", type.defaultMaterialId())
+                .trim().toLowerCase(Locale.ROOT);
+    }
+
+    public List<String> bossBiomes(BossType type) {
+        List<String> list = new ArrayList<>();
+        for (String raw : plugin.getConfig().getStringList("bosses." + type.id() + ".biomes")) {
+            if (raw != null && !raw.isBlank()) {
+                list.add(raw.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        return list;
+    }
+
+    // ---------------------------------------------------------------- materials.<id>
+
+    public Material materialMaterial(String materialId) {
+        String raw = getString("materials." + materialId + ".material", "FIRE_CHARGE");
+        Material parsed = Material.matchMaterial(raw == null ? "" : raw.trim());
+        if (parsed == null || parsed.isAir()) {
+            parsed = Material.FIRE_CHARGE;
+        }
+        return parsed;
+    }
+
+    public String materialName(String materialId) {
+        return getString("materials." + materialId + ".name", "<bold>" + materialId + "</bold>");
+    }
+
+    public String materialModel(String materialId) {
+        return getString("materials." + materialId + ".model", "");
+    }
+
+    /** 재료 ID → 보스 (config {@code materials.<id>.boss} 우선, 없으면 기본 매핑). */
+    public BossType bossOfMaterialId(String materialId) {
+        String raw = getString("materials." + materialId + ".boss", "");
+        BossType byConfig = BossType.byIdOrNull(raw);
+        if (byConfig != null) {
+            return byConfig;
+        }
+        return BossType.byDefaultMaterialOrNull(materialId);
+    }
+
+    // ---------------------------------------------------------------- replace-awakening-stone
+
+    public boolean replaceAwakeningStone() {
+        return getBoolean("replace-awakening-stone", false);
+    }
+
+    // ---------------------------------------------------------------- field-boss
+
+    public boolean fieldEnabled() {
+        return getBoolean("field-boss.enabled", true);
+    }
+
+    public long fieldIntervalSeconds() {
+        return Math.max(1, getLong("field-boss.interval-seconds", 3600));
+    }
+
+    private long getLong(String path, long def) {
+        return plugin.getConfig().getLong(path, def);
+    }
+
+    public List<String> fieldAllowedWorlds() {
+        List<String> list = plugin.getConfig().getStringList("field-boss.allowed-worlds");
+        if (list == null || list.isEmpty()) {
+            list = List.of("Frontier");
+        }
+        return list;
+    }
+
+    public List<String> fieldForbiddenWorlds() {
+        List<String> list = plugin.getConfig().getStringList("field-boss.forbidden-worlds");
+        if (list == null || list.isEmpty()) {
+            list = List.of("Homestead");
+        }
+        return list;
+    }
+
+    public int fieldMaxActive() {
+        return Math.max(1, Math.min(16, getInt("field-boss.max-active", 1)));
+    }
+
+    public double fieldNearbyRadius() {
+        return Math.max(4.0, getDouble("field-boss.nearby-radius", 64.0));
+    }
+
+    public boolean fieldRequireNearbyPlayer() {
+        return getBoolean("field-boss.require-nearby-player", true);
+    }
+
+    public double fieldMinDistance() {
+        return Math.max(4.0, getDouble("field-boss.min-distance", 24.0));
+    }
+
+    public double fieldMaxDistance() {
+        return Math.max(fieldMinDistance(), getDouble("field-boss.max-distance", 48.0));
+    }
+
+    public boolean fieldFallbackRandom() {
+        return getBoolean("field-boss.fallback-random", true);
+    }
+
+    public double fieldStormWeightMultiplier() {
+        return Math.max(1.0, getDouble("field-boss.storm-weight-multiplier", 2.0));
+    }
+
+    public double fieldThunderWeightMultiplier() {
+        return Math.max(1.0, getDouble("field-boss.thunder-weight-multiplier", 3.0));
+    }
+
+    public double fieldMultiplier() {
+        return Math.max(0.1, Math.min(50.0, getDouble("field-boss.multiplier", 1.0)));
+    }
+
+    public boolean fieldAnnounce() {
+        return getBoolean("field-boss.announce", true);
+    }
+
+    public boolean fieldAnnounceCoordinates() {
+        return getBoolean("field-boss.announce-coordinates", true);
+    }
+}

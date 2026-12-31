@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.13.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.14.0 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.7.2**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -12,7 +12,7 @@
 
 버전별 상세 패치 요약·config 변경 키·마이그레이션·자동 검증 결과는 [`roy-rpg/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다. (`config.yml` 변경 키 이력도 그곳 부록에 있습니다.)
 
-- **현재 버전**: `0.13.0`
+- **현재 버전**: `0.14.0`
 
 ---
 
@@ -85,11 +85,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.7.4.jar, roy-rpg/build/libs/RoyRPG-0.13.0.jar
+# 결과: roy-core/build/libs/RoyCore-1.7.4.jar, roy-rpg/build/libs/RoyRPG-0.14.0.jar, roy-mob/build/libs/RoyMob-0.1.0.jar (0.14.0 softdepend)
 ```
 
-- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.7.2` 동반 설치(`plugin.yml` `depend: [RoyCore]`).
-- 서버 `plugins/`에 `RoyCore-1.7.4.jar` + `RoyRPG-0.13.0.jar`를 함께 넣고 재시작합니다.
+- 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.7.2+` 동반 설치(`plugin.yml` `depend: [RoyCore]` · `softdepend: [RoyMob]`).
+- 서버 `plugins/`에 `RoyCore-1.7.4.jar` + `RoyRPG-0.14.0.jar`(+ 선택 `RoyMob-0.1.0.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 100`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -104,7 +104,8 @@
 | `/royrpg toggle` | **0.2.1** F 커맨드 체인 스킬 모드 ON/OFF (`f_chain` 모드 전용) |
 | `/royrpg info` | 버전·구현 범위·DB 테이블·캐시 상태 |
 | **`/royrpg ego codex`** (탭 완성 · 별칭 `도감`) | **0.13.0** 에고 무기 도감 GUI — config 활성 무기 자동 순회(tier0 `item_model` 아이콘) · 착용 조건(Lv)·사거리·기본/5강 공격력·공속·패시브·좌/우클릭(빙월궁은 Shift+좌클릭) 스킬명·설명·쿨타임·각성 효과. 아이콘 클릭 → t0/t1/t2 외형 미리보기(뒤로가기 포함). 일반 플레이어도 사용 가능(대장장이 GUI 49번 📖 버튼과 동일) |
-| **`/royrpg test`** | **0.13.0** OP(또는 `royrpg.admin`) 전용 원클릭 테스트 패널 — 에고 5종 0강/5강 지급(10~14 · 19~23) · 에고 스킬 쿨타임 초기화(28) · 각성석 10개(30) · 에고 재료 10개(32) · 무한의 탑 입장권 5장(34) · 현재 월드 낮/밤(38) · 맑음/비(40) · 내 구역 경계 미리보기(42, RoyCore `showBoundary`) · 닫기(49). 일반 유저는 차단 메시지 |
+| **`/royrpg test`** | OP(또는 `royrpg.admin`) 전용 원클릭 테스트 패널 — **0.13.0**: 에고 5종 0강/5강 지급(10~14 · 19~23) · 에고 스킬 쿨타임 초기화(28) · 각성석 10개(30) · 에고 재료 10개(32) · 무한의 탑 입장권 5장(34) · 현재 월드 낮/밤(38) · 맑음/비(40) · 내 구역 경계 미리보기(42, RoyCore `showBoundary`) · 닫기(49). **0.14.0 추가**: **36번 `🎟 에고 무기 선택 교환권 1장 지급`** · **44번 `👹 보스 테스트 (소환/제거)`** → 27칸 서브페이지(10~13 보스 4종 `ignis·gigantos·ragnar·nivea` 즉시 소환 · 15 활성 보스 일괄 제거 · 18 돌아가기 · 22 닫기, RoyMob 미설치 시 안내). 일반 유저는 차단 메시지 |
+| **`/royrpg ego claim`** | **0.14.0** 일반 플레이어 명령 — RoyCore 대기 보관함(인벤토리가 가득 차 넘친 보상)을 인벤토리로 수령 · `ego give <플레이어> ticket [수량]`으로 선택 교환권 지급(admin) |
 | `/royrpg reload` | config 재로드 + HUD 갱신 주기 재적용 (admin) |
 | `/royrpg givebook <플레이어> <인챈트id\|이름> [수량]` | 특수 인챈트 북 지급 (admin). 수량만큼 ENCHANTED_BOOK 단품 지급 |
 | `/royrpg xp <플레이어> <weapon\|job> <계열\|직업> <수치>` | XP 지급 (admin) |
@@ -122,10 +123,14 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 18`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 19`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
+| **`tower.boss.enabled`** | `true` | **0.14.0** RoyMob 설치 시 5층 단위 BOSS 층을 RoyMob 보스 4종 랜덤(동급 스펙 × 층수 공통 배율)으로 소환. false 또는 RoyMob 미설치면 기존 바닐라 보스 |
+| **`tower.boss.reward-awakening-stone` / `reward-boss-material`** | `1` / `1` | **0.14.0** 5층 단위 보스 클리어 시 참여 파티원 전원에게 개인별 각성석·해당 보스 전용 강화재료 |
+| **`tower.boss.floor-10-first-clear-ticket`** | `1` | **0.14.0** 10층 최초 1회 클리어(플레이어별 영구 · DB `royrpg_tower_milestones.milestone=floor_10_ego_ticket`)에만 `에고 무기 선택 교환권` 지급. 재도전 시에는 각성석+전용 재료만 |
+| **`ego.items.select_ticket`** | `PAPER` · `🎟 에고 무기 선택 교환권` · model `""` | **0.14.0** 선택 교환권 아이템 정의(우클릭 → 활성 에고 무기 5종 선택 GUI → 1장 소모 + 1자루 지급) |
 | `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 (0.5.0부터 RoyCore 등록 마을 반경도 함께 적용) |
 | **`party.persist`** | `true` | **0.6.0** 파티 DB 저장(재시작·재접속 유지). false면 파티를 저장하지 않고 기동 시 정리 |
 | **`party.max-size`** | `4` | **0.6.0** 파티 최대 인원(1~8) |
@@ -221,11 +226,22 @@
 | **`royrpg_party_members`** | **0.6.0** `party_id`, `uuid` PK, `joined_at` — 한 플레이어는 파티 1개에만 속함 |
 | **`royrpg_bounties`** | **0.7.0** `uuid` PK → `quest_day`, `mob_uuid`, `world`, `x`, `y`, `z`, `label`, `active` — 플레이어별 활성 현상수배 1건(재시작·재접속 유지) |
 | **`royrpg_special_coins`** | **0.7.0** `(player_uuid, day)` PK → `coins` — 정예 처치 출석 코인 일일 캡(`special.max-daily-coins: 6`, 보조직업 캡과 분리) |
+| **`royrpg_tower_milestones`** | **0.14.0** `(player_uuid, milestone)` PK → `claimed_at` — 무한의 탑 마일스톤 최초 1회 영구 기록. `milestone = floor_10_ego_ticket`(10층 최초 클리어 → 에고 무기 선택 교환권 1장). `/royrpg reset <플레이어> tower` 시 함께 삭제 |
 
 > `royrpg_player_settings`는 0.4.0의 `sidebar`·`xp_bar`에 0.5.1 `sb_job`·`sb_skill`·`sb_coins`·`sb_quests`, 0.6.0 `sb_party`까지 자동 컬럼 마이그레이션(`PRAGMA table_info` + `ALTER TABLE ADD COLUMN ... DEFAULT 1`)을 거치고, **0.7.0** `skill_mode`(스킬 모드 마지막 저장값, `DEFAULT 0`=OFF)가 추가됩니다 — 기존 행은 그대로 유지.
 
 - RoyCore의 `DatabaseManager` 연결을 공유합니다. 무기 숙련도 XP는 30초마다 묶어서 저장하고, 종료·퇴장 시 즉시 저장합니다.
 - 0.2.0·0.2.1에서 DB 스키마 변경은 없습니다. 선택 스킬 슬롯·F 체인 스킬 모드/대기 상태는 메모리 상태입니다(재접속 시 선택 슬롯 `FIRST`, 스킬 모드는 `skills.f-chain.default-enabled`).
+
+---
+
+### 0.14.0 RoyMob 연동 · 에고 무기 선택 교환권
+
+- **무한의 탑 5층 단위(5·10·15…층) BOSS**: `RoyMob` 설치 + `tower.boss.enabled` 이면 보스 4종(`ignis`·`gigantos`·`ragnar`·`nivea`) 중 랜덤 1종을 소환합니다. 스탯은 동급 기본 스펙(HP 600 · 공격력 14 · 스케일 2.6 · 방어 8)에 **공통 배율** = `min(tower.max-hp-multiplier, 1 + (floor-1) × tower.hp-per-floor) × tower.party-hp-multiplier(인원)` — HP는 바닐라 `MAX_HEALTH` 상한 1024로 고정, 공격력은 `14 × (1 + (배율-1) × 0.5)`. 보스 엔티티에 탑 표식(`roymc:tower_mob = sessionId`)을 붙여 기존 `TowerListener`가 처치를 처리합니다.
+- **보상**: 클리어 시 참여 파티원 **전원에게 개인별** 각성석 1개 + 해당 보스 전용 강화재료 1개(`RoyCore` `AttendanceService.grantItemsSafely` — 인벤 가득 차면 대기 보관함 → `/royrpg ego claim`). **10층 최초 1회 클리어**인 플레이어에게만 `에고 무기 선택 교환권` 1장(DB `royrpg_tower_milestones(player_uuid, milestone, claimed_at)` · `INSERT OR IGNORE` 원자 기록 · 재도전/이미 수령 시 각성석+전용 재료만). 기존 `tower.first-clear` 보상은 그대로 유지.
+- **`에고 무기 선택 교환권`**: 우클릭 → 27칸 선택 GUI(`config` 활성 에고 무기 자동 순회, 11~15번) → 클릭 즉시 교환권 1장 소모 + 해당 무기 1자루(0강 · 미귀속) 지급. 교환권 없음/비활성 무기는 거부 메시지.
+- **전용 재료 강화 대체**: `RoyMob` `config.yml`의 `replace-awakening-stone`(기본 `false`, 각성석과 병행). `true` 이면 강화 모루·`EgoService.enhance`에서 해당 무기의 보스 재료를 각성석 대신 소모 가능(다른 무기 재료·갓이터는 불가).
+- **DB**: `royrpg_tower_milestones`(20개 테이블) — 기존 `royrpg_tower_first_clear(player_uuid, floor, cleared_at)`와 별개.
 
 ---
 

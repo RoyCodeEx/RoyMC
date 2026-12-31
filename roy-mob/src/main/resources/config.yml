@@ -1,0 +1,223 @@
+# ============================================================
+#  RoyMob 0.1.0 설정 (Paper 26.3 / Java 25)
+#  - 4번째 모듈: 필드 보스 4종 · 전용 강화재료 4종 · RoyRPG 무한의 탑 5/10층 연동
+#  - 보스 4종은 "동급 기본 스펙"입니다. 무기별 계급(HP·공격력 차등)을 두지 않으며,
+#      층수/난이도 배율(multiplier)만 공통 적용합니다:
+#        HP = boss.base.max-health × multiplier
+#        공격력 = boss.base.attack-damage × (1 + (multiplier - 1) × multiplier-atk-factor)
+#  - 지형 영구 파괴/변경/화재는 절대 하지 않습니다.
+#      낙뢰는 strikeLightningEffect(연출 전용) · 붕괴/빙결은 파티클/임시 연출만
+#      · 낙하 암석(FallingBlock)은 착지 직전 취소(EntityChangeBlockEvent cancel)되어 블록을 남기지 않습니다.
+#  - `replace-awakening-stone` (기본 false)
+#      false: 기존 각성석 강화와 병행 — 전용 강화재료 4종은 보상/수집 아이템으로 공존
+#      true : 각 무기의 전용 강화재료로 각성석을 대체 가능
+#             (적염도=염화의 핵 · 진천=거신의 심장 · 천뢰부=뇌신의 정수 · 빙월궁=빙결의 결정 · 갓이터=재료 없음 → 각성석 유지)
+#  - RoyCore · RoyRPG · RoyVisual 은 softdepend(선택 연동)입니다. 없어도 단독 동작합니다.
+# ============================================================
+config-version: 1
+
+# ------------------------------------------------------------
+# 보스 공통 기본 스펙 (4종 동급)
+# ------------------------------------------------------------
+boss:
+  base:
+    # 바닐라 MAX_HEALTH 속성 상한은 1024 — 배율을 곱한 결과가 1024를 넘으면 1024로 고정됩니다.
+    max-health: 600.0
+    attack-damage: 14.0
+    armor: 8.0
+    knockback-resistance: 0.7
+    movement-speed: 0.28
+    scale: 2.6
+    follow-range: 48.0
+  # 배율(multiplier) 공통 적용 — 공격력 배율 = 1 + (multiplier - 1) × 이 값
+  multiplier-atk-factor: 0.5
+  # 최종 페이즈 진입 체력 비율 (HP ≤ 30%)
+  final-phase-hp-ratio: 0.30
+  # 최종 페이즈에서 패턴 주기 감소 배율 (기간토스 "공격 속도 증가" 포함 4종 공통)
+  final-phase-interval-factor: 0.7
+  # 이그니스 최종 페이즈 "공격 범위 증가" 배율
+  final-radius-factor: 1.35
+  bossbar:
+    enabled: true
+    range: 64.0
+  # 필드/명령 소환 보스 처치 시 떨어지는 전용 재료 수
+  # (무한의 탑 보스는 RoyRPG가 파티원 전원에게 개인별 지급 — 여기서는 중복 지급하지 않음)
+  drop-material-amount: 1
+
+# ------------------------------------------------------------
+# 패턴 수치 (4종 공통 기준값 · 보스별 동급)
+# ------------------------------------------------------------
+patterns:
+  # 패턴 발동 주기 (틱 · 20틱 = 1초)
+  interval-ticks: 70
+  # 장판 예고 시간 (틱)
+  telegraph-ticks: 30
+  # 패턴 피해 공통 배율
+  damage-multiplier: 1.0
+  values:
+    flame-wave-damage: 8.0
+    eruption-damage: 5.0
+    inferno-damage: 10.0
+    ground-slam-damage: 10.0
+    rock-throw-damage: 7.0
+    quake-damage: 7.0
+    chain-lightning-damage: 7.0
+    thunder-field-damage: 9.0
+    storm-damage: 4.0
+    ice-spear-damage: 6.0
+    freeze-zone-damage: 5.0
+    blizzard-damage: 3.0
+  radii:
+    flame-wave: 6.0
+    eruption: 3.5
+    inferno: 8.0
+    ground-slam: 5.0
+    rock-throw: 3.0
+    quake: 7.0
+    thunder-field: 4.0
+    storm: 8.0
+    freeze-zone: 4.0
+    blizzard: 7.0
+
+# ------------------------------------------------------------
+# 보스 4종 정의 (스펙은 위 boss.base 공통 · 여기에는 외형/이름/재료/바이옴만)
+# ------------------------------------------------------------
+bosses:
+  ignis:
+    entity: WITHER_SKELETON
+    name: "<gradient:#f97316:#dc2626><bold>염화의 군주 이그니스</bold></gradient>"
+    bar-title: "<gradient:#f97316:#dc2626>🔥 염화의 군주 이그니스</gradient>"
+    bar-color: RED
+    material: ember_core
+    # 네더/배드랜드/사막·용암 지대
+    biomes: [nether_wastes, soul_sand_valley, crimson_forest, warped_forest, basalt_deltas,
+             badlands, eroded_badlands, wooded_badlands, desert, savanna, savanna_plateau, windswept_savanna]
+  gigantos:
+    entity: IRON_GOLEM
+    name: "<gradient:#d6b25e:#8b6b2e><bold>대지의 거신 기간토스</bold></gradient>"
+    bar-title: "<gradient:#d6b25e:#8b6b2e>⛰ 대지의 거신 기간토스</gradient>"
+    bar-color: YELLOW
+    material: colossus_heart
+    # 산악/고지대/동굴 계열
+    biomes: [jagged_peaks, frozen_peaks, stony_peaks, meadow, grove, windswept_hills, windswept_gravelly_hills,
+             windswept_forest, stony_shore, dripstone_caves, lush_caves, deep_dark, cherry_grove,
+             taiga, old_growth_pine_taiga, old_growth_spruce_taiga]
+  ragnar:
+    entity: VINDICATOR
+    name: "<gradient:#7dd3fc:#1d4ed8><bold>뇌신 라그나르</bold></gradient>"
+    bar-title: "<gradient:#7dd3fc:#1d4ed8>⚡ 뇌신 라그나르</gradient>"
+    bar-color: BLUE
+    material: storm_essence
+    # 평원/고원 (폭풍·비 올 때 가중치 상승)
+    biomes: [plains, sunflower_plains, meadow, savanna, savanna_plateau, windswept_savanna, cherry_grove]
+  nivea:
+    entity: STRAY
+    name: "<gradient:#e0f2fe:#38bdf8><bold>설원의 여왕 니베아</bold></gradient>"
+    bar-title: "<gradient:#e0f2fe:#38bdf8>❄ 설원의 여왕 니베아</gradient>"
+    bar-color: WHITE
+    material: frost_crystal
+    # 설원/빙하/얼음 계열
+    biomes: [snowy_plains, snowy_taiga, ice_spikes, frozen_river, frozen_ocean, deep_frozen_ocean,
+             snowy_beach, frozen_peaks, jagged_peaks, snowy_slopes, grove]
+
+# ------------------------------------------------------------
+# 전용 강화재료 4종 (PDC roymc:mob_material = 재료 ID · item_model = roymc:<model>)
+#   리소스팩 v2.3.0: items/<model>.json → models/item/mob/<model>.json → textures/item/mob/<model>.png
+# ------------------------------------------------------------
+materials:
+  ember_core:
+    boss: ignis
+    material: "FIRE_CHARGE"
+    name: "<gradient:#ffb347:#e11d48><bold>🔥 염화의 핵</bold></gradient>"
+    model: "roymc:ember_core"
+  colossus_heart:
+    boss: gigantos
+    material: "HEART_OF_THE_SEA"
+    name: "<gradient:#d6b25e:#6b7280><bold>🪨 거신의 심장</bold></gradient>"
+    model: "roymc:colossus_heart"
+  storm_essence:
+    boss: ragnar
+    material: "PRISMARINE_CRYSTALS"
+    name: "<gradient:#bae6fd:#2563eb><bold>⚡ 뇌신의 정수</bold></gradient>"
+    model: "roymc:storm_essence"
+  frost_crystal:
+    boss: nivea
+    material: "PRISMARINE_SHARD"
+    name: "<gradient:#ffffff:#38bdf8><bold>❄ 빙결의 결정</bold></gradient>"
+    model: "roymc:frost_crystal"
+
+# ------------------------------------------------------------
+# 각성석 대체 스위치 (기본 false — 기존 각성석과 병행)
+# ------------------------------------------------------------
+replace-awakening-stone: false
+
+# ------------------------------------------------------------
+# Frontier 필드 보스 스폰
+#  - allowed-worlds 에 있고 forbidden-worlds 에 없는 월드에서만 스폰합니다.
+#  - Homestead 는 절대 금지(forbidden-worlds 우선).
+#  - interval-seconds 마다 1회 시도 · 근처 플레이어가 있을 때만 활성 · max-active 상한.
+#  - 월드/바이옴에 맞는 보스를 가중치로 고르고, 매칭 바이옴이 없으면 fallback-random 으로 1종 선택.
+# ------------------------------------------------------------
+field-boss:
+  enabled: true
+  interval-seconds: 3600
+  allowed-worlds: [Frontier]
+  forbidden-worlds: [Homestead]
+  # 동시 활성 필드 보스 상한 (렉 방지)
+  max-active: 1
+  # 플레이어 주변 이 반경 안의 플레이어가 있을 때만 시도 (근처 플레이어 기준)
+  nearby-radius: 64.0
+  # 주변에 플레이어가 없으면 스폰하지 않음
+  require-nearby-player: true
+  # 플레이어로부터 스폰 거리 (블록)
+  min-distance: 24.0
+  max-distance: 48.0
+  # 매칭 바이옴이 없거나 플레이어가 없을 때 랜덤 1종 (fallback)
+  fallback-random: true
+  # 폭풍(비) / 천둥번개 일 때 라그나르 가중치 배율
+  storm-weight-multiplier: 2.0
+  thunder-weight-multiplier: 3.0
+  # 필드 보스 기본 배율
+  multiplier: 1.0
+  # 서버 전체 알림 + 좌표 힌트
+  announce: true
+  # 알림에 좌표를 정확히 표시할지 (false면 "부근" 힌트만)
+  announce-coordinates: true
+
+debug: false
+
+# ------------------------------------------------------------
+# 메시지 (MiniMessage)
+# ------------------------------------------------------------
+messages:
+  prefix: "<gradient:#f97316:#7c3aed><bold>RoyMob</bold></gradient> <dark_gray>»</dark_gray> "
+  no-permission: "<red>권한이 없습니다.</red>"
+  player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
+  unknown-command: "<yellow>/roymob <spawn <ignis|gigantos|ragnar|nivea> [배율]|clear|list|gui|info></yellow>"
+  spawn-usage: "<yellow>/roymob spawn <ignis|gigantos|ragnar|nivea> [배율]</yellow> <gray>(예: /roymob spawn ignis 1.5)</gray>"
+  spawn-unknown-boss: "<red>알 수 없는 보스입니다.</red> <gray>가능: ignis, gigantos, ragnar, nivea</gray>"
+  spawn-success: "<green>{boss}</green> <gray>소환 완료</gray> <dark_gray>·</dark_gray> <white>{world} {x}, {y}, {z}</white> <gray>(배율 {multiplier})</gray>"
+  spawn-failed: "<red>{boss} 소환에 실패했습니다.</red> <gray>(서버 로그를 확인하세요)</gray>"
+  clear-success: "<green>활성 보스 {count}마리를 제거했습니다.</green>"
+  clear-none: "<gray>활성 보스가 없습니다.</gray>"
+  list-header: "<gold><bold>👹 활성 보스 {count}마리</bold></gold>"
+  list-empty: "<gray>활성 보스가 없습니다.</gray>"
+  list-entry: "<gray>· <white>{boss}</white> <dark_gray>({id})</dark_gray> · {world} {x}, {y}, {z} · HP <yellow>{hp}/{max_hp}</yellow> · {phase} · 출처 <white>{source}</white></gray>"
+  phase-final: "<red>최종 페이즈</red>"
+  phase-normal: "<gray>일반</gray>"
+  final-phase: "<red><bold>⚠ {boss} — 최종 페이즈!</bold></red> <gray>HP 30% 이하 · 패턴이 강화됩니다.</gray>"
+  boss-defeated: "<gold><bold>☠ {boss}</bold> 처치 완료!</gold> <gray>({player})</gray>"
+  field-boss-spawn: "<gradient:#ef4444:#f59e0b><bold>👹 필드 보스 출현!</bold></gradient> <white>{boss}</white> <gray>— {world} {x}, {z} 부근</gray>"
+  field-boss-spawn-hint: "<gradient:#ef4444:#f59e0b><bold>👹 필드 보스 출현!</bold></gradient> <white>{boss}</white> <gray>— {world} 어딘가 (좌표 힌트: {hint})</gray>"
+  field-boss-spawn-log: "필드 보스 스폰: {boss} world={world} x={x} y={y} z={z} biome={biome}"
+  field-boss-skipped-max: "필드 보스 상한(max-active={max})에 도달해 이번 주기는 건너뜁니다."
+  gui-title: "<gradient:#ef4444:#f59e0b><bold>👹 RoyMob 보스 테스트</bold></gradient>"
+  gui-info-name: "<gradient:#ef4444:#f59e0b><bold>👹 RoyMob 보스 테스트</bold></gradient>"
+  gui-spawn-hint: "<yellow>▶ 클릭: 즉시 소환</yellow>"
+  gui-clear-name: "<red><bold>🗑 활성 보스 일괄 제거</bold></red>"
+  gui-clear-hint: "<yellow>▶ 클릭: 활성 보스 전부 제거</yellow>"
+  gui-close-name: "<gray>닫기</gray>"
+  gui-material-hint: "<gray>전용 강화재료 4종 아이콘 미리보기</gray>"
+  info-header: "<gradient:#ef4444:#f59e0b><bold>👹 RoyMob</bold></gradient> <gray>v{version}</gray>"
+  info-line: "<gray>· 보스 <white>{bosses}</white> · 활성 <white>{active}</white>마리 · 필드스폰 <white>{field}</white> (<white>{worlds}</white>, 금지 <white>{forbidden}</white>, 주기 <white>{interval}초</white>, 상한 <white>{max}</white>) · 각성석 대체 <white>{replace}</white> · 기본 HP <white>{hp}</white> · 공격력 <white>{atk}</white> · 스케일 <white>{scale}</white></gray>"
+  info-materials: "<gray>· 재료: {materials}</gray>"

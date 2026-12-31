@@ -12,6 +12,7 @@ import com.roy.royrpg.ego.EgoItemFactory;
 import com.roy.royrpg.ego.EgoService;
 import com.roy.royrpg.enchants.SpecialEnchant;
 import com.roy.royrpg.job.JobService;
+import com.roy.royrpg.mob.RoyMobHook;
 import com.roy.royrpg.party.PartyService;
 import com.roy.royrpg.util.ConfigFileEditor;
 import com.roy.royrpg.util.Msg;
@@ -89,6 +90,9 @@ public final class TowerService {
     /** 층 사이클 1세트 크기 (5층마다 쉼터·보스). */
     public static final int FLOORS_PER_SET = 5;
 
+    /** 0.14.0: 10층 최초 1회 클리어 마일스톤 키 (DB royrpg_tower_milestones.milestone) — 에고 무기 선택 교환권. */
+    public static final String MILESTONE_FLOOR10_TICKET = "floor_10_ego_ticket";
+
     /** 입장 결과. */
     public enum StartOutcome {
         STARTED,
@@ -142,6 +146,8 @@ public final class TowerService {
         private Location roomOrigin;
         private boolean floorClearedHandled;
         private boolean finished;
+        /** 0.14.0: 이번 BOSS 층에 RoyMob 으로 소환한 보스 ID (ignis | gigantos | ragnar | nivea · 바닐라 폴백이면 null). */
+        private String currentBossId;
 
         private TowerSession(UUID sessionId, boolean party, String partyId, String modeLabel, UUID initiatorId,
                              int startFloor, int bestBeforeRun) {
@@ -258,6 +264,11 @@ public final class TowerService {
 
         public MobTier mobTier(UUID mobId) {
             return mobTiers.get(mobId);
+        }
+
+        /** 0.14.0: 이번 BOSS 층의 RoyMob 보스 ID (없으면 null). */
+        public String currentBossId() {
+            return currentBossId;
         }
     }
 
@@ -884,6 +895,7 @@ public final class TowerService {
         session.bounds = bounds;
         session.roomOrigin = origin.clone();
         session.floorClearedHandled = TYPE_REST.equals(floorType);
+        session.currentBossId = null;
 
         // 참가자 배치
         Location spawn = bounds.spawnLocation(world);
@@ -917,6 +929,23 @@ public final class TowerService {
             return;
         }
 
+        // 0.14.0: 5층 단위 BOSS 층 — RoyMob(softdepend) 설치 시 보스 4종 중 랜덤 1종 소환 (동급 스펙 × 층수 공통 배율)
+        if (TYPE_BOSS.equals(floorType) && floor % FLOORS_PER_SET == 0
+                && plugin.rpgConfig().towerBossEnabled() && RoyMobHook.available()) {
+            UUID royMobBoss = spawnRoyMobBoss(session, bounds, world, floor);
+            if (royMobBoss != null) {
+                session.floorEnemyTotal = 1;
+                broadcast(session, "tower-floor-boss", Map.of(
+                        "floor", String.valueOf(floor),
+                        "type", floorType,
+                        "theme", theme,
+                        "enemies", "1"));
+                Bukkit.getPluginManager().callEvent(new RoyTowerFloorEvent(
+                        onlinePlayers(session), floor, floorType, theme, 1, false));
+                return;
+            }
+            // 소환 실패 → 아래 기존 바닐라 보스 폴백으로 계속 진행
+        }
         List<MobSpec> specs = planMobs(session, floorType, theme, floor);
         session.floorEnemyTotal = specs.size();
         for (MobSpec spec : specs) {
@@ -1027,6 +1056,58 @@ public final class TowerService {
     // ------------------------------------------------------------------
     // 몹 계획 / 스폰
     // ------------------------------------------------------------------
+
+    // ------------------------------------------------------------------
+    // 0.14.0 RoyMob 보스 연동 (5층 단위 BOSS 층)
+    // ------------------------------------------------------------------
+
+    /** 층수/파티 인원 공통 배율 — 보스 4종 모두 같은 배율을 적용합니다(무기별 계급 없음). */
+    public double towerBossMultiplier(TowerSession session, int floor) {
+        RpgConfig cfg = plugin.rpgConfig();
+        double hpMult = Math.min(cfg.towerMaxHpMultiplier(), 1.0 + Math.max(0, floor - 1) * cfg.towerHpPerFloor());
+        int members = session == null ? 1 : Math.max(1, session.participants.size());
+        hpMult *= cfg.towerPartyHpMultiplier(members);
+        return Math.max(0.1, hpMult);
+    }
+
+    /**
+     * BOSS 층에 RoyMob 보스 1마리를 소환하고 탑 몹으로 등록합니다.
+     * 실패하면 null → 호출부가 기존 바닐라 보스로 폴백합니다.
+     */
+    private UUID spawnRoyMobBoss(TowerSession session, TowerRoomBuilder.RoomBounds bounds, World world, int floor) {
+        String bossId = RoyMobHook.randomBossId();
+        if (bossId == null) {
+            return null;
+        }
+        Location spawnLoc = findMobSpawnLocation(bounds, world);
+        if (spawnLoc == null) {
+            spawnLoc = bounds.spawnLocation(world).clone().add(3.0, 0.0, 3.0);
+        }
+        double multiplier = towerBossMultiplier(session, floor);
+        UUID uuid = RoyMobHook.spawnBoss(bossId, spawnLoc, multiplier, "tower", false);
+        if (uuid == null) {
+            plugin.getLogger().warning("무한의 탑 " + floor + "층 RoyMob 보스(" + bossId + ") 소환 실패 — 바닐라 보스로 폴백");
+            return null;
+        }
+        Entity entity = Bukkit.getEntity(uuid);
+        if (!(entity instanceof LivingEntity living)) {
+            return null;
+        }
+        try {
+            // 탑 몹 표식 — 사망 시 TowerListener(EntityDeathEvent) → onTowerMobDeath → 층 클리어·보상
+            living.getPersistentDataContainer().set(TowerItemFactory.PDC_TOWER_MOB, PersistentDataType.STRING,
+                    session.sessionId.toString());
+            living.setPersistent(true);
+        } catch (RuntimeException ignored) {
+            // PDC 실패해도 세션 목록 추적으로 진행
+        }
+        session.currentBossId = bossId;
+        session.aliveMobs.add(uuid);
+        session.mobTiers.put(uuid, MobTier.BOSS);
+        plugin.getLogger().info("무한의 탑 " + floor + "층 RoyMob 보스 소환: " + bossId + " 배율=" + multiplier
+                + " sessionId=" + session.sessionId);
+        return uuid;
+    }
 
     private List<MobSpec> planMobs(TowerSession session, String floorType, String theme, int floor) {
         RpgConfig cfg = plugin.rpgConfig();
@@ -1332,6 +1413,7 @@ public final class TowerService {
                 Msg.send(player, plugin, "tower-coin-capped", Map.of("cap", String.valueOf(coinCap)));
             }
             grantFirstClearBonus(session, player, floor);
+            grantRoyMobBossRewards(session, player, floor);
             try {
                 player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.8F, 1.2F);
             } catch (RuntimeException ignored) {
@@ -1339,6 +1421,111 @@ public final class TowerService {
             }
         }
         beginFloor(session, floor + 1);
+    }
+
+    /**
+     * 0.14.0: RoyMob 보스로 클리어한 BOSS 층 보상.
+     *  - 모든 5층 단위(floor % 5 == 0): 참여 파티원 전원에게 개인별 각성석 1개 + 해당 보스 전용 강화재료 1개 확정 지급.
+     *  - 10층 최초 1회 클리어(플레이어별 영구 · DB royrpg_tower_milestones): 에고 무기 선택 교환권 1장.
+     *    이미 받은 플레이어/재도전 시에는 5층과 동일하게 각성석 + 전용 재료만 지급됩니다.
+     * 인벤토리가 가득 차도 RoyCore 대기 보관함(grantItemsSafely)으로 넘어가 분실되지 않으며 /royrpg ego claim 으로 수령합니다.
+     */
+    private void grantRoyMobBossRewards(TowerSession session, Player player, int floor) {
+        if (player == null || floor <= 0 || floor % FLOORS_PER_SET != 0) {
+            return;
+        }
+        if (!RoyMobHook.available()) {
+            return;
+        }
+        String bossId = session.currentBossId;
+        RpgConfig cfg = plugin.rpgConfig();
+        if (bossId == null || !cfg.towerBossEnabled()) {
+            return;
+        }
+        EgoService ego = plugin.egoService();
+        if (ego == null) {
+            return;
+        }
+        List<ItemStack> rewards = new ArrayList<>();
+        int stones = cfg.towerBossStoneReward();
+        if (stones > 0) {
+            rewards.addAll(ego.items().createItemStacks(EgoItemFactory.ITEM_STONE, stones));
+        }
+        int mats = cfg.towerBossMaterialReward();
+        ItemStack material = mats > 0 ? RoyMobHook.createMaterial(bossId, mats) : null;
+        if (material != null) {
+            rewards.add(material);
+        }
+        if (!rewards.isEmpty()) {
+            grantSafely(player, rewards, "royrpg:tower:boss-clear");
+            Msg.send(player, plugin, "tower-boss-reward", Map.of(
+                    "floor", String.valueOf(floor),
+                    "boss", RoyMobHook.bossPlainName(bossId),
+                    "stone", String.valueOf(stones),
+                    "material", material == null ? "-" : RoyMobHook.materialPlainName(bossId),
+                    "material_amount", String.valueOf(material == null ? 0 : mats)));
+        }
+        if (floor == 10) {
+            int ticketAmount = cfg.towerFloor10TicketAmount();
+            if (ticketAmount <= 0) {
+                return;
+            }
+            if (plugin.database().claimTowerMilestone(player.getUniqueId(), MILESTONE_FLOOR10_TICKET)) {
+                List<ItemStack> tickets = ego.items().createSelectTicketStacks(ticketAmount);
+                grantSafely(player, tickets, "royrpg:tower:floor10-ticket");
+                Msg.send(player, plugin, "tower-boss-ticket", Map.of(
+                        "floor", "10",
+                        "item", ego.items().itemPlainName(EgoItemFactory.ITEM_SELECT_TICKET),
+                        "amount", String.valueOf(ticketAmount)));
+                try {
+                    player.playSound(player.getLocation(), org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.2F);
+                } catch (RuntimeException ignored) {
+                    // 무시
+                }
+            } else {
+                Msg.send(player, plugin, "tower-boss-ticket-already", Map.of());
+            }
+        }
+    }
+
+    /** 아이템 안전 지급 — RoyCore 대기 보관함(grantItemsSafely) 우선, 없으면 인벤토리 → 남으면 발밑 드랍(분실 방지). */
+    private void grantSafely(Player player, List<ItemStack> items, String source) {
+        if (player == null || items == null || items.isEmpty()) {
+            return;
+        }
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        if (core != null && core.getAttendanceService() != null) {
+            try {
+                if (core.getAttendanceService().grantItemsSafely(player, items, source)) {
+                    return;
+                }
+            } catch (RuntimeException ignored) {
+                // 아래 폴백
+            }
+        }
+        List<ItemStack> leftovers = new ArrayList<>();
+        for (ItemStack item : items) {
+            if (item == null || item.getType().isAir() || item.getAmount() <= 0) {
+                continue;
+            }
+            try {
+                Map<Integer, ItemStack> left = player.getInventory().addItem(item);
+                if (left != null) {
+                    leftovers.addAll(left.values());
+                }
+            } catch (RuntimeException ex) {
+                leftovers.add(item);
+            }
+        }
+        for (ItemStack rest : leftovers) {
+            try {
+                if (player.getWorld() != null) {
+                    player.getWorld().dropItemNaturally(player.getLocation(), rest);
+                }
+            } catch (RuntimeException ignored) {
+                // 무시
+            }
+        }
     }
 
     private void rollBossReviveDrop(TowerSession session, Player killer) {

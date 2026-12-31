@@ -8,3 +8,6 @@ include("roy-rpg")
 
 // 3차 모듈 — 구현을 시작할 때 아래 주석을 해제하면 `./gradlew build`에 자동으로 포함됩니다.
 include("roy-visual") // RoyVisual — 계절 파티클 (방글이 담당)
+
+// 4차 모듈 — RoyMob 0.1.0 (필드 보스 4종 · 전용 강화재료 4종 · RoyRPG 무한의 탑 5/10층 연동)
+include("roy-mob")

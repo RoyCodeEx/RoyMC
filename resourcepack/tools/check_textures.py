@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.2.1).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.3.0).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
 
 - 기본 실행: `resourcepack/` 루트를 검사한다.
-- **재제작(신규) 텍스처(`ego_god_eater_01`, `_t1`, `_t2`)는 엄격(FAIL) 기준**을 적용하고,
+- **재제작(신규) 텍스처(에고 갓이터 3장 + v2.3.0 RoyMob 전용 강화재료 4종)는 엄격(FAIL) 기준**을 적용하고,
   기존에 정상 운영 중인 다른 에고 무기(`적염도`/`천뢰부`/`빙월궁`/`진천`)는 같은 항목을
   **WARN**으로만 보고한다(이번 버전에서 기존 파일을 수정하지 않으므로). `--strict-all`을 주면
   모든 에고 무기에 엄격 기준을 적용한다.
@@ -46,6 +46,13 @@ LEGACY_WEAPONS = [
     "ego_frost_bow_01_t1_pulling_0", "ego_frost_bow_01_t1_pulling_1", "ego_frost_bow_01_t1_pulling_2",
     "ego_frost_bow_01_t2_pulling_0", "ego_frost_bow_01_t2_pulling_1", "ego_frost_bow_01_t2_pulling_2",
     "ego_jincheon_01", "ego_jincheon_01_t1", "ego_jincheon_01_t2",
+]
+# v2.3.0: RoyMob 전용 강화재료 4종 (64x64 RGBA · 불투명 픽셀아트 · 항상 엄격 FAIL 기준)
+MOB_MATERIALS = [
+    "ember_core",       # 염화의 핵 (ignis · 적염도)
+    "colossus_heart",   # 거신의 심장 (gigantos · 진천)
+    "storm_essence",    # 뇌신의 정수 (ragnar · 천뢰부)
+    "frost_crystal",    # 빙결의 결정 (nivea · 빙월궁)
 ]
 # 서로 같은 실루엣이어야 하는 등급 묶음(t0/t1/t2)
 TIER_GROUPS = [
@@ -424,23 +431,26 @@ def main():
     if not os.path.isdir(tex_dir):
         print("리소스팩 폴더를 찾을 수 없습니다:", tex_dir)
         sys.exit(2)
+    mob_dir = os.path.join(pack_root, "assets", "roymc", "textures", "item", "mob")
 
     r = Report()
     all_weapons = STRICT_WEAPONS + LEGACY_WEAPONS
+    all_textures = all_weapons + MOB_MATERIALS
     metrics = {}
     print(f"== RoyMC 리소스팩 PNG 검사: {pack_root}")
-    print(f"   엄격(FAIL) 대상: {', '.join(STRICT_WEAPONS)}  |  기존 파일은 WARN만"
+    print(f"   엄격(FAIL) 대상: {', '.join(STRICT_WEAPONS + MOB_MATERIALS)}  |  기존 파일은 WARN만"
           + (" (--strict-all: 전체 엄격)" if strict_all else ""))
     print("-" * 100)
     print(f"{'texture':34s} {'size':>8s} {'mode':5s} {'zero%':>6s} {'opaque%':>8s} {'semi%':>6s} {'lum':>6s} {'bbox':>14s} {'comps':>6s} {'holes':>6s} {'angle':>6s}")
-    for name in all_weapons:
-        p = os.path.join(tex_dir, name + ".png")
+    for name in all_textures:
+        is_mob = name in MOB_MATERIALS
+        p = os.path.join(mob_dir if is_mob else tex_dir, name + ".png")
         if not os.path.exists(p):
             r.add("FAIL", name, "PNG 파일 없음")
             continue
         m = analyze_png(p)
         metrics[name] = m
-        strict = strict_all or name in STRICT_WEAPONS
+        strict = strict_all or name in STRICT_WEAPONS or is_mob
         bb = "-" if m["bbox"] is None else f"{m['bw']}x{m['bh']}"
         print(f"{name:34s} {str(m['size'][0]) + 'x' + str(m['size'][1]):>8s} {m['mode']:5s} "
               f"{m['zero']:6.1f} {m['opaque']:8.1f} {m['semi']:6.1f} {m['mean_lum']:6.1f} {bb:>14s} "

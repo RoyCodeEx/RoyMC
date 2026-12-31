@@ -39,6 +39,12 @@ public final class Msg {
                 "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <dark_gray>»</dark_gray> "), Map.of());
     }
 
+    /** config {@code messages.<key>} 원문 템플릿 문자열 (없으면 fallback). */
+    public static String template(RoyRPGPlugin plugin, String key, String fallback) {
+        String raw = plugin.getConfig().getString("messages." + key, null);
+        return raw == null ? fallback : raw;
+    }
+
     public static Component raw(RoyRPGPlugin plugin, String key, Map<String, String> placeholders) {
         String template = plugin.getConfig().getString("messages." + key,
                 "<red>[누락된 메시지: " + key + "]</red>");

@@ -1,0 +1,20 @@
+name: RoyMob
+version: '${version}'
+main: com.roy.roymob.RoyMobPlugin
+description: 'Paper 26.3 RoyMob 0.1.0 - 4번째 모듈: field bosses 4종(염화의 군주 이그니스 · 대지의 거신 기간토스 · 뇌신 라그나르 · 설원의 여왕 니베아) · 동급 기본 스펙(무기별 계급 없음 · 층수/난이도 배율만 공통) · 패턴 3종 + 최종 페이즈(HP <= 30%) · 지형 영구 파괴/변경/화재 OFF(strikeLightningEffect·파티클·임시 연출만) · Frontier 바이옴 가중치 필드 스폰(Homestead 절대 금지 · allowed-worlds/forbidden-worlds · max-active) · 전용 강화재료 4종 아이템(염화의 핵 ember_core · 거신의 심장 colossus_heart · 뇌신의 정수 storm_essence · 빙결의 결정 frost_crystal · item_model) · replace-awakening-stone 스위치 · /roymob spawn|clear|list|gui|info · RoyCore/RoyRPG/RoyVisual 약한 의존(softdepend)'
+author: Roy
+api-version: '26.3'
+softdepend: [RoyCore, RoyRPG, RoyVisual]
+
+commands:
+  roymob:
+    description: RoyMob 보스 관리·테스트 명령어 (/roymob — spawn·clear·list·gui·info)
+    usage: /roymob <spawn <ignis|gigantos|ragnar|nivea> [배율]|clear|list|gui|info>
+
+permissions:
+  roymob.admin:
+    description: RoyMob 관리자 (spawn · clear · gui)
+    default: op
+  roymob.use:
+    description: RoyMob 기본 조회 (list · info)
+    default: true

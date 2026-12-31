@@ -3,10 +3,12 @@ plugins {
 }
 
 group = "com.roy.royrpg"
-version = "0.13.0"
+version = "0.14.0"
 
 dependencies {
     compileOnly(project(":roy-core"))
+    // 0.14.0: RoyMob API(필드 보스 4종 · 전용 재료 4종) — compileOnly + softdepend(런타임 존재 확인)
+    compileOnly(project(":roy-mob"))
     compileOnly("io.papermc.paper:paper-api:26.3.build.+")
 }
 

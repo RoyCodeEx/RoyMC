@@ -213,6 +213,17 @@ public final class RoyRpgDatabase {
                 v TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             )
+            """,
+            // 0.14.0: 무한의 탑 마일스톤 최초 1회 영구 기록 (플레이어별 1회) —
+            //   기존 royrpg_tower_first_clear(player_uuid, floor, cleared_at: 층별 최초 돌파 보상)와 별개 테이블.
+            //   milestone: "floor_10_ego_ticket" (10층 최초 클리어 → 에고 무기 선택 교환권)
+            """
+            CREATE TABLE IF NOT EXISTS royrpg_tower_milestones (
+                player_uuid TEXT NOT NULL,
+                milestone TEXT NOT NULL,
+                claimed_at INTEGER NOT NULL,
+                PRIMARY KEY (player_uuid, milestone)
+            )
             """
     }; 
 
@@ -1358,12 +1369,63 @@ public final class RoyRpgDatabase {
         }
     }
 
-    /** ─ /royrpg reset <플레이어> tower: 플레이어의 탑 기록(일일 도전·체크포인트·최고 층수·코인 캡·최초 돌파)을 모두 삭제합니다. */
+    /** ─ /royrpg reset <플레이어> tower: 플레이어의 탑 기록(일일 도전·체크포인트·최고 층수·코인 캡·최초 돌파·마일스톤)을 모두 삭제합니다. */
     public void deleteTowerPlayer(UUID playerId) {
         deleteByPlayer("DELETE FROM royrpg_tower_daily WHERE player_uuid = ?", playerId);
         deleteByPlayer("DELETE FROM royrpg_tower_progress WHERE player_uuid = ?", playerId);
         deleteByPlayer("DELETE FROM royrpg_tower_coins WHERE player_uuid = ?", playerId);
         deleteByPlayer("DELETE FROM royrpg_tower_first_clear WHERE player_uuid = ?", playerId);
+        deleteByPlayer("DELETE FROM royrpg_tower_milestones WHERE player_uuid = ?", playerId);
+    }
+
+    // ------------------------------------------------------------------
+    // 0.14.0 무한의 탑 마일스톤 (royrpg_tower_milestones — 플레이어별 1회 영구)
+    // ------------------------------------------------------------------
+
+    /** 해당 플레이어가 이 마일스톤을 이미 수령했는지. 조회 실패 시 true(중복 지급 방지 우선). */
+    public boolean hasTowerMilestone(UUID playerId, String milestone) {
+        if (playerId == null || milestone == null) {
+            return true;
+        }
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT 1 FROM royrpg_tower_milestones WHERE player_uuid = ? AND milestone = ?")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, milestone);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next();
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 마일스톤 조회 실패: " + playerId + " / " + milestone, ex);
+            return true;
+        }
+    }
+
+    /**
+     * 마일스톤 수령을 원자적으로 기록합니다. 처음이면 행을 넣고 true, 이미 있으면 false.
+     * (INSERT OR IGNORE + executeUpdate > 0 — 동시 클리어에도 1회만 지급)
+     */
+    public boolean claimTowerMilestone(UUID playerId, String milestone) {
+        if (playerId == null || milestone == null) {
+            return false;
+        }
+        try {
+            return db().query(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT OR IGNORE INTO royrpg_tower_milestones(player_uuid, milestone, claimed_at) VALUES(?, ?, ?)")) {
+                    ps.setString(1, playerId.toString());
+                    ps.setString(2, milestone);
+                    ps.setLong(3, System.currentTimeMillis());
+                    return ps.executeUpdate() > 0;
+                }
+            });
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "탑 마일스톤 기록 실패: " + playerId + " / " + milestone, ex);
+            return false;
+        }
     }
 
     public void deleteTowerCoins(UUID playerId) {

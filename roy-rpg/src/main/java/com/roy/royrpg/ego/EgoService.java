@@ -358,11 +358,17 @@ public final class EgoService {
             return new EnhanceResult(false, false, before, before, "MAX_LEVEL", egoId, egoUid);
         }
         int stoneCost = cfg().egoEnhanceStoneCost(egoId);
-        if (stone == null || !items.isEgoItemType(stone, EgoItemFactory.ITEM_STONE) || stone.getAmount() < stoneCost) {
-            Msg.send(player, plugin, "ego-enhance-need-stone", Map.of());
+        // 0.14.0: 각성석 또는 (RoyMob replace-awakening-stone=true 일 때) 해당 무기의 전용 강화재료
+        boolean hasStone = stone != null && items.isEgoItemType(stone, EgoItemFactory.ITEM_STONE)
+                && stone.getAmount() >= stoneCost;
+        boolean hasBossMaterial = !hasStone && stone != null && stone.getAmount() >= stoneCost
+                && com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
+                && com.roy.royrpg.mob.RoyMobHook.isEgoMaterial(stone, egoId);
+        if (!hasStone && !hasBossMaterial) {
+            Msg.send(player, plugin, "ego-enhance-need-stone", Map.of("cost", String.valueOf(stoneCost)));
             return new EnhanceResult(false, false, before, before, "NO_STONE", egoId, egoUid);
         }
-        // 각성석 소모 (시도 시점)
+        // 강화 재료 소모 (시도 시점 · 각성석 또는 전용 강화재료 — 실패해도 1회분 소모)
         if (stone.getAmount() <= stoneCost) {
             stone.setAmount(0);
         } else {

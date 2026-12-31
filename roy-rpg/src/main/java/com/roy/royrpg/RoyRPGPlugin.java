@@ -19,6 +19,7 @@ import com.roy.royrpg.ego.EgoListener;
 import com.roy.royrpg.ego.EgoNpcGui;
 import com.roy.royrpg.ego.EgoNpcService;
 import com.roy.royrpg.ego.EgoService;
+import com.roy.royrpg.ego.EgoSelectGui;
 import com.roy.royrpg.ego.EgoSkillService;
 import com.roy.royrpg.ego.EgoTestPanelGui;
 import com.roy.royrpg.enchants.AlertService;
@@ -158,7 +159,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 18;
+    public static final int CURRENT_CONFIG_VERSION = 19;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -208,6 +209,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private EgoNpcGui egoNpcGui;
     private EgoCodexGui egoCodexGui;
     private EgoTestPanelGui egoTestPanelGui;
+    /** 0.14.0: 에고 무기 선택 교환권 GUI. */
+    private EgoSelectGui egoSelectGui;
     private EgoAnvilGui egoAnvilGui;
     private com.roy.royrpg.ego.EgoAuraService egoAuraService;
     private com.roy.royrpg.ego.EgoFrostBowService egoFrostBowService;
@@ -300,6 +303,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         // 0.13.0: 에고 무기 도감 GUI + OP 전용 원클릭 테스트 패널
         egoCodexGui = new EgoCodexGui(this, egoService);
         egoTestPanelGui = new EgoTestPanelGui(this, egoService);
+        egoSelectGui = new EgoSelectGui(this, egoService);
         egoNpcService = new EgoNpcService(this, egoService, egoNpcGui, egoAnvilGui);
         egoNpcService.load();
         // 0.10.3: 강화 단계별 에고 검 오라(가벼운 파티클 스케줄러)
@@ -340,6 +344,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(egoAnvilGui, this);
         getServer().getPluginManager().registerEvents(egoCodexGui, this);
         getServer().getPluginManager().registerEvents(egoTestPanelGui, this);
+        getServer().getPluginManager().registerEvents(egoSelectGui, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -395,6 +400,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + "/필요검Lv" + rpgConfig.egoRequiredLevel("flame_sword") + "/최대" + rpgConfig.egoMaxLevel("flame_sword") + "강"
                 + ", NPC=" + (egoNpcService.hasNpc() ? "등록" : "미등록") + ", 대장장이블록=" + (egoNpcService.hasBlock() ? "등록" : "미등록")
                 + ", 강화모루=" + (egoNpcService.hasAnvil() ? "등록" : "미등록") + ")"
+                + ", RoyMob연동=" + (com.roy.royrpg.mob.RoyMobHook.available() ? ("ON(v" + com.roy.royrpg.mob.RoyMobHook.version() + ")") : "OFF")
+                + ", 교환권=" + (egoSelectGui != null ? "등록" : "미등록")
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -653,6 +660,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 15 ? "config-v0.12.0.bak.yml"
                 : version == 16 ? "config-v0.12.1.bak.yml"
                 : version == 17 ? "config-v0.12.2.bak.yml"
+                : version == 18 ? "config-v0.13.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
@@ -902,6 +910,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.13.0: OP 전용 원클릭 테스트 패널 GUI (/royrpg test). */
     public EgoTestPanelGui egoTestPanelGui() {
         return egoTestPanelGui;
+    }
+
+    public EgoSelectGui egoSelectGui() {
+        return egoSelectGui;
     }
 
     /** 0.10.0 강화 모루 GUI. */

@@ -1,5 +1,18 @@
 # ============================================================
-#  RoyRPG 0.13.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.14.0 설정 (Paper 26.3 / Java 25)
+#  - 0.14.0 변경(기본값): RoyMob 연동(softdepend) — 무한의 탑 5/10층 보스 · 에고 무기 선택 교환권 · OP 테스트 패널 보스 서브페이지
+#      · 무한의 탑 BOSS 층(floor % 5 == 0) — RoyMob 설치 시 보스 4종(ignis·gigantos·ragnar·nivea) 중 랜덤 1종 소환
+#        (동급 기본 스펙 × tower.scaling.hp-per-floor·max-hp-multiplier·party-hp-multiplier 공통 배율 · 지형 파괴/화재 OFF)
+#        RoyMob 미설치 시 기존 바닐라 보스(tower.themes.*.boss-type)로 안전 폴백
+#      · 5층 단위 보스 클리어 보상: 참여 파티원 전원에게 개인별 각성석 1개 + 해당 보스 전용 강화재료 1개 확정 지급
+#        (tower.boss.reward-awakening-stone · reward-boss-material · RoyCore 대기 보관함 grantItemsSafely → 인벤 가득 차도 분실 없음 · /royrpg ego claim)
+#      · 10층 최초 1회 클리어(플레이어별 영구 기록 DB royrpg_tower_milestones) → '에고 무기 선택 교환권' 1장 (tower.boss.floor-10-first-clear-ticket)
+#        이미 받은 플레이어/재도전 시에는 5층과 동일하게 각성석 + 전용 재료만 지급
+#      · 에고 무기 선택 교환권(ego.items.select_ticket · PDC roymc:ego_item_type=select_ticket) 우클릭 → 활성 에고 무기 5종 중 선택 GUI → 선택 즉시 1장 소모 + 무기 1자루 지급
+#      · 강화 모루: RoyMob config replace-awakening-stone=true 이면 해당 무기의 전용 강화재료를 각성석 대신 사용 가능(기본 false = 기존 각성석과 병행)
+#      · OP 테스트 패널 54칸 유지 + 슬롯 36 '에고 무기 선택 교환권 1장' · 슬롯 44 '👹 보스 테스트' 서브페이지(4종 소환/일괄 제거 · RoyMob 미설치 안내)
+#      · /royrpg ego claim(대기 보관함 수령) · /royrpg ego give <플레이어> ticket [수량]
+#      · config-version 18 → 19 (0.13.0 config는 config-v0.13.0.bak.yml로 백업 후 교체 · DB 유지 · 새 테이블 1개 추가 = 총 20개)
 #  - 0.13.0 변경(기본값): 에고 무기 도감 GUI + OP 전용 원클릭 테스트 패널
 #      · /royrpg ego codex (탭 완성) — 일반 플레이어도 열 수 있는 에고 무기 도감 (config 활성 무기 자동 순회 · tier0 item_model 아이콘 · 착용 조건/사거리/기본·5강 공격력·공속/패시브/좌·우클릭 스킬/쿨타임/각성 효과 · 아이콘 클릭 → t0/t1/t2 외형 미리보기)
 #      · 대장장이 NPC GUI 54칸 유지 — 비어 있던 49번 칸에 📖 에고 무기 도감 버튼 추가 (기존 제작·OP 무료·교환·입장권·닫기 슬롯 그대로)
@@ -125,7 +138,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 18
+config-version: 19
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1038,6 +1051,17 @@ tower:
         extra-items:
           - item: "ego_sword"
             amount: 1
+  # ----------------------------------------------------------
+  # 0.14.0 RoyMob 연동 — 5층 단위 보스(보스 4종 랜덤 · 동급 스펙 × 층수 공통 배율)
+  #  - RoyMob 미설치 시 enabled: true 여도 자동으로 기존 바닐라 보스 흐름으로 폴백합니다.
+  # ----------------------------------------------------------
+  boss:
+    enabled: true
+    # 5층 단위 보스 클리어 시 참여 파티원 전원에게 개인별 확정 지급
+    reward-awakening-stone: 1
+    reward-boss-material: 1
+    # 10층 최초 1회 클리어(플레이어별 1회 영구) — 에고 무기 선택 교환권 수량
+    floor-10-first-clear-ticket: 1
 
 # ------------------------------------------------------------
 # 0.6.0 파티 시스템 (PartyService)
@@ -1536,6 +1560,13 @@ ego:
       material: "NETHER_STAR"
       name: "<gradient:#f59e0b:#fde68a><bold>✦ 각성석</bold></gradient>"
       model: "roymc:ego_awakening_stone_01"
+    # 0.14.0: 에고 무기 선택 교환권 (PDC roymc:ego_item_type = select_ticket)
+    #   우클릭 → 활성 에고 무기 5종 중 원하는 1자루를 고르는 선택 GUI → 선택 즉시 1장 소모 + 무기 1자루
+    #   빈 model 은 item_model 미적용(바닐라 아이콘) — 바뀌면 여기에 "roymc:..." 를 적으면 됩니다.
+    select_ticket:
+      material: "PAPER"
+      name: "<gradient:#a78bfa:#f472b6><bold>🎟 에고 무기 선택 교환권</bold></gradient>"
+      model: ""
   craft:
     # 대장장이 NPC: 재료 5개 → 화염 에고 검 1개(미귀속)
     sword-material-cost: 5
@@ -1801,7 +1832,6 @@ messages:
   ego-enhance-fail: "<red>✖ 강화 실패…</red> <gray>{item} {before}강 유지 (각성석 1개 소모)</gray>"
   ego-enhance-max: "<gold>{item}</gold> 은(는) 이미 최대 강화({max}강)입니다."
   ego-enhance-need-sword: "<red>에고 무기를 왼쪽 칸에 놓으세요.</red>"
-  ego-enhance-need-stone: "<red>각성석이 필요합니다.</red> <gray>(오른쪽 칸에 각성석 1개)</gray>"
   ego-craft-success: "<gold><bold>⚔ {item}</bold></gold> 을(를) 제작했습니다! <gray>(재료 {cost}개 소모 · 미귀속)</gray>"
   ego-craft-insufficient: "<red>재료가 부족합니다.</red> <gray>(필요 {cost}개 · 보유 {have}개)</gray>"
   ego-exchange-success: "<aqua>✦ 각성석 1개를 만들었습니다.</aqua> <gray>(파편 {cost}개 소모)</gray>"
@@ -1853,3 +1883,27 @@ messages:
   test-weather-clear: "<green>날씨를 맑음으로 전환했습니다.</green> <gray>(월드: {world})</gray>"
   test-weather-rain: "<green>날씨를 비로 전환했습니다.</green> <gray>(월드: {world})</gray>"
   test-zone-unavailable: "<yellow>RoyCore 구역 서비스를 사용할 수 없습니다.</yellow> <gray>/roycore zone show 를 직접 실행하세요.</gray>"
+  # ---- 0.14.0 RoyMob 연동 · 에고 무기 선택 교환권 · OP 테스트 패널 보스/교환권 ----
+  tower-boss-reward: "<gold><bold>👹 {floor}층 보스 보상!</bold></gold> <white>각성석 {stone}개</white> <gray>+</gray> <white>{material} {material_amount}개</white> <gray>(파티 전원 개인 지급)</gray>"
+  tower-boss-ticket: "<gradient:#a78bfa:#f472b6><bold>🎟 10층 최초 클리어 보상!</bold></gradient> <white>{item} {amount}장</white> <gray>— 우클릭해서 에고 무기를 고르세요</gray>"
+  tower-boss-ticket-already: "<gray>10층 최초 돌파 교환권은 이미 받았습니다.</gray> <gray>이번에는 각성석 + 전용 재료를 받았습니다.</gray>"
+  ego-select-ticket-title: "<gradient:#a78bfa:#f472b6><bold>🎟 에고 무기 선택</bold></gradient>"
+  ego-select-ticket-info: "<gray>원하는 에고 무기 1자루를 고르면 교환권 1장이 소모됩니다.</gray>"
+  ego-select-ticket-chosen: "<green>{item}</green> <gray>1자루를 선택했습니다.</gray> <gold>교환권 1장 소모</gold>"
+  ego-select-ticket-none: "<red>에고 무기 선택 교환권이 없습니다.</red> <gray>(인벤토리의 교환권 1장이 필요합니다)</gray>"
+  ego-select-ticket-disabled: "<red>이 에고 무기는 config에서 비활성화되어 있습니다.</red>"
+  ego-select-ticket-close: "<gray>닫기</gray>"
+  ego-claim-result: "<green>대기 보관함에서 보상을 {count}건 받았습니다.</green>"
+  ego-claim-none: "<gray>대기 보관함에 받을 보상이 없습니다.</gray>"
+  ego-claim-unavailable: "<yellow>RoyCore 출석 보관함을 사용할 수 없습니다.</yellow>"
+  test-select-ticket-given: "<green>{item} {amount}장을 지급했습니다.</green> <gold>[OP 테스트]</gold>"
+  test-boss-unavailable: "<yellow>RoyMob 플러그인이 설치되어 있지 않습니다.</yellow> <gray>(roy-mob 모듈을 plugins 폴더에 넣어 주세요)</gray>"
+  test-boss-title: "<gradient:#ef4444:#f59e0b><bold>👹 보스 테스트</bold></gradient> <gray>· 소환 / 제거</gray>"
+  test-boss-spawned: "<green>{boss}</green> <gray>소환 완료</gray> <dark_gray>·</dark_gray> <white>{world} {x}, {y}, {z}</white>"
+  test-boss-spawn-failed: "<red>{boss} 소환에 실패했습니다.</red>"
+  test-boss-cleared: "<green>활성 보스를 {count}마리 제거했습니다.</green>"
+  test-boss-clear-none: "<gray>활성 보스가 없습니다.</gray>"
+  test-boss-back: "<gray>◀ OP 테스트 패널로 돌아가기</gray>"
+  test-boss-close: "<gray>닫기</gray>"
+  test-boss-info: "<gray>RoyMob 보스 {count}종을 즉시 소환해 패턴·보스바를 시험합니다.</gray>"
+  ego-enhance-need-stone: "<red>강화 재료가 부족합니다.</red> <gray>(각성석 또는 해당 무기 전용 강화재료 {cost}개)</gray>"
