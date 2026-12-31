@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.4.1).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.4.2).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
 
 - 기본 실행: `resourcepack/` 루트를 검사한다.
 - **재제작(신규) 텍스처(에고 갓이터 3장 + v2.3.0 RoyMob 전용 강화재료 4종)는 엄격(FAIL) 기준**을 적용하고,
-  기존에 정상 운영 중인 다른 에고 무기(`적염도`/`천뢰부`/`빙월궁`/`진천`)는 같은 항목을
-  **WARN**으로만 보고한다(이번 버전에서 기존 파일을 수정하지 않으므로). `--strict-all`을 주면
-  모든 에고 무기에 엄격 기준을 적용한다.
+  기존 다른 에고 무기(`적염도`/`천뢰부`/`빙월궁`/`진천`)는 같은 항목을 **WARN**으로만 보고한다
+  (v2.4.2 에서 알파 이진화로 반투명 0% 를 맞췄지만, 불꽃 파편·스파크 분리나 활 안쪽 빈 공간처럼
+  디자인상 남겨 둔 항목이 있어 계속 WARN 으로 둔다). `--strict-all`을 주면 모든 에고 무기에 엄격 기준을 적용한다.
 - FAIL이 1건 이상이면 종료 코드 1, 없으면 0.
 
 검사 항목:
@@ -20,7 +20,7 @@
   E. 연결 성분          : 고립된 부스러기 픽셀/끊어진 칼날(8-방향 connected components),
                            내부 구멍(투명 픽셀), 45° 대각선 정렬(PCA 주축 각도).
   F. JSON 참조 정합성   : items/*.json -> models/*.json -> textures/*.png 경로 존재,
-                           에고 무기 5종 모델 display(v2.4.1) — 방글이 v2.0.0 정상 원본(바닐라 값) 원복 ·
+                           에고 무기 5종 모델 display(v2.4.2) — v2.4.1 원본(바닐라 회전·이동) 유지 · scale 만 5종 통일 표 ·
                            rotation·translation 은 컨텍스트별 바닐라 표 그대로 · scale 은 3축 균일 [s, s, s] ·
                            parent handheld 4종 / 빙월궁 12장은 item/bow · gui 오버라이드 없음 ·
                            같은 무기의 등급/프레임(빙월궁 12장)은 완전히 동일한 display.
@@ -108,7 +108,7 @@ HOLES_FAIL = 0                  # 내부 투명 구멍 허용 개수
 ANGLE_WARN = 6.0                # 45° 대각선 주축 각도 편차 경고 (도)
 ANGLE_FAIL = 10.0               # 45° 대각선 주축 각도 편차 차단 (도)
 
-# ---- v2.4.1 에고 무기 5종 display 사양 (방글이 v2.0.0 정상 원본 = 바닐라 값 원복) ----
+# ---- v2.4.2 에고 무기 5종 display 사양 (v2.4.1 rotation·translation 그대로, scale 만 5종 비율 통일) ----
 # handheld 4종: 1·3인칭 모두 rotation [0, -90, 55] (좌손 [0, 90, -55]) · translation 1p [1.13, 3.2, 1.13] / 3p [0, 4, 0.5]
 # bow 12장: parent minecraft:item/bow · 바닐라 bow rotation/translation 그대로
 #   (1p [0, -90, 25] / [0, 90, -25] · translation [1.13, 3.2, 1.13], 3p [-80, 260, -40] / [-80, -280, 40] · translation [-1, -2, 2.5])
@@ -137,13 +137,15 @@ DISPLAY_GROUPS = {
     "frost_bow": ("minecraft:item/bow", V241_BOW, [
         "ego_frost_bow_01" + t + p for t in ("", "_t1", "_t2") for p in ("", "_pulling_0", "_pulling_1", "_pulling_2")]),
 }
-# v2.4.1 균일 스케일 표: (3인칭 s, 1인칭 s) → scale [s, s, s]
+# v2.4.2 균일 스케일 표: (3인칭 s, 1인칭 s) → scale [s, s, s]
+#   갓이터를 살짝 줄이고(1.05→0.96 / 0.80→0.74) 4종을 그 비율에 맞춰 통일 —
+#   불투명(반투명 0%)으로 단단해진 4종이 종이처럼 얇아 보이지 않도록 크기·존재감 균형을 맞춘 값.
 SCALE_SPEC = {
-    "sword": (1.05, 0.80),
-    "thunder_axe": (1.10, 0.84),
-    "jincheon": (1.35, 0.95),
-    "god_eater": (1.05, 0.80),
-    "frost_bow": (1.15, 0.86),
+    "sword": (0.96, 0.74),        # 적염도
+    "thunder_axe": (1.02, 0.78),  # 천뢰부
+    "jincheon": (1.24, 0.88),     # 진천
+    "god_eater": (0.96, 0.74),    # 갓이터
+    "frost_bow": (1.06, 0.80),    # 빙월궁 (12장 동일)
 }
 DISPLAY_CTX = ("firstperson_righthand", "firstperson_lefthand", "thirdperson_righthand", "thirdperson_lefthand")
 
@@ -453,7 +455,7 @@ def check_json_refs(r, pack_root):
 
 
 def check_display(r, pack_root):
-    """에고 무기 5종 display(v2.4.1) 검증 — 방글이 v2.0.0 정상 원본(바닐라 값) 기준.
+    """에고 무기 5종 display(v2.4.2) 검증 — v2.4.1 바닐라 회전·이동 그대로 + scale 만 5종 통일 표.
     - parent: handheld 4종 minecraft:item/handheld · 빙월궁 12장 minecraft:item/bow
     - rotation · translation: 컨텍스트별 바닐라 표(V241_HANDHELD / V241_BOW)와 정확히 일치
     - scale: 세 축 균일 [s, s, s] (SCALE_SPEC: 3인칭 s3, 1인칭 s1) · 클램프(±4) 이내
