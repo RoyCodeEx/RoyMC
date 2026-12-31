@@ -6,6 +6,20 @@
 
 ---
 
+## 0.13.0 패치 요약 (0.12.2 → 0.13.0 — 에고 무기 도감 GUI · OP 원클릭 테스트 패널 · 기동 로그 버전 동적 출력 · config-version 18)
+
+**RoyCore 1.7.4 · RoyVisual 0.2.1 · 리소스팩 v2.2.1은 함께 배포**합니다(수정 모듈: `roy-rpg/` 전용 · 리소스팩 파일 변경 없음).
+
+| 항목 | 내용 |
+|---|---|
+| 에고 무기 도감 (`/royrpg ego codex`) | **탭 완성**(`ego` → `codex`) + 별칭 `도감` · **일반 플레이어도 사용 가능**(대장장이 GUI의 `📖 에고 무기 도감` 버튼과 같은 `EgoCodexGui`). 27칸 · config에서 활성화된 무기를 `EgoWeapon.values()` 순서로 자동 순회(`ego.weapons.<id>.enabled`) · 실제 `item_model` tier0 아이콘 · 로어에 **착용 조건(Lv)·사거리·기본/5강 공격력·공속·패시브·좌클릭/우클릭(빙월궁은 Shift+좌클릭) 스킬명·설명·쿨타임·각성 효과(3강 t1·5강 t2·누적 공격력·쿨감 -25%)**. 표시 수치는 모두 config에서 실시간 계산 — 적염도 10.0→26.0 / 천뢰부 14.0→34.0 / 빙월궁 활 드로우 비례(+16) / 진천 16.0→42.0·0.88회/s / 갓이터 9.0→25.0. |
+| 외형 미리보기 | 도감에서 무기 아이콘 클릭 → 27칸 미리보기 GUI(`t0` 0~2강 · `t1` 3~4강 · `t2` 5강 외형을 각각의 `item_model`로 표시 · 강화 누적·쿨감 로어) · `◀ 도감으로 돌아가기`(18) · 닫기(22). |
+| 대장장이 GUI | 54칸 레이아웃 유지 — 비어 있던 하단 중앙 **49번 칸**에 `📖 에고 무기 도감`(BOOK) 버튼 추가 → 클릭 시 도감 오픈. 기존 제작 9/11/13/15/17 · 각성석 교환 20 · 입장권 24 · OP 재료 28/30/32 · OP 무기 36/38/40/42/44 · 닫기 53 동작 100% 보존. |
+| OP 원클릭 테스트 패널 (`/royrpg test`) | OP 또는 `royrpg.admin` 전용(일반 유저 차단 메시지 · GUI 직접 클릭도 서버단 재검증 · 콘솔은 player-only). 54칸 — `10~14` 에고 5종 **0강** 즉시 지급 · `19~23` **5강** 즉시 지급 · `28` 내 에고 스킬 쿨타임 즉시 초기화(`SkillCooldownService.clearPlayer`) · `30` 각성석 10개 · `32` 에고 재료 10개 · `34` 무한의 탑 입장권 5장(`TowerItemFactory.give`) · `38` 현재 월드 낮/밤 전환(낮→18000 · 밤→1000) · `40` 맑음/비 전환 · `42` 내 구역 경계 미리보기(RoyCore `ZoneService.showBoundary` · 없으면 `/roycore zone show` 안내) · `49` 닫기. 지급은 기존 `EgoService.grantOpTestItem(…, level)` 오버로드 재사용. |
+| 표시 버그 수정 | 서버 기동 로그 `RoyRPG 활성화 완료 — 0.12.1 …` → **`getPluginMeta().getVersion()` 동적 출력**(0.13.0). 구버전 config 백업 로그의 고정 버전 문자열도 동적 출력으로 정리(RoyCore 1.7.4 포함). |
+| config·메시지 | `config-version 17 → 18`(0.12.2 config는 `config-v0.12.2.bak.yml` 자동 백업 후 교체 · DB 유지) · 새 메시지 `messages.test-cooldown-reset` · `test-ticket-given` · `test-time-day` · `test-time-night` · `test-weather-clear` · `test-weather-rain` · `test-zone-unavailable` · `ego-usage-admin` 갱신 · `/royrpg info`에 0.13.0 줄 추가. |
+| 자동 검증 | Paper 26.3 build 278 · 신규 서버 `T017Test` **205/205 PASS** + 0.12.2 config 승계 **207/207 PASS** — 도감 열기/권한/비활성 아님·5종 로어 전 수치·item_model tier0/t1/t2·미리보기/뒤로가기·대장장이 49 버튼+기존 슬롯/제작/교환/OP 지급/입장권 회귀·탭 완성·패널 권한(일반 유저 차단)·0강/5강 지급·쿨타임 초기화(본인만)·각성석/재료/입장권·낮밤/맑음비·구역 경계 미리보기(파티클)·강화 성공/실패·`/royrpg info` 회귀. 예외 0건 · 컴파일 경고 0건. 회귀: T016 153/153 · T170 234/234 PASS. |
+
 ## 0.12.2 패치 요약 (0.12.1 → 0.12.2 — 빙월궁 화살 0개 수정 · 얼음 연발 레이캐스트 · Shift+좌클릭 표기 · 장판 파티클 · 진천 스킬명/사운드 · 에고 5종 밸런스 · 대장장이 GUI item_model · NPC/블록 개편 · config-version 17)
 
 **RoyCore 1.7.0 · RoyVisual 0.1.1은 변경 없이 그대로** 함께 배포합니다 (수정 모듈: `roy-rpg/` 전용).

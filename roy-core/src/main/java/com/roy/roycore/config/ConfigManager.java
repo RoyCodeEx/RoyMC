@@ -210,7 +210,7 @@ public final class ConfigManager {
             // ---- 1.7.0 개인 구역 보호 (/roycore zone) ----
             Map.entry("roycore-help-12", "<yellow>/roycore zone [create|wand|pos1|pos2|move|expand|setentrance|ticket|delete|admin]</yellow> <dark_gray>-</dark_gray> <gray>개인 구역 보호 (내 구역 GUI는 /roycore zone)</gray>"),
             Map.entry("info-zones", "<gray>개인 구역: <white>{zones}</white></gray>"),
-            Map.entry("zone-usage", "<yellow>/roycore zone [create|wand|pos1|pos2|preview|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|admin]</yellow>"),
+            Map.entry("zone-usage", "<yellow>/roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|guestbook [페이지]|sign <메시지>|admin]</yellow>"),
             Map.entry("zone-help-1", "<yellow>/roycore zone</yellow> <dark_gray>-</dark_gray> <gray>내 구역 GUI 열기 (없으면 구역 만들기 화면)</gray>"),
             Map.entry("zone-help-2", "<yellow>/roycore zone wand</yellow> <dark_gray>-</dark_gray> <gray>지정 막대 받기 (좌클릭 1번 · 우클릭 2번 꼭짓점)</gray>"),
             Map.entry("zone-help-3", "<yellow>/roycore zone create</yellow> <dark_gray>-</dark_gray> <gray>선택한 2점(중앙 기준 기본 크기)으로 구역 생성</gray>"),
@@ -220,7 +220,8 @@ public final class ConfigManager {
             Map.entry("zone-help-7", "<yellow>/roycore zone move</yellow> <dark_gray>-</dark_gray> <gray>선택한 자리로 구역 이전 (확장 크기 유지)</gray>"),
             Map.entry("zone-help-8", "<yellow>/roycore zone delete confirm</yellow> <dark_gray>-</dark_gray> <gray>구역 삭제 (확인 단계)</gray>"),
             Map.entry("zone-help-9", "<yellow>/roycore zone admin</yellow> <dark_gray>-</dark_gray> <gray>OP 관리자 설정 GUI (기본값·한도·전체 구역 강제 삭제)</gray>"),
-            Map.entry("zone-help-10", "<yellow>/roycore zone pos1 | pos2 | preview | info | members | visitors | help</yellow>"),
+            Map.entry("zone-help-10", "<yellow>/roycore zone pos1 | pos2 | preview | show | info | members | visitors | help</yellow> <dark_gray>(show: 내/방문 중 구역 경계 5초 미리보기)</dark_gray>"),
+            Map.entry("zone-help-11", "<yellow>/roycore zone guestbook [페이지]</yellow> <dark_gray>-</dark_gray> <gray>내 구역 방명록 보기</gray> · <yellow>/roycore zone sign <메시지></yellow> <dark_gray>-</dark_gray> <gray>방문 중인 구역에 한 줄 남기기</gray>"),
             Map.entry("zone-created", "<green>개인 구역을 만들었습니다!</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"),
             Map.entry("zone-world-not-allowed", "<red>이 월드({world})에서는 구역을 만들 수 없습니다.</red> <gray>가능한 월드: {worlds}</gray>"),
             Map.entry("zone-selection-missing", "<red>먼저 1번·2번 꼭짓점을 지정하세요.</red> <gray>/roycore zone wand 로 지정 막대를 받을 수 있습니다.</gray>"),
@@ -266,6 +267,22 @@ public final class ConfigManager {
             Map.entry("zone-ticket-daily-limit", "<red>오늘 방문권 발행 한도({limit}장)를 모두 사용했습니다.</red>"),
             Map.entry("zone-ticket-used", "<green>{owner}님의 구역 문이 {minutes}분간 열립니다.</green> <gray>(방문권 1장 소모 · 입장 + 문 열기만)</gray>"),
             Map.entry("zone-ticket-notify-owner", "<aqua>{player}님이 방문권을 사용했습니다.</aqua> <gray>({minutes}분간 문 열기 허용)</gray>"),
+            // ---- 1.7.4 구역 방문 알림 + 간단 방명록 ----
+            Map.entry("zone-visit-entry-notify", "🏠 {player}님이 방문권으로 내 구역에 입장했습니다."),
+            Map.entry("zone-visit-offline-summary", "🏠 부재 중 방문 기록 {count}건이 있습니다. /roycore zone guestbook"),
+            Map.entry("zone-sign-usage", "<yellow>/roycore zone sign <한 줄 메시지></yellow> <dark_gray>-</dark_gray> <gray>방문 중인 구역 방명록에 남기기 (1~50자)</gray>"),
+            Map.entry("zone-sign-not-in-zone", "<red>구역 안에서만 방명록을 남길 수 있습니다.</red>"),
+            Map.entry("zone-sign-own", "<gray>본인 구역에는 방명록을 남길 수 없습니다.</gray> <yellow>/roycore zone guestbook</yellow> <gray>으로 확인하세요.</gray>"),
+            Map.entry("zone-sign-no-permission", "<red>이 구역의 방문객만 방명록을 남길 수 있습니다.</red>"),
+            Map.entry("zone-sign-length", "<red>방명록은 1~{max}자 한 줄로 입력하세요.</red> <gray>(현재 {length}자)</gray>"),
+            Map.entry("zone-sign-banned", "<red>사용할 수 없는 표현이 포함되어 있습니다.</red> <gray>순화해서 다시 남겨 주세요.</gray>"),
+            Map.entry("zone-sign-cooldown", "<yellow>방명록은 {seconds}초 후에 다시 남길 수 있습니다.</yellow>"),
+            Map.entry("zone-sign-success", "<green>📖 방명록에 글을 남겼습니다.</green> <gray>({owner}님의 구역 · {length}자)</gray>"),
+            Map.entry("zone-guestbook-notify-owner", "<aqua>📖 {player}님이 방명록에 글을 남겼습니다:</aqua> <white>{message}</white>"),
+            Map.entry("zone-guestbook-empty", "<gray>아직 방명록 글이 없습니다.</gray> <dark_gray>({owner}님의 구역 · 방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 남길 수 있습니다)</dark_gray>"),
+            Map.entry("zone-guestbook-header", "<gradient:#7f5af0:#2cb67d><bold>📖 {owner}님의 구역 방명록</bold></gradient> <gray>(총 {total}건 · {page}/{pages}페이지)</gray>"),
+            Map.entry("zone-guestbook-entry", "<gray>{index}. <white>{writer}</white> <dark_gray>{date}</dark_gray></gray> <white>{message}</white>"),
+            Map.entry("zone-guestbook-page-hint", "<dark_gray>/roycore zone guestbook <페이지> 로 더 볼 수 있습니다. (현재 {page}/{pages} · 다음 {next})</dark_gray>"),
             Map.entry("zone-ticket-invalid", "<red>유효하지 않은 방문권입니다.</red>"),
             Map.entry("zone-ticket-already-used", "<red>이미 사용한 방문권입니다.</red>"),
             Map.entry("zone-ticket-zone-gone", "<red>대상 구역이 사라져 방문권을 사용할 수 없습니다.</red>"),
@@ -361,7 +378,7 @@ public final class ConfigManager {
             Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.saveResource("config.yml", true);
             plugin.getLogger().info("구버전(config-version=" + version + ") config.yml을 " + backup.getName()
-                    + "(으)로 백업하고 RoyCore 1.7.0 기본 config.yml을 새로 만들었습니다. "
+                    + "(으)로 백업하고 RoyCore " + plugin.getPluginMeta().getVersion() + " 기본 config.yml을 새로 만들었습니다. "
                     + "이전에 직접 바꾼 설정이 있다면 백업 파일에서 옮겨 주세요. (DB 데이터는 그대로 유지됩니다)");
         } catch (RuntimeException | IOException ex) {
             plugin.getLogger().log(Level.WARNING,

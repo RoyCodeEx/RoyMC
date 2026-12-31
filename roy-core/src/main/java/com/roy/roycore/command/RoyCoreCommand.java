@@ -9,7 +9,12 @@ import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownService;
 import com.roy.roycore.vault.VaultService;
 import com.roy.roycore.zone.Zone;
+import com.roy.roycore.zone.ZoneGuestbookService;
 import com.roy.roycore.zone.ZoneService;
+import com.roy.roycore.util.Text;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -47,7 +52,7 @@ import org.bukkit.inventory.ItemStack;
  * /roycore shop setnpc | setnpcname &lt;이름&gt; | removenpc | setblock | removeblock | blockinfo | info  출석 상점 장식 NPC·오픈 블록 (1.5.1/1.7.2 · OP)
  * /roycore quest setnpc | setnpcname &lt;이름&gt; | removenpc | info    마을 퀘스트 장식 NPC (1.7.2 · OP)
  * /roycore vault register | unregister | move [번호] | info | cleardisplays  공용 개인 금고 (1.6.0/1.7.2 · OP)
- * /roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info]  개인 구역 (1.7.0 · roycore.zone.use · 1.7.3 show)
+ * /roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [player]|delete confirm|members|visitors|info|guestbook [page]|sign <message>]  개인 구역 (1.7.0 · roycore.zone.use · 1.7.3 show · 1.7.4 guestbook/sign)
  * /roycore zone admin                          OP 구역 관리자 설정 GUI
  * /roycore setspawn                             (호환 별칭) portal setdest + 안내 문구
  * /roycore portal give &lt;player&gt; [amount]        (호환 별칭) 귀환 주문서 지급
@@ -208,8 +213,83 @@ public final class RoyCoreCommand implements TabExecutor {
                 }
                 plugin.configManager().send(player, "zone-info", zones.infoPlaceholders(zone));
             }
+            // 1.7.4: 간단 방명록 — 본인 구역 최근 10건 조회 / 방문 중인 타인 구역에 한 줄 남기기
+            case "guestbook", "방명록" -> handleZoneGuestbook(player, zones, args);
+            case "sign", "서명" -> handleZoneSign(player, zones, args);
             default -> plugin.configManager().send(sender, "zone-usage", Map.of());
         }
+    }
+
+    private static final DateTimeFormatter GUESTBOOK_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+            .withZone(ZoneId.of("Asia/Seoul"));
+
+    /** 1.7.4: /roycore zone guestbook [페이지] — 본인 구역 방명록 최근 10건(페이지당) 조회. */
+    private void handleZoneGuestbook(Player player, ZoneService zones, String[] args) {
+        Zone zone = zones.zoneOwnedInWorld(player, player.getWorld());
+        if (zone == null) {
+            zones.sendResult(player, ZoneService.Result.of(ZoneService.Code.NOT_FOUND));
+            return;
+        }
+        ZoneGuestbookService guestbook = plugin.getZoneGuestbook();
+        if (guestbook == null) {
+            plugin.configManager().send(player, "zone-db-error", Map.of());
+            return;
+        }
+        int page = 1;
+        if (args.length >= 3) {
+            try {
+                page = Math.max(1, Integer.parseInt(args[2].trim()));
+            } catch (NumberFormatException ignored) {
+                page = 1;
+            }
+        }
+        int total = guestbook.countEntries(zone.id());
+        int pages = Math.max(1, (total + ZoneGuestbookService.PAGE_SIZE - 1) / ZoneGuestbookService.PAGE_SIZE);
+        if (page > pages) {
+            page = pages;
+        }
+        String owner = zone.ownerName() == null ? player.getName() : zone.ownerName();
+        if (total == 0) {
+            plugin.configManager().send(player, "zone-guestbook-empty", Map.of("owner", owner));
+            return;
+        }
+        plugin.configManager().send(player, "zone-guestbook-header", Map.of(
+                "owner", owner,
+                "total", String.valueOf(total),
+                "page", String.valueOf(page),
+                "pages", String.valueOf(pages)));
+        List<ZoneGuestbookService.Entry> entries = guestbook.listEntries(zone.id(), ZoneGuestbookService.PAGE_SIZE,
+                (page - 1) * ZoneGuestbookService.PAGE_SIZE);
+        int index = 0;
+        for (ZoneGuestbookService.Entry entry : entries) {
+            index++;
+            plugin.configManager().send(player, "zone-guestbook-entry", Map.of(
+                    "index", String.valueOf(index),
+                    "writer", entry.writerName() == null ? "?" : entry.writerName(),
+                    "date", GUESTBOOK_TIME.format(Instant.ofEpochMilli(entry.createdAt())),
+                    "message", Text.escapeTags(entry.message())));
+        }
+        if (pages > 1) {
+            plugin.configManager().send(player, "zone-guestbook-page-hint", Map.of(
+                    "page", String.valueOf(page),
+                    "pages", String.valueOf(pages),
+                    "next", String.valueOf(Math.min(pages, page + 1))));
+        }
+    }
+
+    /** 1.7.4: /roycore zone sign <한 줄 메시지> — 방문 중인 타인 구역에 방명록 남기기. */
+    private void handleZoneSign(Player player, ZoneService zones, String[] args) {
+        if (args.length < 3) {
+            plugin.configManager().send(player, "zone-sign-usage", Map.of());
+            return;
+        }
+        String message = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+        ZoneGuestbookService guestbook = plugin.getZoneGuestbook();
+        if (guestbook == null) {
+            plugin.configManager().send(player, "zone-db-error", Map.of());
+            return;
+        }
+        guestbook.sign(player, message);
     }
 
     private void sendZoneHelp(CommandSender sender) {
@@ -217,6 +297,7 @@ public final class RoyCoreCommand implements TabExecutor {
         for (int i = 1; i <= 10; i++) {
             plugin.configManager().send(sender, "zone-help-" + i, Map.of());
         }
+        plugin.configManager().send(sender, "zone-help-11", Map.of());
         if (sender.hasPermission("roycore.admin")) {
             plugin.configManager().send(sender, "roycore-help-12", Map.of());
         }
@@ -1322,7 +1403,7 @@ public final class RoyCoreCommand implements TabExecutor {
     private List<String> zoneTabComplete(CommandSender sender, String[] args) {
         if (args.length == 2) {
             List<String> subs = new ArrayList<>(List.of("help", "wand", "pos1", "pos2", "preview", "show", "clear", "create",
-                    "expand", "setentrance", "move", "delete", "ticket", "members", "visitors", "info"));
+                    "expand", "setentrance", "move", "delete", "ticket", "members", "visitors", "info", "guestbook", "sign"));
             if (sender.hasPermission("roycore.admin")) {
                 subs.add("admin");
             }
@@ -1335,6 +1416,9 @@ public final class RoyCoreCommand implements TabExecutor {
             }
             if (action.equals("delete")) {
                 return filter(List.of("confirm"), args[2]);
+            }
+            if (action.equals("guestbook") || action.equals("방명록")) {
+                return filter(List.of("1", "2", "3"), args[2]);
             }
         }
         return List.of();

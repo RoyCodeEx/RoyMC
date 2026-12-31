@@ -117,14 +117,44 @@ public final class RoyRpgCommand implements TabExecutor {
                 handleTower(sender, args);
             }
             case "ego" -> {
+                // 0.13.0: /royrpg ego codex — 일반 플레이어도 여는 에고 무기 도감
+                if (args.length >= 2 && (args[1].equalsIgnoreCase("codex") || args[1].equals("도감"))) {
+                    if (!(sender instanceof Player player)) {
+                        Msg.send(sender, plugin, "player-only", Map.of());
+                        return true;
+                    }
+                    if (plugin.egoCodexGui() != null) {
+                        plugin.egoCodexGui().open(player);
+                    }
+                    return true;
+                }
                 if (!requireAdmin(sender)) {
                     return true;
                 }
                 handleEgo(sender, args);
             }
+            // 0.13.0: /royrpg test — OP 전용 원클릭 테스트 패널
+            case "test" -> handleTest(sender);
             default -> Msg.send(sender, plugin, "unknown-command", Map.of());
         }
         return true;
+    }
+
+    /** 0.13.0: /royrpg test — OP 또는 royrpg.admin 만 열 수 있는 원클릭 테스트 패널. */
+    private void handleTest(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            Msg.send(sender, plugin, "player-only", Map.of());
+            return;
+        }
+        if (!player.isOp() && !player.hasPermission("royrpg.admin")) {
+            Msg.send(player, plugin, "no-permission", Map.of());
+            return;
+        }
+        if (plugin.egoTestPanelGui() == null) {
+            Msg.send(player, plugin, "unknown-command", Map.of());
+            return;
+        }
+        plugin.egoTestPanelGui().open(player);
     }
 
     /** 0.2.0: /royrpg swap, /royrpg skill swap — 손에 든 무기의 현재 스킬 슬롯 1↔2 전환. */
@@ -240,6 +270,7 @@ public final class RoyRpgCommand implements TabExecutor {
         Msg.sendRaw(sender, plugin,
                 plugin.getConfig().getString("messages.info-header", "<gradient:#7f5af0:#2cb67d><bold>RoyRPG</bold></gradient> <gray>v{version}</gray>")
                         .replace("{version}", plugin.getPluginMeta().getVersion())
+                        + "<newline><gray>0.13.0: 에고 무기 도감(/royrpg ego codex · 대장장이 GUI 📖 도감 버튼 49 · t0/t1/t2 외형 미리보기) · OP 전용 원클릭 테스트 패널(/royrpg test — 에고 5종 0강/5강 지급 · 쿨타임 초기화 · 각성석/재료 10개 · 탑 입장권 5장 · 낮밤/맑음비 · 구역 경계) · 기동 로그 버전 동적 출력</gray>"
                         + "<newline><gray>0.12.2: 빙월궁 화살 0개 버그 수정(주손 보유 중 임시 화살 사전 유지) · 얼음 연발 레이캐스트+파티클 3연발(화살 엔티티 0) · Shift+좌클릭 표기 · 얼음 장판 파티클 강화 · 진천 스킬명/사운드 교체 · 에고 5종 밸런스(진천 공속 0.88·강화 +26 · 천뢰부 +4.0·강화 +20 · 갓이터 +10%·사거리 +2.0) · 대장장이 제작 칸 item_model · NPC 상호작용 OFF + setnpcname · 아무 블록 우클릭 setblock/removeblock/blockinfo · config-version 17</gray>"
                         + "<newline><gray>0.12.1: 일일 퀘스트 날짜 시드 SHA-256 수정(연속 날짜 상관 버그) · 슬롯 2 하루 1회 무료 리롤(🔄 게시판 버튼 · /royrpg quest reroll · 이전과 다른 종류 보장 · DB royrpg_daily_quest_meta)</gray>"
                         + "<newline><gray>0.12.0: 에고 무기 5종 — 갓이터(god_eater · 검 · 사거리 +3.0 · 평타 나약함+둔화/나약함 대상 +15% · 좌클릭 부식의 참격(전방 5칸 부채꼴+시듬)/우클릭 포식(피해 15% 누적 → 최대 20HP 회복 후 초기화) · 대장장이 GUI 54칸(5종 제작·OP 테스트) · /royrpg ego give god_eater|godeater|갓이터)</gray>"
@@ -255,7 +286,7 @@ public final class RoyRpgCommand implements TabExecutor {
                         + "<newline><gray>0.6.0: 파티(/party · 최대 4명 · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄) · Frontier 전용 동적 난이도(무기 숙련도 + 장비 점수 · HP 2.5x · ATK 1.8x 상한)</gray>"
                         + "<newline><gray>0.5.0: 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 마을 게시판 독서대 수동 수령 · 마을 반경 보호 연동 · 분리 월드 기능 비활성</gray>"
                         + "<newline><gray>0.4.0: /roy 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 농부(5번째 보조직업)</gray>"
-                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg quest reroll(플레이어 본인 · 하루 1회 무료 리롤) · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status> · /roy 관리자 메뉴(2단계 초기화)</gray>"
+                        + "<newline><gray>관리자: /royrpg reset <플레이어> [weapons|jobs|tower|all|full] · /royrpg quest reroll(플레이어 본인 · 하루 1회 무료 리롤) · /royrpg wave <give <플레이어> [수량]|start [플레이어]|stop> · /royrpg tower <setroom <theme>|generate [theme|all]|stop|leave|give <ticket|revive> <플레이어> [수량]|status> · /royrpg ego <codex|setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <플레이어> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status> · /royrpg test(OP 테스트 패널) · /roy 관리자 메뉴(2단계 초기화)</gray>"
                         + "<newline><gray>스킬 8종 · 에고 스킬 10종(적염도 2 · 천뢰부 2 · 빙월궁 2 · 진천 2 · 갓이터 2) · 무기 인챈트 11종 · 방어구 인챈트 9종(총 20종) · 보조직업 5종(Lv.1~10) · ENCHANTED_BOOK 특수 북</gray>"
                         + "<newline><gray>SQLite 테이블: royrpg_weapon_proficiency, royrpg_jobs, royrpg_player_job, royrpg_daily_coins, royrpg_player_settings, royrpg_daily_quests, royrpg_daily_quest_meta, royrpg_parties, royrpg_party_members, royrpg_bounties, royrpg_special_coins, royrpg_wave_coins, royrpg_tower_daily, royrpg_tower_progress, royrpg_tower_coins, royrpg_tower_first_clear, royrpg_ego_objects, royrpg_ego_pending, royrpg_ego_settings (" + tables + "개)</gray>"
                         + "<newline><gray>placed-block-cache: TTL 인메모리 청크 캐시 · 추적 중인 청크 " + plugin.placedBlockCache().chunkCount() + "개</gray>",
@@ -501,7 +532,7 @@ public final class RoyRpgCommand implements TabExecutor {
      */
     private void handleEgo(CommandSender sender, String[] args) {
         String usage = plugin.getConfig().getString("messages.ego-usage-admin",
-                "<yellow>/royrpg ego <setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|...>|status></yellow>");
+                "<yellow>/royrpg ego <codex|setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|...>|status></yellow>");
         EgoService ego = plugin.egoService();
         EgoNpcService npc = plugin.egoNpcService();
         if (ego == null || npc == null || !plugin.rpgConfig().egoEnabled()) {
@@ -926,7 +957,7 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego", "test"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }
@@ -999,7 +1030,7 @@ public final class RoyRpgCommand implements TabExecutor {
         }
         if (args[0].equalsIgnoreCase("ego")) {
             if (args.length == 2) {
-                for (String opt : new String[]{"setnpc", "removenpc", "setnpcname", "setblock", "removeblock", "blockinfo",
+                for (String opt : new String[]{"codex", "setnpc", "removenpc", "setnpcname", "setblock", "removeblock", "blockinfo",
                         "setanvil", "removeanvil", "give", "status"}) {
                     if (opt.startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) {
                         result.add(opt);

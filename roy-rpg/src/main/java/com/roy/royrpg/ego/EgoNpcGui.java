@@ -34,6 +34,7 @@ import org.bukkit.inventory.meta.ItemMeta;
  *  [20] 각성석 교환 (파편 5개 → 각성석 1개)   [24] 무한의 탑 입장권 (일반 30코인 · OP 무료)
  *  [28][30][32] OP 테스트 재료·파편·각성석
  *  [36][38][40][42][44] OP 테스트 에고 무기 5종 (적염도 · 천뢰부 · 빙월궁 · 진천 · 갓이터)
+ *  [49] 📖 에고 무기 도감 (0.13.0 — 클릭 시 도감 GUI 오픈)
  *  [53] 닫기
  * </pre>
  *
@@ -48,6 +49,8 @@ public final class EgoNpcGui implements Listener {
     public static final int SLOT_CRAFT = SLOT_CRAFT_WEAPONS[0];
     public static final int SLOT_EXCHANGE = 20;
     public static final int SLOT_TICKET = 24;
+    /** 0.13.0: 에고 무기 도감 버튼 — 기존 54칸 레이아웃을 구지 않고 비어 있던 하단 중앙 칸(49)을 씁니다. */
+    public static final int SLOT_CODEX = 49;
     public static final int SLOT_CLOSE = 53;
     /** 0.10.1: OP 전용 테스트 재료 3칸. */
     public static final int SLOT_OP_MATERIAL = 28;
@@ -236,6 +239,12 @@ public final class EgoNpcGui implements Listener {
             }
         }
 
+        inventory.setItem(SLOT_CODEX, ItemUtil.create(Material.BOOK, 1,
+                "<gold><bold>📖 에고 무기 도감</bold></gold>",
+                List.of("<gray>등록된 에고 무기 5종의 능력치·스킬·각성 효과를 한눈에 봅니다.</gray>",
+                        "<gray>무기를 클릭하면 t0 / t1 / t2 외형 미리보기로 이동합니다.</gray>",
+                        "<yellow>▶ 클릭: 에고 무기 도감 열기</yellow>"),
+                false, -1, false, Map.of()));
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>대장장이 창을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
     }
@@ -351,6 +360,14 @@ public final class EgoNpcGui implements Listener {
             boolean ok = ego.exchangeStone(player);
             fillInventory(player, inventory);
             return ok;
+        }
+        if (slot == SLOT_CODEX) {
+            // 0.13.0: 에고 무기 도감 GUI 로 이동
+            if (plugin.egoCodexGui() != null) {
+                plugin.egoCodexGui().open(player);
+                return true;
+            }
+            return false;
         }
         if (slot == SLOT_CLOSE) {
             player.closeInventory();

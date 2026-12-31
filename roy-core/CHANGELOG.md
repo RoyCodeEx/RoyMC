@@ -6,6 +6,22 @@
 
 ---
 
+## 1.7.4 변경 요약 (1.7.3 → 1.7.4 — 개인 구역 방문 알림 + 간단 방명록)
+
+`config-version: 12` 유지 — 기존 1.7.0~1.7.3 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 설정 `zones.guestbook.*`·새 메시지 키 `zone-visit-*`·`zone-sign-*`·`zone-guestbook-*`·`zone-help-11` 은 코드 기본값으로 동작). **DB 스키마 2테이블 추가**(`roycore_zone_guestbook` · `roycore_zone_visit_log` — `CREATE TABLE IF NOT EXISTS`라 기존 DB에 자동 생성, 기존 데이터 유지). **RoyRPG 0.13.0 · RoyVisual 0.2.1 · 리소스팩 v2.2.1 관련 코드 변경 없음(roy-rpg는 별도 항목).**
+
+| 항목 | 내용 |
+|---|---|
+| 방문권 입장 알림 (온라인) | 방문권으로 구역에 들어온 외부인을 `ZoneService.handleVisitEntry`가 감지(`PlayerMoveEvent` 블록 X·Z 변경 시 · `PlayerTeleportEvent` · `VehicleMoveEvent` · 접속 시 구역 안) → 소유자·OP·멤버가 아니고 활성 방문권 보유자일 때만, 이전 위치가 같은 구역 밖 → 안 전환일 때만. 주인이 온라인이면 채팅 `🏠 {닉네임}님이 방문권으로 내 구역에 입장했습니다.` — 같은 방문권 기간(`expires_at`)에는 1회만(`visitNoticeSent`). |
+| 방문 기록 (오프라인) | 주인이 오프라인이면 `roycore_zone_visit_log(zone_id, visitor_uuid, visitor_name, visited_at, notified)`에 기록 → 다음 접속(`PlayerJoinEvent` → `handleJoin`) 시 아직 안내하지 않은 기록 수를 1회 요약 `🏠 부재 중 방문 기록 N건이 있습니다. /roycore zone guestbook`로 알리고 `notified=1` 처리(두 번째 접속은 알림 없음). 구역 삭제 시 함께 삭제. |
+| 간단 방명록 테이블 | `roycore_zone_guestbook (id, zone_id, writer_uuid, writer_name, message, created_at)` + 인덱스 `(zone_id, created_at, id)` · FK `roycore_zones(id) ON DELETE CASCADE`(구역 삭제 트랜잭션에서도 명시 삭제). |
+| `/roycore zone sign <한 줄 메시지>` | 방문 중인 **타인 구역**(소유자·OP·멤버·활성 방문권 보유자 = `canEnter`)에서만 작성. **1~50자**(`codePointCount`, 앞뒤 공백 제거 · 줄바꿈/탭/제어문자는 공백 · `§` 제거) · **금칙어**(config `zones.guestbook.banned-words` 기본 20개, 대소문자·공백·특수문자 무시 비교) · **30초 쿨타임**(`zones.guestbook.cooldown-seconds`) · **구역당 최근 50건 유지**(`max-per-zone`, 오래된 글부터 정리) · MiniMessage 태그는 이스케이프(`Text.escapeTags`)해 글자 그대로 표시. 성공 시 주인 온라인이면 `📖 {닉네임}님이 방명록에 글을 남겼습니다: {메시지}` 알림. |
+| `/roycore zone guestbook [페이지]` | 본인 구역(현재 월드) 방명록을 최신순 10건씩 조회 — `총 N건 · p/q페이지` 헤더, `번호. 작성자 날짜(KST MM-dd HH:mm) 메시지` 줄, 2페이지 이상이면 페이지 안내. 비어 있으면 안내 문구. 페이지 범위 밖은 마지막 페이지로 보정, 잘못된 숫자는 1페이지. |
+| 명령어·탭·도움말 | `zone-usage` · `zone-help-11` 추가 · 탭 완성 `guestbook` · `sign` · `guestbook` 페이지 `1/2/3` · `sign` 한국어 별칭 `서명` · `guestbook` 별칭 `방명록`. |
+| 메시지 기본값 | `zone-visit-entry-notify` · `zone-visit-offline-summary` · `zone-sign-usage` · `zone-sign-not-in-zone` · `zone-sign-own` · `zone-sign-no-permission` · `zone-sign-length` · `zone-sign-banned` · `zone-sign-cooldown` · `zone-sign-success` · `zone-guestbook-notify-owner` · `zone-guestbook-empty` · `zone-guestbook-header` · `zone-guestbook-entry` · `zone-guestbook-page-hint` · `zone-help-11` (ConfigManager `DEFAULT_MESSAGES` + config.yml). 실패 코드 `ZoneService.Code.SIGN_*` 6종 추가. |
+| 기존 1.7.3 보존 | 구역 생성·확장·이전·보호(블록/간접)·방문권 발행/사용/만료·방문자 GUI·강제 퇴장·경계 미리보기(`/roycore zone show`)·OP GUI 100% 유지(T170 회귀 234/234 PASS · T016 153/153 PASS). |
+| 자동 검증 | Paper 26.3 build 278 · 신규 서버 `T017Test` **205/205 PASS**(방문 알림 온라인/중복 방지/오프라인 기록/접속 요약/방명록 길이·금칙어·쿨타임·정리·페이징·이스케이프·설정 반영·DB 컬럼) · 1.7.3/0.12.2 구버전 config 승계 **207/207 PASS**(`zones.guestbook.*` 코드 기본값 · RoyCore config-version 12 유지) · 예외 0건 · 컴파일 경고 0건. |
+
 ## 1.7.3 변경 요약 (1.7.2 → 1.7.3 — 개인 구역 경계 파티클 미리보기)
 
 `config-version: 12` 유지 — 기존 1.7.0~1.7.2 `config.yml`은 백업·교체 없이 그대로 사용합니다(새 설정 `zones.boundary.*`·새 메시지 키 `zone-boundary-shown`·`zone-boundary-cooldown` 은 코드 기본값으로 동작). DB 스키마 변경 없음. **roy-rpg/roy-visual·리소스팩 변경 중 이 기능과 관련된 것 없음(RoyVisual 0.2.1 · 리소스팩 v2.2.1은 별도 항목).**

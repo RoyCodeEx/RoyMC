@@ -285,7 +285,33 @@ public final class DatabaseManager {
                 value INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
+            """,
+            // 1.7.4: 개인 구역 간단 방명록 (구역 안 방문객이 남기는 한 줄 글 · 구역당 최근 50건 유지)
             """
+            CREATE TABLE IF NOT EXISTS roycore_zone_guestbook (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                zone_id INTEGER NOT NULL,
+                writer_uuid TEXT NOT NULL,
+                writer_name TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_roycore_zone_guestbook_zone ON roycore_zone_guestbook(zone_id, created_at, id)",
+            // 1.7.4: 구역 주인이 오프라인일 때 방문권 입장 기록 (다음 접속 시 1회 요약 알림 · notified 0 = 아직 안내 전)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_zone_visit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                zone_id INTEGER NOT NULL,
+                visitor_uuid TEXT NOT NULL,
+                visitor_name TEXT NOT NULL,
+                visited_at INTEGER NOT NULL,
+                notified INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_roycore_zone_visit_log_zone ON roycore_zone_visit_log(zone_id, notified)"
     };
 
     private final RoyCorePlugin plugin;

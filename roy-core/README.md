@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호 코어 플러그인 (v1.7.3)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호(+방명록) 코어 플러그인 (v1.7.4)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -11,7 +11,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 버전별 상세 변경 요약·업그레이드 참고·자동 검증 결과는 [`roy-core/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다.
 
-- **현재 버전**: `1.7.3` — 1.7.3 요약은 [`CHANGELOG.md`의 1.7.3 절](CHANGELOG.md)을 참고하세요.
+- **현재 버전**: `1.7.4` — 1.7.4 요약은 [`CHANGELOG.md`의 1.7.4 절](CHANGELOG.md)을 참고하세요.
 
 ---
 
@@ -30,7 +30,7 @@ depend: [RoyCore]
 api-version: '26.3'
 ```
 
-각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.7.3.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md`의 ‘빠른 시작’을 참고하세요.
+각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.7.4.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md`의 ‘빠른 시작’을 참고하세요.
 
 ---
 
@@ -42,7 +42,7 @@ api-version: '26.3'
 - 공통 저장소(mavenCentral·PaperMC)와 Java 25 툴체인·UTF-8 인코딩은 루트 `build.gradle.kts`의 `subprojects` 블록에서 상속됩니다.
 
 ### Windows에서 한 번에 빌드
-저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.7.3.jar`.
+저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.7.4.jar`.
 
 ### 명령줄에서 빌드 (저장소 루트에서 실행)
 ```bat
@@ -57,7 +57,7 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build       # 이 모듈만 빌드
 ./gradlew clean build           # settings.gradle.kts에 include된 모든 모듈을 clean 후 빌드
 ```
-성공하면 **`roy-core/build/libs/RoyCore-1.7.3.jar`** 가 생성됩니다.
+성공하면 **`roy-core/build/libs/RoyCore-1.7.4.jar`** 가 생성됩니다.
 
 > 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외).
 
@@ -67,7 +67,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 4. 서버 적용 & 첫 설정
 
-1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.7.3.jar`를 복사하고 서버를 재시작합니다.
+1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.7.4.jar`를 복사하고 서버를 재시작합니다.
 2. `plugins/RoyCore/config.yml`과 `roycore.db`가 자동 생성됩니다.
    - 1.2.1에서 올라오면 기존 `config.yml`은 `config-v1.2.1.bak.yml`로 백업되고 새 1.2.2 기본 설정이 생성됩니다. (DB 유지)
    - 1.1.0에서 올라오면 `config-v1.1.0.bak.yml`, 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
@@ -230,6 +230,8 @@ export JAVA_HOME=/path/to/jdk-25
 | **`/roycore zone ticket [플레이어]`** | **1.7.0** 1회용 방문권 발행(대상 생략 시 내 인벤토리 · 1일 한도) | `roycore.zone.use` |
 | **`/roycore zone delete confirm`** | **1.7.0** 구역 삭제(확인 단계 · 멤버·방문권·방문 기록 삭제 · 블록 유지) | `roycore.zone.use` |
 | **`/roycore zone members\|visitors\|info\|help`** | **1.7.0** 멤버 GUI · 방문자 현황/강제 퇴장 GUI · 상태 · 도움말 | `roycore.zone.use` |
+| **`/roycore zone guestbook [페이지]`** | **1.7.4** 본인 구역 간단 방명록 최근 10건(페이지당) 조회 · `총 N건 · p/q페이지` · 최신순 · MiniMessage 태그는 글자 그대로 표시 | `roycore.zone.use` |
+| **`/roycore zone sign <한 줄 메시지>`** | **1.7.4** 방문 중인 타인 구역에 1~50자 방명록 작성 — 길이 · 금칙어 · 30초 쿨타임 · 구역당 최근 50건 유지 · 주인 온라인 시 알림 | `roycore.zone.use` |
 | **`/roycore zone admin`** | **1.7.0** OP 구역 관리자 설정 GUI(기본 크기·확장 크기·확장 코인·최대 크기·일일 방문권 한도·유지 시간·스폰 반경 · 전체 구역 목록/강제 삭제 · 초기화) | `roycore.admin` |
 | `/roycore setspawn` | (호환 별칭) `portal setdest`와 동일 + 안내 문구 | `roycore.admin` |
 | `/roycore portal give <플레이어> [수량]` | (호환 별칭) 귀환 주문서 지급 | `roycore.admin` |
@@ -244,7 +246,7 @@ export JAVA_HOME=/path/to/jdk-25
 ## 7. `config.yml` 핵심 항목
 
 - `config-version`: **12** (1.7.0에서 12로 올림 · 1.7.1 유지) — 12 미만의 구버전 파일은 자동 백업 후 교체됩니다(11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
-- `zones.*` **(1.7.0 신규)**: `worlds: [Homestead, Frontier]`, `spawn-protect-radius: 24`, `per-world-limit: 1`, `base-size: 16`, `expand-step: 4`, `expand-cost: 10`, `max-size: 64`, `ticket-daily-limit: 5`, `ticket-duration-minutes: 60`, `ticket-trapdoor-allowed: true`, `protect-explosions: true`, `worldguard-check: true`, `teleport-cooldown-ms: 1000`, `message-cooldown-ms: 2000`, `expire-check-period-ticks: 100`, `preview.height: 10`, `preview.step: 2`, **`boundary.half-height: 4` · `boundary.pillar-top: 8` · `boundary.step: 2` · `boundary.cooldown-ms: 2000` (1.7.3)** — 단, OP GUI(`/roycore zone admin`)로 바꾼 값은 `roycore_zone_settings` 테이블에 저장되어 이 config 값보다 우선합니다. `zones.boundary.*`는 코드 기본값이 같아 기존 config.yml에 없어도 동작합니다.
+- `zones.*` **(1.7.0 신규)**: `worlds: [Homestead, Frontier]`, `spawn-protect-radius: 24`, `per-world-limit: 1`, `base-size: 16`, `expand-step: 4`, `expand-cost: 10`, `max-size: 64`, `ticket-daily-limit: 5`, `ticket-duration-minutes: 60`, `ticket-trapdoor-allowed: true`, `protect-explosions: true`, `worldguard-check: true`, `teleport-cooldown-ms: 1000`, `message-cooldown-ms: 2000`, `expire-check-period-ticks: 100`, `preview.height: 10`, `preview.step: 2`, **`boundary.half-height: 4` · `boundary.pillar-top: 8` · `boundary.step: 2` · `boundary.cooldown-ms: 2000` (1.7.3)** — 단, OP GUI(`/roycore zone admin`)로 바꾼 값은 `roycore_zone_settings` 테이블에 저장되어 이 config 값보다 우선합니다. `zones.boundary.*`는 코드 기본값이 같아 기존 config.yml에 없어도 동작합니다. **1.7.4**: `zones.guestbook.*` — `cooldown-seconds: 30`, `max-per-zone: 50`, `banned-words: [...]`(금칙어 20개 기본 · 대소문자·공백·특수문자 무시) 역시 코드 기본값이 같아 기존 `config.yml`(config-version 12)에 없어도 동작합니다.
 - `vault.*` **(1.6.0 신규)**: `inventory-title`, `display.height`(1.35), `display.line1`, `display.line2` — 선택 키(없어도 기본값 동작) · 1.7.1 금고 3D 모델(`roymc:personal_vault_01`, FIXED, 변환 스케일 2.02, 블록 중앙)은 config 키 없이 코드 상수
 - `shop.npc.*` **(1.5.1 / 1.6.0)**: `enabled`, `type`, `name`, **`require-sneak: true`**(1.6.0 — Shift 없이 우클릭 시 미오픈 + `skipped=no_sneak` + 액션바 힌트 1.5초 쿨다운)
 - `worlds.*` **(1.4.0 신규)**: `haven: "Haven"`, `homestead: "Homestead"`, `frontier: "Frontier"`, `core-gameplay: ["Haven","Homestead","Frontier"]`, `disabled: ["Arcade","Atelier"]`(한 줄 추가로 분리 월드 즉시 제외), `haven-block-protect: true`(Haven 일반 유저 블록 설치/파괴 차단 · `roycore.admin` 바이패스)
@@ -412,6 +414,13 @@ zoneService.adjustSetting(ZoneService.SettingKey.EXPAND_COST, 5); // OP GUI 설�
 int pts = zoneService.drawPreview(world, minX, minZ, maxX, maxZ, baseY); // 경계 기둥 파티클
 zoneService.showBoundary(player);                            // 1.7.3 경계 벽 5초 미리보기(본인/방문 구역 · 2초 쿨타임)
 zoneService.startBoundaryPreview(player, world, minX, minZ, maxX, maxZ); // 생성·확장·이전 자동 미리보기(본인에게만)
+// (1.7.4) 구역 방문 알림 + 간단 방명록
+ZoneGuestbookService guestbook = core.getZoneGuestbook();
+guestbook.sign(player, "한 줄 메시지");                      // 1~50자 · 금칙어 · 30초 쿨타임 · 구역당 최근 50건 유지
+guestbook.listEntries(zone.id(), 10, 0);                     // 최신순 10건 (페이지당)
+guestbook.notifyVisitEntry(visitor, zone);                   // 주인 온라인 채팅 / 오프라인 DB(roycore_zone_visit_log) 기록
+guestbook.handleOwnerJoin(owner);                            // 다음 접속 시 부재 중 방문 기록 1회 요약 알림
+zoneService.handleVisitEntry(visitor, zone, from);           // PlayerMoveEvent·Teleport·Vehicle·Join 진입 감지(같은 방문권 기간 1회)
 RoyCoreKeys keys = core.getKeys();
 NamespacedKey ticketKey = keys.zoneTicket(); // roycore:zone_ticket(+ _zone / _issuer / _uid)
 ```
@@ -526,7 +535,7 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 ├─ build.bat / build.sh
 ├─ README.md · CHANGELOG.md
 ├─ roy-core/                           ← 이 모듈
-│  ├─ build.gradle.kts (group com.roy.roycore, version 1.7.3, archivesName RoyCore)
+│  ├─ build.gradle.kts (group com.roy.roycore, version 1.7.4, archivesName RoyCore)
 │  ├─ README.md (이 문서)
 │  └─ src/main/
 │     ├─ resources/

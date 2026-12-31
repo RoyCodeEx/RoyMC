@@ -1,5 +1,11 @@
 # ============================================================
-#  RoyRPG 0.12.2 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.13.0 설정 (Paper 26.3 / Java 25)
+#  - 0.13.0 변경(기본값): 에고 무기 도감 GUI + OP 전용 원클릭 테스트 패널
+#      · /royrpg ego codex (탭 완성) — 일반 플레이어도 열 수 있는 에고 무기 도감 (config 활성 무기 자동 순회 · tier0 item_model 아이콘 · 착용 조건/사거리/기본·5강 공격력·공속/패시브/좌·우클릭 스킬/쿨타임/각성 효과 · 아이콘 클릭 → t0/t1/t2 외형 미리보기)
+#      · 대장장이 NPC GUI 54칸 유지 — 비어 있던 49번 칸에 📖 에고 무기 도감 버튼 추가 (기존 제작·OP 무료·교환·입장권·닫기 슬롯 그대로)
+#      · /royrpg test (OP 또는 royrpg.admin) — 에고 5종 0강/5강 지급 · 에고 스킬 쿨타임 초기화 · 각성석/재료 10개 · 탑 입장권 5장 · 현재 월드 낮/밤 · 맑음/비 · 내 구역 경계 미리보기(RoyCore showBoundary)
+#      · 서버 기동 로그의 고정된 "0.12.1" 문자열 → pluginMeta 버전 동적 출력
+#      · 새 메시지 test-* · config-version 17 → 18 (0.12.2 config는 config-v0.12.2.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.12.2 변경(기본값): 빙월궁·진천 피드백 + 에고 5종 밸런스 + 대장장이 NPC/블록 개편
 #      · 빙월궁 화살 0개 버그 수정: 빙월궁을 주손에 들고 있는 동안 PDC 태그 임시 화살 1개 사전 유지(발사 후 다음 틱 보충 · 다른 무기/실제 화살/사망/종료 시 즉시 회수 · 드롭/이동/줍기 차단)
 #      · 빙월궁 좌클릭 얼음 연발(frost-burst): 화살 엔티티 없이 조준선 레이캐스트 + 냉기 파티클 광선 3연발(피해 6.0 × 3 · 적중 시 소량 둔화 30틱) — range · hit-radius · slow-ticks/slow-amplifier 추가
@@ -119,7 +125,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 17
+config-version: 18
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1770,7 +1776,7 @@ messages:
   tower-reset-done: "<green>{player}의 무한의 탑 기록(도전 횟수·체크포인트·최고 층수·코인 캡·최초 돌파)을 초기화했습니다.</green>"
   tower-fragment-drop: "<gold>✦ 각성석 파편 {amount}개가 떨어졌습니다!</gold> <gray>{player} 님이 획득했습니다.</gray>"
   # ---- 0.10.0 화염 에고 무기 ----
-  ego-usage-admin: "<yellow>/royrpg ego <setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status></yellow>"
+  ego-usage-admin: "<yellow>/royrpg ego <codex|setnpc|removenpc|setnpcname <이름>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [수량] [강화단계]|status></yellow>"
   ego-disabled: "<gray>에고 무기 기능이 비활성화되어 있습니다.</gray>"
   ego-bound: "<gold>✦ {item}</gold> 이(가) <white>{player}</white> 님에게 귀속되었습니다. <gray>(미귀속 상태에서 처음 사용)</gray>"
   ego-denied-not-owner: "<red>이것은 <white>{owner}</white> 님의 에고 무기입니다.</red> <gray>다른 플레이어는 사용할 수 없습니다.</gray>"
@@ -1839,3 +1845,11 @@ messages:
   ego-jincheon-offhand-sealed: "<red>진천</red> <gray>을(를) 든 동안 보조손(방패·토템)은 봉인됩니다.</gray>"
   ego-frost-no-space: "<red>빙월궁</red> <gray>화살을 넣을 인벤토리 빈 칸이 필요합니다.</gray>"
   ego-op-only: "<red>OP 전용 테스트 구매입니다.</red> <gray>OP 권한이 있는 플레이어만 사용할 수 있습니다.</gray>"
+  # ---- 0.13.0 OP 테스트 패널 (/royrpg test) ----
+  test-cooldown-reset: "<green>에고 스킬 쿨타임을 즉시 초기화했습니다.</green>"
+  test-ticket-given: "<green>무한의 탑 입장권 {amount}장을 지급했습니다.</green> <gold>[OP 테스트]</gold>"
+  test-time-day: "<green>시간대를 낮(오전)으로 전환했습니다.</green> <gray>(월드: {world})</gray>"
+  test-time-night: "<green>시간대를 밤으로 전환했습니다.</green> <gray>(월드: {world})</gray>"
+  test-weather-clear: "<green>날씨를 맑음으로 전환했습니다.</green> <gray>(월드: {world})</gray>"
+  test-weather-rain: "<green>날씨를 비로 전환했습니다.</green> <gray>(월드: {world})</gray>"
+  test-zone-unavailable: "<yellow>RoyCore 구역 서비스를 사용할 수 없습니다.</yellow> <gray>/roycore zone show 를 직접 실행하세요.</gray>"

@@ -620,6 +620,15 @@ public final class EgoService {
 
     /** 0.11.0: OP 전용 테스트 무료 지급 — 에고 무기는 무기 ID, 에고 아이템은 itemType으로 지정합니다. */
     public boolean grantOpTestItem(Player player, String itemType, String egoId, boolean sword, int amount) {
+        return grantOpTestItem(player, itemType, egoId, sword, amount, 0);
+    }
+
+    /**
+     * 0.13.0: OP 전용 테스트 무료 지급 (강화 단계 지정) — OP 테스트 패널의 5강 지급이 이 경로를 그대로 재사용합니다.
+     *
+     * @param level 에고 무기 강화 단계 (0 ~ egoMaxLevel, 범위 밖은 자동 보정) — 검 지급일 때만 사용
+     */
+    public boolean grantOpTestItem(Player player, String itemType, String egoId, boolean sword, int amount, int level) {
         if (player == null) {
             return false;
         }
@@ -635,8 +644,10 @@ public final class EgoService {
         if (sword) {
             safeAmount = 1;
             String id = EgoWeapon.byId(egoId).id();
-            stacks = List.of(items.createWeapon(id, 0, ""));
-            display = items.swordPlainName(id);
+            int max = cfg().egoMaxLevel(id);
+            int safeLevel = Math.max(0, Math.min(max, level));
+            stacks = List.of(items.createWeapon(id, safeLevel, ""));
+            display = items.swordPlainName(id) + (safeLevel > 0 ? " +" + safeLevel : "");
             unit = "자루";
         } else {
             stacks = items.createItemStacks(itemType, safeAmount);

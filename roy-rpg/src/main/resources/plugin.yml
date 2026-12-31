@@ -1,7 +1,7 @@
 name: RoyRPG
 version: '${version}'
 main: com.roy.royrpg.RoyRPGPlugin
-description: 'Paper 26.3 RoyRPG 0.12.2 - frost_bow fixes (zero-arrow fix: proactive 1 tagged temp arrow while the bow is held, refilled after each shot, removed on switch/death/quit, drop/move/pickup blocked; left-click frost_burst is now raycast + frost particle beam x3 with no arrow entities, 6.0 x 3 dmg + small slow; Shift+left-click frost_field labels corrected in HUD/actionbar; frost_field particles enhanced with double DUST rings #E0F2FE/#38BDF8/#FFFFFF + SNOWFLAKE swirl + rising frost pillars + impact shards) - jincheon skill names (shockwave/cheonbung) and heavy low-pitched sounds replacing anvil/bell - ego 5-weapon balance (jincheon attack-speed-modifier -3.12 = 0.88/s and dedicated enhance table +26 [2/3/5/7/9]; thunder_axe bonus-damage 4.0 and dedicated enhance table +20 [1/2/4/5/8]; god_eater weakness-bonus-multiplier 1.10 and reach +2.0; flame_sword unchanged) - smith GUI craft slots 5 weapon item_model tier0, generic anvil wording - smith NPC is decorative only (no click open) + /royrpg ego setnpcname <name> (MiniMessage/& colors, spaces, DB royrpg_ego_settings) - /royrpg ego setblock|removeblock|blockinfo registers any block (6 blocks range) and plain right-click opens the smith GUI cancelling vanilla block action - config-version 16 -> 17 (0.12.1 config backed up to config-v0.12.1.bak.yml); no RoyCore/RoyVisual/resourcepack changes'
+description: 'Paper 26.3 RoyRPG 0.13.0 - ego weapon codex GUI (/royrpg ego codex · smith GUI slot 49 book button · config-driven active ego weapons with tier0 item_model icons · lore: required mastery Lv, reach, base/5-enhance attack & attack speed, passive, left/right-click skill name+desc+cooldown, awakening effects · click opens t0/t1/t2 preview GUI with back) + OP one-click test panel (/royrpg test · op or royrpg.admin · ego 5 weapons 0/5 enhance grant, ego skill cooldown clear, 10 awakening stones, 10 ego materials, 5 tower tickets, world day/night toggle, clear/rain toggle, RoyCore zone boundary preview) + startup log version from pluginMeta; config-version 18. Prior 0.12.2 - frost_bow fixes (zero-arrow fix: proactive 1 tagged temp arrow while the bow is held, refilled after each shot, removed on switch/death/quit, drop/move/pickup blocked; left-click frost_burst is now raycast + frost particle beam x3 with no arrow entities, 6.0 x 3 dmg + small slow; Shift+left-click frost_field labels corrected in HUD/actionbar; frost_field particles enhanced with double DUST rings #E0F2FE/#38BDF8/#FFFFFF + SNOWFLAKE swirl + rising frost pillars + impact shards) - jincheon skill names (shockwave/cheonbung) and heavy low-pitched sounds replacing anvil/bell - ego 5-weapon balance (jincheon attack-speed-modifier -3.12 = 0.88/s and dedicated enhance table +26 [2/3/5/7/9]; thunder_axe bonus-damage 4.0 and dedicated enhance table +20 [1/2/4/5/8]; god_eater weakness-bonus-multiplier 1.10 and reach +2.0; flame_sword unchanged) - smith GUI craft slots 5 weapon item_model tier0, generic anvil wording - smith NPC is decorative only (no click open) + /royrpg ego setnpcname <name> (MiniMessage/& colors, spaces, DB royrpg_ego_settings) - /royrpg ego setblock|removeblock|blockinfo registers any block (6 blocks range) and plain right-click opens the smith GUI cancelling vanilla block action - config-version 16 -> 17 (0.12.1 config backed up to config-v0.12.1.bak.yml); no RoyCore/RoyVisual/resourcepack changes'
 author: Roy
 api-version: '26.3'
 depend: [RoyCore]
@@ -9,7 +9,7 @@ depend: [RoyCore]
 commands:
   royrpg:
     description: RoyRPG 상태·관리자 명령어
-    usage: /royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|quest reroll|wave [give|start|stop]|tower [setroom|generate|stop|leave|give|status]|ego [setnpc|removenpc|setnpcname <name>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [amount] [level]|status]|info>
+    usage: /royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|quest reroll|wave [give|start|stop]|tower [setroom|generate|stop|leave|give|status]|ego [codex|setnpc|removenpc|setnpcname <name>|setblock|removeblock|blockinfo|setanvil|removeanvil|give <player> <sword|axe|bow|greatsword|godeater|material|fragment|stone> [amount] [level]|status]|test|info>
   job:
     description: 보조직업 선택·전환·상태
     usage: /job <status|list|switch|choose> [직업]
@@ -27,5 +27,5 @@ permissions:
     description: RoyRPG 일반 기능 사용 (스킬·보조직업·상태 확인)
     default: true
   royrpg.admin:
-    description: RoyRPG 관리자 (reload, givebook, xp, setlevel, reset, wave, tower, ego, info, /roy 관리자 메뉴)
+    description: RoyRPG 관리자 (reload, givebook, xp, setlevel, reset, wave, tower, ego, test, info, /roy 관리자 메뉴)
     default: op

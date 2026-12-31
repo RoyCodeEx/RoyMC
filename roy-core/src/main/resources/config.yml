@@ -1,5 +1,5 @@
 # ============================================================
-#  RoyCore 1.7.2 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.7.4 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
@@ -11,6 +11,12 @@
 #    · 1.4.0(config-version 7) → config-v1.4.0.bak.yml / 1.4.1(config-version 8) → config-v1.4.1.bak.yml
 #    · 1.4.2(config-version 9) → config-v1.4.2.bak.yml / 1.5.0(config-version 10) → config-v1.5.0.bak.yml
 #    · 1.6.0(config-version 11) → config-v1.6.0.bak.yml (1.7.0에서 12로 올림)
+#  - 1.7.4 변경: 개인 구역 방문 알림 + 간단 방명록(/roycore zone guestbook|sign · roycore_zone_guestbook · roycore_zone_visit_log)
+#    · 방문권으로 구역에 입장한 외부인 → 주인 온라인이면 채팅 알림 / 오프라인이면 DB 기록 → 다음 접속 시 1회 요약 알림
+#    · 방명록: 1~50자 한 줄 · 금칙어(zones.guestbook.banned-words) · 30초 쿨타임 · 구역당 최근 50건 유지
+#    · 새 메시지 zone-visit-* · zone-sign-* · zone-guestbook-* · config-version 12 유지 (새 키는 코드 기본값으로도 동작)
+#  - 1.7.3 변경: 개인 구역 경계 파티클 미리보기(/roycore zone show · 생성/확장/이전 자동 5초 · zones.boundary.*)
+#    · 새 메시지 zone-boundary-shown · zone-boundary-cooldown · config-version 12 유지
 #  - 1.7.2 변경: 출석 상점 NPC 상호작용 OFF(장식 전용) + /roycore shop setnpcname|setblock|removeblock|blockinfo
 #    · 아무 블록 우클릭 오픈(roycore_shop_block) · 마을 퀘스트 장식 NPC(/roycore quest · roycore_quest_npc · quest.npc.*)
 #    · 개인 금고 이동(/roycore vault move · roycore_vault_data 보존) · shop/quest NPC custom_name 컬럼 추가
@@ -679,6 +685,34 @@ zones:
     pillar-top: 8
     step: 2
     cooldown-ms: 2000
+  # 1.7.4 간단 방명록 (/roycore zone guestbook|sign)
+  #  - cooldown-seconds: 같은 플레이어의 연속 작성 쿨타임(초)
+  #  - max-per-zone: 구역당 최근 유지 건수(오래된 글부터 정리)
+  #  - banned-words: 금칙어 목록 (대소문자·공백·특수문자 무시하고 검사)
+  guestbook:
+    cooldown-seconds: 30
+    max-per-zone: 50
+    banned-words:
+      - "씨발"
+      - "시발"
+      - "ㅅㅂ"
+      - "개새끼"
+      - "개새기"
+      - "병신"
+      - "ㅂㅅ"
+      - "좆"
+      - "존나"
+      - "ㅈㄴ"
+      - "미친년"
+      - "미친놈"
+      - "엠창"
+      - "느금마"
+      - "니애미"
+      - "꺼져"
+      - "fuck"
+      - "shit"
+      - "bitch"
+      - "asshole"
 
 # ------------------------------------------------------------
 # 메시지 (MiniMessage)
@@ -872,7 +906,7 @@ messages:
   # ---- 1.7.0 개인 구역 보호 (/roycore zone) ----
   roycore-help-12: "<yellow>/roycore zone [create|wand|pos1|pos2|move|expand|setentrance|ticket|delete|admin]</yellow> <dark_gray>-</dark_gray> <gray>개인 구역 보호 (내 구역 GUI는 /roycore zone)</gray>"
   info-zones: "<gray>개인 구역: <white>{zones}</white></gray>"
-  zone-usage: "<yellow>/roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|admin]</yellow>"
+  zone-usage: "<yellow>/roycore zone [create|wand|pos1|pos2|preview|show|move|expand|setentrance|ticket [플레이어]|delete confirm|members|visitors|info|guestbook [페이지]|sign <메시지>|admin]</yellow>"
   zone-help-1: "<yellow>/roycore zone</yellow> <dark_gray>-</dark_gray> <gray>내 구역 GUI 열기 (없으면 구역 만들기 화면)</gray>"
   zone-help-2: "<yellow>/roycore zone wand</yellow> <dark_gray>-</dark_gray> <gray>지정 막대 받기 (좌클릭 1번 · 우클릭 2번 꼭짓점)</gray>"
   zone-help-3: "<yellow>/roycore zone create</yellow> <dark_gray>-</dark_gray> <gray>선택한 2점(중앙 기준 기본 크기)으로 구역 생성</gray>"
@@ -883,6 +917,7 @@ messages:
   zone-help-8: "<yellow>/roycore zone delete confirm</yellow> <dark_gray>-</dark_gray> <gray>구역 삭제 (확인 단계)</gray>"
   zone-help-9: "<yellow>/roycore zone admin</yellow> <dark_gray>-</dark_gray> <gray>OP 관리자 설정 GUI (기본값·한도·전체 구역 강제 삭제)</gray>"
   zone-help-10: "<yellow>/roycore zone pos1 | pos2 | preview | show | info | members | visitors | help</yellow> <dark_gray>(show: 내/방문 중 구역 경계 5초 미리보기)</dark_gray>"
+  zone-help-11: "<yellow>/roycore zone guestbook [페이지]</yellow> <dark_gray>-</dark_gray> <gray>내 구역 방명록 보기</gray> · <yellow>/roycore zone sign <메시지></yellow> <dark_gray>-</dark_gray> <gray>방문 중인 구역에 한 줄 남기기</gray>"
   zone-created: "<green>개인 구역을 만들었습니다!</green> <gray>({world} X {minX}~{maxX} · Z {minZ}~{maxZ} · {size}×{size})</gray>"
   zone-world-not-allowed: "<red>이 월드({world})에서는 구역을 만들 수 없습니다.</red> <gray>가능한 월드: {worlds}</gray>"
   zone-selection-missing: "<red>먼저 1번·2번 꼭짓점을 지정하세요.</red> <gray>/roycore zone wand 로 지정 막대를 받을 수 있습니다.</gray>"
@@ -928,6 +963,22 @@ messages:
   zone-ticket-daily-limit: "<red>오늘 방문권 발행 한도({limit}장)를 모두 사용했습니다.</red>"
   zone-ticket-used: "<green>{owner}님의 구역 문이 {minutes}분간 열립니다.</green> <gray>(방문권 1장 소모 · 입장 + 문 열기만)</gray>"
   zone-ticket-notify-owner: "<aqua>{player}님이 방문권을 사용했습니다.</aqua> <gray>({minutes}분간 문 열기 허용)</gray>"
+  # ---- 1.7.4 구역 방문 알림 + 간단 방명록 ----
+  zone-visit-entry-notify: "🏠 {player}님이 방문권으로 내 구역에 입장했습니다."
+  zone-visit-offline-summary: "🏠 부재 중 방문 기록 {count}건이 있습니다. /roycore zone guestbook"
+  zone-sign-usage: "<yellow>/roycore zone sign <한 줄 메시지></yellow> <dark_gray>-</dark_gray> <gray>방문 중인 구역 방명록에 남기기 (1~50자)</gray>"
+  zone-sign-not-in-zone: "<red>구역 안에서만 방명록을 남길 수 있습니다.</red>"
+  zone-sign-own: "<gray>본인 구역에는 방명록을 남길 수 없습니다.</gray> <yellow>/roycore zone guestbook</yellow> <gray>으로 확인하세요.</gray>"
+  zone-sign-no-permission: "<red>이 구역의 방문객만 방명록을 남길 수 있습니다.</red>"
+  zone-sign-length: "<red>방명록은 1~{max}자 한 줄로 입력하세요.</red> <gray>(현재 {length}자)</gray>"
+  zone-sign-banned: "<red>사용할 수 없는 표현이 포함되어 있습니다.</red> <gray>순화해서 다시 남겨 주세요.</gray>"
+  zone-sign-cooldown: "<yellow>방명록은 {seconds}초 후에 다시 남길 수 있습니다.</yellow>"
+  zone-sign-success: "<green>📖 방명록에 글을 남겼습니다.</green> <gray>({owner}님의 구역 · {length}자)</gray>"
+  zone-guestbook-notify-owner: "<aqua>📖 {player}님이 방명록에 글을 남겼습니다:</aqua> <white>{message}</white>"
+  zone-guestbook-empty: "<gray>아직 방명록 글이 없습니다.</gray> <dark_gray>({owner}님의 구역 · 방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 남길 수 있습니다)</dark_gray>"
+  zone-guestbook-header: "<gradient:#7f5af0:#2cb67d><bold>📖 {owner}님의 구역 방명록</bold></gradient> <gray>(총 {total}건 · {page}/{pages}페이지)</gray>"
+  zone-guestbook-entry: "<gray>{index}. <white>{writer}</white> <dark_gray>{date}</dark_gray></gray> <white>{message}</white>"
+  zone-guestbook-page-hint: "<dark_gray>/roycore zone guestbook <페이지> 로 더 볼 수 있습니다. (현재 {page}/{pages} · 다음 {next})</dark_gray>"
   zone-ticket-invalid: "<red>유효하지 않은 방문권입니다.</red>"
   zone-ticket-already-used: "<red>이미 사용한 방문권입니다.</red>"
   zone-ticket-zone-gone: "<red>대상 구역이 사라져 방문권을 사용할 수 없습니다.</red>"

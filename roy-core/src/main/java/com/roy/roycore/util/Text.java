@@ -33,4 +33,12 @@ public final class Text {
     public static String plain(Component component) {
         return component == null ? "" : PlainTextComponentSerializer.plainText().serialize(component);
     }
+
+    /**
+     * 사용자가 입력한 글(방명록 등)을 메시지 자리표시자에 끼워 넣을 때
+     * MiniMessage 태그로 해석되지 않도록 이스케이프합니다.
+     */
+    public static String escapeTags(String input) {
+        return input == null ? "" : MINI_MESSAGE.escapeTags(input);
+    }
 }

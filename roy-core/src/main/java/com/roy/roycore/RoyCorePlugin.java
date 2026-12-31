@@ -24,6 +24,7 @@ import com.roy.roycore.vault.VaultService;
 import com.roy.roycore.util.RoyCoreKeys;
 import com.roy.roycore.world.WorldProtectionListener;
 import com.roy.roycore.zone.ZoneGui;
+import com.roy.roycore.zone.ZoneGuestbookService;
 import com.roy.roycore.zone.ZoneListener;
 import com.roy.roycore.zone.ZoneService;
 import java.sql.SQLException;
@@ -62,6 +63,7 @@ public final class RoyCorePlugin extends JavaPlugin {
     private VaultService vaultService;
     private WorldProtectionListener worldProtectionListener;
     private ZoneService zoneService;
+    private ZoneGuestbookService zoneGuestbook;
     private ZoneListener zoneListener;
     private ZoneGui zoneGui;
 
@@ -138,6 +140,8 @@ public final class RoyCorePlugin extends JavaPlugin {
         // 1.7.0: 개인 구역 보호 (roycore_zones · roycore_zone_* 테이블 · 2D 청크 인덱스 캐시)
         zoneService = new ZoneService(this);
         zoneService.load();
+        // 1.7.4: 개인 구역 간단 방명록 + 방문 알림 (roycore_zone_guestbook · roycore_zone_visit_log)
+        zoneGuestbook = new ZoneGuestbookService(this);
         zoneListener = new ZoneListener(this, zoneService);
         zoneGui = new ZoneGui(this, zoneService);
 
@@ -241,6 +245,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (zoneService != null) {
             zoneService.reloadSettings();
+        }
+        if (zoneGuestbook != null) {
+            zoneGuestbook.clearRuntime();
         }
         portalItemFactory.registerRecipes();
     }
@@ -368,6 +375,11 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.7.0: 개인 구역 보호 서비스 (/roycore zone …). */
     public ZoneService getZoneService() {
         return zoneService;
+    }
+
+    /** 1.7.4: 개인 구역 간단 방명록 + 방문 알림 서비스. */
+    public ZoneGuestbookService getZoneGuestbook() {
+        return zoneGuestbook;
     }
 
     /** 1.7.0: 개인 구역 GUI (/roycore zone · /roycore zone admin). */

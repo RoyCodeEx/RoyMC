@@ -90,6 +90,7 @@ public final class ZoneListener implements Listener {
         }
         Player player = event.getPlayer();
         if (service.canEnter(zone, player)) {
+            service.handleVisitEntry(player, zone, from); // 1.7.4: 방문권 입장 알림
             return;
         }
         event.setCancelled(true);
@@ -108,7 +109,11 @@ public final class ZoneListener implements Listener {
             return;
         }
         Zone zone = service.zoneAt(to.getWorld(), to.getBlockX(), to.getBlockZ());
-        if (zone == null || service.canEnter(zone, player)) {
+        if (zone == null) {
+            return;
+        }
+        if (service.canEnter(zone, player)) {
+            service.handleVisitEntry(player, zone, event.getFrom()); // 1.7.4: 방문권 입장 알림
             return;
         }
         event.setCancelled(true);
@@ -163,6 +168,7 @@ public final class ZoneListener implements Listener {
                 continue;
             }
             if (service.canEnter(zone, player)) {
+                service.handleVisitEntry(player, zone, from); // 1.7.4: 방문권 입장 알림
                 continue;
             }
             try {

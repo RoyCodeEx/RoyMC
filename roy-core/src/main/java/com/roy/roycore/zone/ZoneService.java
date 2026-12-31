@@ -92,6 +92,12 @@ public final class ZoneService {
         TICKET_OWN_ZONE,
         PLAYER_NOT_FOUND,
         PREVIEW_COOLDOWN,
+        SIGN_NOT_IN_ZONE,
+        SIGN_OWN_ZONE,
+        SIGN_NO_PERMISSION,
+        SIGN_LENGTH,
+        SIGN_BANNED,
+        SIGN_COOLDOWN,
         DB_ERROR
     }
 
@@ -144,6 +150,12 @@ public final class ZoneService {
             case TICKET_OWN_ZONE -> "zone-ticket-own-zone";
             case PLAYER_NOT_FOUND -> "player-not-found";
             case PREVIEW_COOLDOWN -> "zone-boundary-cooldown";
+            case SIGN_NOT_IN_ZONE -> "zone-sign-not-in-zone";
+            case SIGN_OWN_ZONE -> "zone-sign-own";
+            case SIGN_NO_PERMISSION -> "zone-sign-no-permission";
+            case SIGN_LENGTH -> "zone-sign-length";
+            case SIGN_BANNED -> "zone-sign-banned";
+            case SIGN_COOLDOWN -> "zone-sign-cooldown";
             case DB_ERROR -> "zone-db-error";
         };
     }
@@ -270,6 +282,10 @@ public final class ZoneService {
     private final Set<UUID> teleportGuards = ConcurrentHashMap.newKeySet();
     /** 미리보기 반복 작업. */
     private final Map<UUID, BukkitTask> previewTasks = new ConcurrentHashMap<>();
+    /** 1.7.4: 방문권 입장 알림을 이미 보낸 방문권 만료 시각 (key = zoneId:playerUuid). */
+    private final Map<String, Long> visitNoticeSent = new ConcurrentHashMap<>();
+    /** 1.7.4: 온라인 플레이어 조회 — 기본은 Bukkit.getPlayer, 자동 검증에서 교체할 수 있습니다. */
+    private java.util.function.Function<UUID, Player> onlinePlayerLookup = Bukkit::getPlayer;
     /** 1.7.3 경계 벽 미리보기 쿨타임: 플레이어 UUID → 마지막 표시 시각(ms). */
     private final Map<UUID, Long> boundaryLastAt = new ConcurrentHashMap<>();
 
@@ -284,6 +300,31 @@ public final class ZoneService {
         return worldGuardHook;
     }
 
+    /** 1.7.4: 자동 검증용 — 온라인 플레이어 조회를 교체합니다 (기본 Bukkit.getPlayer). */
+    public void setOnlinePlayerLookup(java.util.function.Function<UUID, Player> lookup) {
+        this.onlinePlayerLookup = lookup == null ? Bukkit::getPlayer : lookup;
+    }
+
+    /** 1.7.4: 온라인 플레이어 조회 (교체된 조회 함수 → Bukkit.getPlayer 폴백). */
+    public Player onlinePlayer(UUID uuid) {
+        if (uuid == null) {
+            return null;
+        }
+        try {
+            Player found = onlinePlayerLookup.apply(uuid);
+            if (found != null) {
+                return found;
+            }
+        } catch (RuntimeException ignored) {
+            // 무시
+        }
+        try {
+            return Bukkit.getPlayer(uuid);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------------
     // 로드 · 시작 · 종료
     // ------------------------------------------------------------------
@@ -293,6 +334,7 @@ public final class ZoneService {
         members.clear();
         visits.clear();
         settingOverrides.clear();
+        visitNoticeSent.clear();
         try {
             plugin.getDatabaseManager().query(conn -> {
                 try (PreparedStatement ps = conn.prepareStatement(
@@ -1640,6 +1682,11 @@ public final class ZoneService {
                     ps.setInt(1, zoneId);
                     ps.executeUpdate();
                 }
+                // 1.7.4: 방명록·부재 중 방문 기록도 함께 삭제
+                ZoneGuestbookService guestbook = plugin.getZoneGuestbook();
+                if (guestbook != null) {
+                    guestbook.deleteAllForZone(conn, zoneId);
+                }
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM roycore_zones WHERE id = ?")) {
                     ps.setInt(1, zoneId);
                     ps.executeUpdate();
@@ -1654,6 +1701,7 @@ public final class ZoneService {
         zones.remove(zoneId);
         members.remove(zoneId);
         visits.remove(zoneId);
+        visitNoticeSent.keySet().removeIf(key -> key.startsWith(zoneId + ":"));
         return true;
     }
 
@@ -2242,15 +2290,8 @@ public final class ZoneService {
         }
     }
 
-    private static Player findOnlinePlayer(UUID uuid) {
-        if (uuid == null) {
-            return null;
-        }
-        try {
-            return Bukkit.getPlayer(uuid);
-        } catch (RuntimeException ex) {
-            return null;
-        }
+    private Player findOnlinePlayer(UUID uuid) {
+        return onlinePlayer(uuid);
     }
 
     // ------------------------------------------------------------------
@@ -2521,16 +2562,74 @@ public final class ZoneService {
     }
 
     // ------------------------------------------------------------------
+    // 1.7.4 방문권 입장 알림 (온라인 주인 채팅 / 오프라인은 DB 기록 → 다음 접속 요약)
+    // ------------------------------------------------------------------
+
+    /**
+     * 방문권으로 구역에 입장한 외부인을 감지해 주인에게 알리거나 DB에 기록합니다.
+     *
+     * <ul>
+     *   <li>대상: 소유자·OP·멤버가 아니고 활성 방문권을 가진 플레이어.</li>
+     *   <li>진입 판정: 이전 위치({@code from})가 같은 구역 밖(또는 {@code null})에서 구역 안으로 들어온 순간만.</li>
+     *   <li>중복 방지: 같은 방문권 기간({@code expiresAt})에는 1회만 알립니다.</li>
+     * </ul>
+     */
+    public void handleVisitEntry(Player visitor, Zone zone, Location from) {
+        if (visitor == null || zone == null) {
+            return;
+        }
+        UUID id = visitor.getUniqueId();
+        if (id == null || zone.isOwner(id) || isZoneAdmin(visitor) || member(zone.id(), id) != null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!visitActive(zone.id(), id, now)) {
+            return;
+        }
+        if (from != null && from.getWorld() != null) {
+            boolean fromSameZone = from.getWorld().getName().equalsIgnoreCase(zone.world())
+                    && zone.contains(zone.world(), from.getBlockX(), from.getBlockZ());
+            if (fromSameZone) {
+                return; // 이미 구역 안 → 입장 전환이 아님
+            }
+        }
+        Long expires = visitExpiresAt(zone.id(), id);
+        if (expires == null) {
+            return;
+        }
+        String key = zone.id() + ":" + id;
+        Long sent = visitNoticeSent.get(key);
+        if (sent != null && sent.equals(expires)) {
+            return;
+        }
+        visitNoticeSent.put(key, expires);
+        ZoneGuestbookService guestbook = plugin.getZoneGuestbook();
+        if (guestbook != null) {
+            guestbook.notifyVisitEntry(visitor, zone);
+        }
+    }
+
+    /** 같은 방문권으로 이미 입장 알림을 보냈는지 (자동 검증용). */
+    public boolean visitNoticeSent(int zoneId, UUID visitorUuid) {
+        return visitorUuid != null && visitNoticeSent.containsKey(zoneId + ":" + visitorUuid);
+    }
+
+    // ------------------------------------------------------------------
     // 접속 · 퇴장 처리
     // ------------------------------------------------------------------
 
     /**
-     * 접속(PlayerJoinEvent) 시: 만료된 방문 권한을 회수하고, 접속 위치가 권한 없는 구역 안(같은 월드)일 때만
-     * 입구로 텔포합니다. 구역 밖·다른 월드면 아무것도 하지 않습니다.
+     * 접속(PlayerJoinEvent) 시: 부재 중 방문 기록이 있으면 1회 요약 알림을 보내고, 만료된 방문 권한을 회수하며,
+     * 접속 위치가 권한 없는 구역 안(같은 월드)일 때만 입구로 텔포합니다.
      */
     public void handleJoin(Player player) {
         if (player == null) {
             return;
+        }
+        // 1.7.4: 주인 접속 → 오프라인 동안의 방문 기록 요약 알림 (1회)
+        ZoneGuestbookService guestbook = plugin.getZoneGuestbook();
+        if (guestbook != null) {
+            guestbook.handleOwnerJoin(player);
         }
         UUID id = player.getUniqueId();
         lastTeleportAt.remove(id);
@@ -2551,7 +2650,12 @@ public final class ZoneService {
             return;
         }
         Zone zone = zoneAt(loc.getWorld(), loc.getBlockX(), loc.getBlockZ());
-        if (zone == null || canEnter(zone, player)) {
+        if (zone == null) {
+            return;
+        }
+        if (canEnter(zone, player)) {
+            // 방문권으로 구역 안에서 재접속한 경우도 입장으로 안내합니다(같은 방문권 기간이면 1회).
+            handleVisitEntry(player, zone, null);
             return;
         }
         forceExit(player, zone, expiredZones.contains(zone.id()) ? "zone-visit-expired" : "zone-entry-denied");
