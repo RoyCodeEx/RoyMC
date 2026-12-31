@@ -24,19 +24,25 @@ import org.bukkit.persistence.PersistentDataType;
 public enum EgoWeapon {
     FLAME_SWORD("flame_sword", WeaponCategory.SWORD, "검", Material.NETHERITE_SWORD,
             "<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>",
-            "fire", "ego_sword_01", "flame_path", "flame_whirlwind", "sword", 2.0, 20),
+            "fire", "ego_sword_01", "flame_path", "flame_whirlwind", "sword", 2.0, 20,
+            "ember_core", "염화의 핵"),
     THUNDER_AXE("thunder_axe", WeaponCategory.AXE_MACE, "도끼", Material.NETHERITE_AXE,
             "<gradient:#38bdf8:#1d4ed8><bold>[에고] 천뢰부</bold></gradient>",
-            "thunder", "ego_thunder_axe_01", "chain_lightning", "thunder_strike", "weapon", 4.0, 20),
+            "thunder", "ego_thunder_axe_01", "chain_lightning", "thunder_strike", "weapon", 4.0, 20,
+            "storm_essence", "뇌신의 정수"),
     FROST_BOW("frost_bow", WeaponCategory.BOW_CROSSBOW, "활", Material.BOW,
             "<gradient:#bae6fd:#3b82f6><bold>[에고] 빙월궁</bold></gradient>",
-            "frost", "ego_frost_bow_01", "frost_burst", "frost_field", "weapon", 0.0, 20),
+            "frost", "ego_frost_bow_01", "frost_burst", "frost_field", "weapon", 0.0, 20,
+            "frost_crystal", "빙결의 결정"),
     JINCHEON("jincheon", WeaponCategory.SWORD, "검", Material.NETHERITE_SWORD,
             "<gradient:#fde68a:#a8a29e><bold>[에고] 진천</bold></gradient>",
-            "steel", "ego_jincheon_01", "shockwave", "cheonbung", "weapon", 4.0, 20),
+            "steel", "ego_jincheon_01", "shockwave", "cheonbung", "weapon", 4.0, 20,
+            "colossus_heart", "거신의 심장"),
+    // 0.14.1: 갓이터는 전용 보스가 없으므로 boss-material-id 빈 값 → 4~5강도 각성석으로 안전 폴백
     GOD_EATER("god_eater", WeaponCategory.SWORD, "검", Material.NETHERITE_SWORD,
             "<gradient:#7c3aed:#111827><bold>[에고] 갓이터</bold></gradient>",
-            "dark", "ego_god_eater_01", "corrosive_slash", "devour", "weapon", 1.0, 20);
+            "dark", "ego_god_eater_01", "corrosive_slash", "devour", "weapon", 1.0, 20,
+            "", "");
 
     /** 0.11.0: 신규 무기 3종이 쓰는 PDC ego_type 값 (기존 적염도는 "sword" 유지). */
     public static final String TYPE_WEAPON = "weapon";
@@ -54,11 +60,14 @@ public enum EgoWeapon {
     private final String egoType;
     private final double defaultAttackBonus;
     private final int defaultRequiredLevel;
+    private final String defaultBossMaterialId;
+    private final String defaultBossMaterialName;
 
     EgoWeapon(String id, WeaponCategory category, String categoryLabel, Material defaultMaterial,
               String defaultName, String auraStyle, String defaultModelBase,
               String skillFirst, String skillSecond, String egoType,
-              double defaultAttackBonus, int defaultRequiredLevel) {
+              double defaultAttackBonus, int defaultRequiredLevel,
+              String defaultBossMaterialId, String defaultBossMaterialName) {
         this.id = id;
         this.category = category;
         this.categoryLabel = categoryLabel;
@@ -71,6 +80,22 @@ public enum EgoWeapon {
         this.egoType = egoType;
         this.defaultAttackBonus = defaultAttackBonus;
         this.defaultRequiredLevel = defaultRequiredLevel;
+        this.defaultBossMaterialId = defaultBossMaterialId == null ? "" : defaultBossMaterialId;
+        this.defaultBossMaterialName = defaultBossMaterialName == null ? "" : defaultBossMaterialName;
+    }
+
+    /** 0.14.1: 4~5강 전용 보스 재료 ID 기본값 (RoyMob materials.<id> · 갓이터는 빈 값 → 각성석 폴백). */
+    public String defaultBossMaterialId() {
+        return defaultBossMaterialId;
+    }
+
+    /** 0.14.1: RoyMob 미설치 시 안내용 보스 재료 평문 이름 기본값 (염화의 핵 등 · 갓이터는 빈 값). */
+    public String defaultBossMaterialName() {
+        return defaultBossMaterialName;
+    }
+
+    public boolean hasDefaultBossMaterial() {
+        return !defaultBossMaterialId.isBlank();
     }
 
     public String id() {

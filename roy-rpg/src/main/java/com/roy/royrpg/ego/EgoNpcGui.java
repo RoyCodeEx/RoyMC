@@ -195,7 +195,7 @@ public final class EgoNpcGui implements Listener {
         inventory.setItem(SLOT_EXCHANGE, ItemUtil.create(Material.NETHER_STAR, 1,
                 "<aqua><bold>✦ 각성석 교환</bold></aqua>",
                 List.of("<gray>각성석 파편 <light_purple>" + exchangeCost + "개</light_purple> → <gold>각성석 1개</gold></gray>",
-                        "<gray>각성석은 강화 모루에서 에고 무기 강화에 사용합니다.</gray>",
+                        "<gray>각성석은 강화 모루에서 <white>1~3강</white> 강화에 사용합니다. (4~5강은 보스 전용 재료 · 전용 보스가 없는 무기는 4~5강도 각성석)</gray>",
                         "<gray>보유 파편: <light_purple>" + fragments + " / " + exchangeCost + "</light_purple></gray>",
                         canExchange ? "<yellow>▶ 클릭해서 교환</yellow>"
                                 : "<red>파편이 부족합니다.</red>"),

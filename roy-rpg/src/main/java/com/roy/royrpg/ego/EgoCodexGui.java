@@ -220,7 +220,24 @@ public final class EgoCodexGui implements Listener {
         lore.add("<gray>3강 각성: 외형 1단계(t1) · 반짝임(glint) + 오라 강화</gray>");
         lore.add("<gray>5강 최종 각성: 외형 2단계(t2) · 누적 공격력 <red>+" + c.egoAttackBonusAt(id, max)
                 + "</red> · 스킬 쿨타임 <aqua>-" + cooldownReductionPercent(id, max) + "%</aqua></gray>");
-        lore.add("<dark_gray>강화: 강화 모루에서 각성석 " + c.egoEnhanceStoneCost(id) + "개씩 시도 (최대 " + max + "강 · 실패 시 단계 유지)</dark_gray>");
+        int stoneCost = c.egoEnhanceStoneCost(id);
+        if (EgoEnhanceRequirement.isLegacyMode(c)) {
+            lore.add("<gold>강화 재료</gold> <gray>각성석 " + stoneCost + "개 (최대 " + max + "강 · 실패 시 단계 유지)</gray>");
+            if (com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()) {
+                lore.add("<dark_gray>전용 강화재료로 대체 가능 (legacy)</dark_gray>");
+            }
+        } else {
+            lore.add("<gold>강화 재료</gold> <gray>1~3강: <white>각성석 " + stoneCost + "개</white></gray>");
+            String bossMat = EgoEnhanceRequirement.bossMaterialDisplayName(c, id);
+            if (bossMat.isBlank()) {
+                lore.add("<gray>4~5강 재료: <white>각성석 " + stoneCost + "개</white> <dark_gray>(전용 보스 없음)</dark_gray></gray>");
+            } else if (EgoEnhanceRequirement.bossMaterialActive(c, id)) {
+                lore.add("<gray>4~5강 재료: <yellow>" + bossMat + "</yellow> <dark_gray>" + stoneCost + "개 전용</dark_gray></gray>");
+            } else {
+                lore.add("<gray>4~5강 재료: <yellow>" + bossMat + "</yellow> <dark_gray>(RoyMob 미설치 → 각성석)</dark_gray></gray>");
+            }
+            lore.add("<dark_gray>강화 모루에서 시도 (최대 " + max + "강 · 실패 시 단계 유지 · 재료는 시도 시 소모)</dark_gray>");
+        }
         lore.add("<yellow>▶ 클릭: t0 / t1 / t2 외형 미리보기</yellow>");
         return lore;
     }

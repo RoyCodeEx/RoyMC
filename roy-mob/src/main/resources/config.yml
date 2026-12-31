@@ -8,10 +8,13 @@
 #  - 지형 영구 파괴/변경/화재는 절대 하지 않습니다.
 #      낙뢰는 strikeLightningEffect(연출 전용) · 붕괴/빙결은 파티클/임시 연출만
 #      · 낙하 암석(FallingBlock)은 착지 직전 취소(EntityChangeBlockEvent cancel)되어 블록을 남기지 않습니다.
-#  - `replace-awakening-stone` (기본 false)
-#      false: 기존 각성석 강화와 병행 — 전용 강화재료 4종은 보상/수집 아이템으로 공존
-#      true : 각 무기의 전용 강화재료로 각성석을 대체 가능
-#             (적염도=염화의 핵 · 진천=거신의 심장 · 천뢰부=뇌신의 정수 · 빙월궁=빙결의 결정 · 갓이터=재료 없음 → 각성석 유지)
+#  - `replace-awakening-stone` (기본 false · 하위 호환 유지)
+#      RoyRPG 0.14.1 부터 기본값 `ego.enhance.material-mode: tier-split` 은 이 스위치와 무관하게
+#      1~3강=각성석 전용 · 4~5강=해당 무기의 전용 강화재료 전용으로 동작합니다(충돌 없음 · 이 스위치는 무시됨).
+#      RoyRPG config 를 `ego.enhance.material-mode: legacy` 로 둔 경우에만 0.14.0 이전처럼 동작합니다:
+#        false: 기존 각성석 강화와 병행 — 전용 강화재료 4종은 보상/수집 아이템으로 공존
+#        true : 각 무기의 전용 강화재료로 각성석을 대체 가능
+#               (적염도=염화의 핵 · 진천=거신의 심장 · 천뢰부=뇌신의 정수 · 빙월궁=빙결의 결정 · 갓이터=재료 없음 → 각성석 유지)
 #  - RoyCore · RoyRPG · RoyVisual 은 softdepend(선택 연동)입니다. 없어도 단독 동작합니다.
 #  - 0.2.0(config-version 2): 보스 4종 외형 1단계 — 전용 왕관/투구·염색 가죽 갑옷·전용 무기 자동 장착
 #      (드랍 확률 0.0f · 죽어도 장비 드랍 없음) + 상시 오라 파티클(visual.*).
@@ -150,7 +153,8 @@ materials:
     model: "roymc:frost_crystal"
 
 # ------------------------------------------------------------
-# 각성석 대체 스위치 (기본 false — 기존 각성석과 병행)
+# 각성석 대체 스위치 (하위 호환 유지 · RoyRPG 0.14.1 tier-split 기본 모드에서는 무시됨
+#  — RoyRPG config "ego.enhance.material-mode: legacy" 일 때만 사용)
 # ------------------------------------------------------------
 replace-awakening-stone: false
 

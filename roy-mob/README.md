@@ -75,7 +75,7 @@
 | `patterns.*` | interval 70t · telegraph 30t · damage-multiplier 1.0 | 패턴 주기·예고 시간·피해 배율·반경/피해 수치 |
 | `bosses.<id>.*` | entity · bar-color · material · biomes · name | 보스별 엔티티·보스바 색·재료 ID·바이옴·이름 |
 | `materials.<materialId>.*` | material · model · name · lore | 전용 재료 4종 아이템 정의 (`model: roymc:ember_core` 등) |
-| **`replace-awakening-stone`** | **`false`** | **기본 false = 기존 각성석과 병행**. `true`면 `RoyRPG` 강화 모루/`EgoService.enhance`에서 해당 무기의 전용 강화재료를 각성석 대신 소모 가능 |
+| **`replace-awakening-stone`** | **`false`** | **하위 호환 유지**. `RoyRPG 0.14.1` 기본 `ego.enhance.material-mode: tier-split` 에서는 이 스위치를 무시하고 1~3강=각성석 전용 · 4~5강=해당 무기의 전용 강화재료 전용으로 동작합니다. RoyRPG config 를 `legacy` 로 둔 경우에만 0.14.0 이전처럼 `true`면 강화 모루/`EgoService.enhance`에서 전용 강화재료를 각성석 대신 소모 가능 |
 | `field-boss.enabled` | `true` | 필드 보스 스폰 ON/OFF |
 | `field-boss.interval-seconds` | `3600` | 스폰 주기(초) — 테스트 시 단축하거나 `/roymob spawn` |
 | `field-boss.allowed-worlds` / `forbidden-worlds` | `[Frontier]` / `[Homestead]` | 허용/금지 월드 (금지 우선) |

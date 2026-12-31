@@ -6,6 +6,23 @@
 
 ---
 
+## 0.14.1 패치 요약 (0.14.0 → 0.14.1 — 에고 무기 강화 재료 역할 분리: 1~3강 각성석 전용 · 4~5강 보스 전용 재료 전용 · config-version 20)
+
+**RoyCore 1.7.4 · RoyVisual 0.2.1 · RoyMob 0.2.0(설정 주석만 갱신 · 버전 유지) · 리소스팩 무변경** · 수정 모듈: `roy-rpg/`.
+
+| 항목 | 내용 |
+|---|---|
+| 역할 분리 규칙 | **에고 파편** = 무기 제작(기존 유지) · **각성석** = **1~3강**(현재 0·1·2강 → 1·2·3강) 전용 · **보스 전용 재료 4종**(RoyMob) = **4~5강**(현재 3·4강 → 4·5강) 최종 각성 전용. 적염도→`ember_core`(염화의 핵) · 진천→`colossus_heart`(거신의 심장) · 천뢰부→`storm_essence`(뇌신의 정수) · 빙월궁→`frost_crystal`(빙결의 결정). **갓이터**는 `boss-material-id: ""` → 4~5강도 각성석(추후 ID를 넣으면 바로 전환). **RoyMob 미설치**·빈 ID·모르는 ID는 각성석으로 안전 폴백. |
+| 검증 로직 (`EgoEnhanceRequirement` · `EgoService.enhance`) | 새 클래스 `EgoEnhanceRequirement`가 현재 단계에서 다음 강화에 필요한 재료(`Requirement(kind, materialId, plainName, cost, legacyDual)`)를 계산. 1~3강 목표는 각성석만, 4~5강 목표는 `boss-material-id` + RoyMob 설치 시 해당 재료만 소모(각성석·다른 무기 보스 재료 거부·소모 없음·`NO_STONE`). 실패 시에도 필요 재료 1회분 소모·단계 유지. RoyMob 재료 이름은 앞 이모지를 떼어 평문(`염화의 핵`)으로 표시. |
+| 모드 스위치 | `ego.enhance.material-mode`: `tier-split`(기본) \| `legacy`(0.14.0 이전 — 전 단계 각성석 · RoyMob `replace-awakening-stone=true` 이면 해당 무기의 전용 재료 허용). tier-split 기본 모드에서는 RoyMob `replace-awakening-stone` 스위치를 무시(충돌 없음 · 하위 호환 유지 · RoyMob config 주석에 명시). |
+| 강화 모루 GUI (`EgoAnvilGui`) | 안내 아이템·버튼 로어에 `필요 재료: 각성석 1개` / `필요 재료: 염화의 핵 1개` · `보유: N개`(가방+재료 칸) · `재료 칸: 1개 (염화의 핵)` / `비어 있음` / `…이(가) 아닙니다` 표시. 재료 칸 검증(`validateInputs`)이 단계별 재료를 강제하고 잘못된 재료는 돌려주며 `ego-enhance-wrong-material`(4~5강에는 {material}만 · 필요/보유) 또는 `ego-enhance-wrong-stone-tier`(이 단계에는 각성석만 · `{hint}`) 안내. 쉬프트 클릭도 각성석·보스 재료를 재료 칸으로 옮긴 뒤 다음 틱 검증. |
+| 도감 · 무기 로어 | `EgoCodexGui`: `1~3강: 각성석 1개` · `4~5강 재료: 염화의 핵`(무기별) · 갓이터 `4~5강 재료: 각성석 1개 (전용 보스 없음)` · RoyMob 미설치 시 `(RoyMob 미설치 → 각성석)`. 무기 아이템 로어(`EgoItemFactory`): `강화: 1~3강 각성석 1개 · 4~5강 염화의 핵 1개 (최대 5강)`. 대장장이 각성석 교환 안내(`EgoNpcGui`)도 역할 분리 문구로 갱신. |
+| RoyMob 연동 (`RoyMobHook`/`RoyMobBridge`) | `bossIdForMaterialId(materialId)` · `isMaterialId(item, materialId)` 추가(RoyMobApi의 `bossIds`·`materialIdForBoss`·`materialBossId`·`isMaterial`만 사용 · RoyMob 미설치 시 null/false). |
+| config·메시지 | `config-version **19 → 20**`(0.14.0 config는 `config-v0.14.0.bak.yml` 자동 백업 후 교체 · DB 유지 · 테이블 20개 그대로) · `ego.enhance.material-mode: "tier-split"` · `ego.weapons.<id>.boss-material-id`(flame_sword `ember_core` · thunder_axe `storm_essence` · frost_bow `frost_crystal` · jincheon `colossus_heart` · god_eater `""`) · 새 메시지 `ego-enhance-need-material` · `ego-enhance-wrong-material` · `ego-enhance-wrong-stone-tier` · `ego-enhance-fail`에 `{material}`/`{cost}` 추가 · `/royrpg info`에 0.14.1 줄 추가. |
+| 자동 검증 | Paper 26.3 build 278 · `./gradlew clean build --offline` 성공(`RoyRPG-0.14.1.jar` · 경고·에러 0건). **`T020Test`(4모듈 동시: RoyCore 1.7.4 · RoyRPG 0.14.1 · RoyVisual 0.2.1 · RoyMob 0.2.0) 153/153 PASS** — 설정·requirement 표(5종×5단계) · 4무기 0→3 각성석 성공/보스 재료 거부 · 3→5 보스 재료 성공/각성석·다른 재료 거부 · 실패 시 재료 소모·단계 유지 · 갓이터 0→5 각성석 · 모루 로어(필요 재료/보유/재료 칸)·검증 반려·attempt · 도감 5종 4~5강 재료 줄 · 무기 로어 · legacy 모드(양방향) · `/royrpg info` · **`T020NoMobTest`(RoyMob 미설치) 47/47 PASS** — 5종 4~5강 각성석 폴백·모루·도감 문구 · **`T020OldCfgTest`(0.14.0 config 승계) 12/12 PASS** — `config-v0.14.0.bak.yml` 백업·새 config 20 적용·동작 확인 · `T018Test` legacy 모드 회귀 200/206(실패 6건은 버전·config-version 고정 단정뿐 · 기능 실패 0 · 예외 0). |
+
+---
+
 ## 0.14.0 패치 요약 (0.13.0 → 0.14.0 — RoyMob 연동: 무한의 탑 5/10층 보스 · 에고 무기 선택 교환권 · OP 테스트 패널 보스 소환 · 전용 재료 대체 강화 · config-version 19)
 
 **RoyCore 1.7.4 · RoyVisual 0.2.1 무변경** · **RoyMob 0.1.0 신규**(`softdepend: [RoyMob]`) · 리소스팩 v2.3.0(전용 재료 4종 텍스처).

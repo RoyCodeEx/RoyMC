@@ -141,10 +141,16 @@ import org.bukkit.scheduler.BukkitTask;
  * 0.13.0 — 에고 무기 도감 GUI(/royrpg ego codex · 대장장이 GUI의 📖 도감 버튼 49) ·
  * OP 전용 원클릭 테스트 패널(/royrpg test · 0강/5강 지급 · 쿨타임 초기화 · 재료/각성석/입장권 · 낮밤/맑음비 · 구역 경계) ·
  * 기동 로그 버전 문자열 동적 출력(getPluginMeta().getVersion()) · config-version 18(0.12.2 → config-v0.12.2.bak.yml).
+ * 0.14.0 — RoyMob 연동(softdepend): 무한의 탑 5/10층 보스 4종 랜덤 · 파티원 개인별 각성석+전용 재료 · 10층 최초 1회 에고 무기 선택 교환권 ·
+ * OP 테스트 패널 보스 서브페이지 · 전용 재료 대체 강화(replace-awakening-stone) · config-version 19(0.13.0 → config-v0.13.0.bak.yml).
+ * 0.14.1 — 강화 재료 역할 분리: 1~3강 각성석 전용 · 4~5강 해당 무기의 보스 전용 재료 전용(RoyMob 설치 + boss-material-id) ·
+ * 갓이터·RoyMob 미설치 시 각성석 안전 폴백 · ego.enhance.material-mode(tier-split 기본 / legacy) · 강화 모루·도감·무기 로어 필요 재료/보유 수량 표시 ·
+ * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
-     * 0.13.0 config-version 18 (0.12.2의 config-version 17은 config-v0.12.2.bak.yml로 백업 후 교체 — 새 메시지 test-* · 도감/테스트 패널 문구).
+     * 0.14.1 config-version 20 (0.14.0의 config-version 19는 config-v0.14.0.bak.yml로 백업 후 교체 — ego.enhance.material-mode · ego.weapons.<id>.boss-material-id · 새 메시지 ego-enhance-need-material/ego-enhance-wrong-material/ego-enhance-wrong-stone-tier).
+     * 0.14.0 config-version 19 (0.13.0의 config-version 18은 config-v0.13.0.bak.yml로 백업 후 교체 — tower.boss.* · ego.items.select_ticket · 새 메시지 tower-boss-* / ego-select-ticket-* / ego-claim-* / test-boss-*).
      * 0.12.2 config-version 17 (0.12.1의 config-version 16은 config-v0.12.1.bak.yml로 백업 후 교체 — 에고 5종 밸런스 수치 · frost-burst 레이캐스트 설정(range/hit-radius/slow-*) · ego.block.enabled · 새 메시지 ego-block-* / ego-npc-name-* · DB royrpg_ego_settings).
      * 0.12.1 config-version 16 (0.12.0의 config-version 15는 config-v0.12.0.bak.yml로 백업 후 교체 — quests.daily.reroll-enabled/reroll-limit/reroll-op-bypass-limit 추가 · 새 메시지 quest-reroll-* · DB royrpg_daily_quest_meta).
      * 0.12.0 config-version 15 (0.11.0의 config-version 14는 config-v0.11.0.bak.yml로 백업 후 교체 — ego.weapons.god_eater 추가 · 새 스킬 메시지 ego-skill-corrosive-slash/devour · ego-devour-* · ego-god-eater-gauge · 대장장이 GUI 5종 표현).
@@ -159,7 +165,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 19;
+    public static final int CURRENT_CONFIG_VERSION = 20;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -661,6 +667,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 16 ? "config-v0.12.1.bak.yml"
                 : version == 17 ? "config-v0.12.2.bak.yml"
                 : version == 18 ? "config-v0.13.0.bak.yml"
+                : version == 19 ? "config-v0.14.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {

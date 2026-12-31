@@ -205,4 +205,31 @@ public final class RoyMobHook {
             return false;
         }
     }
+
+    /**
+     * 0.14.1: 재료 ID(ember_core 등) → 그 재료를 주는 보스 ID(ignis 등).
+     * RoyMob 미설치 · 알 수 없는 ID면 null (강화 재료는 각성석으로 안전 폴백).
+     */
+    public static String bossIdForMaterialId(String materialId) {
+        if (!available() || materialId == null || materialId.isBlank()) {
+            return null;
+        }
+        try {
+            return RoyMobBridge.bossIdForMaterialId(materialId);
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    /** 0.14.1: 아이템이 해당 재료 ID(RoyMob materials.<id>)의 전용 강화재료인지. */
+    public static boolean isMaterialId(ItemStack item, String materialId) {
+        if (!available() || item == null || materialId == null || materialId.isBlank()) {
+            return false;
+        }
+        try {
+            return RoyMobBridge.isMaterialId(item, materialId);
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
 }

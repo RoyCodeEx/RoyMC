@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.14.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.14.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.7.2**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -12,7 +12,7 @@
 
 버전별 상세 패치 요약·config 변경 키·마이그레이션·자동 검증 결과는 [`roy-rpg/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다. (`config.yml` 변경 키 이력도 그곳 부록에 있습니다.)
 
-- **현재 버전**: `0.14.0`
+- **현재 버전**: `0.14.1`
 
 ---
 
@@ -85,11 +85,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.7.4.jar, roy-rpg/build/libs/RoyRPG-0.14.0.jar, roy-mob/build/libs/RoyMob-0.1.0.jar (0.14.0 softdepend)
+# 결과: roy-core/build/libs/RoyCore-1.7.4.jar, roy-rpg/build/libs/RoyRPG-0.14.1.jar, roy-mob/build/libs/RoyMob-0.2.0.jar (0.14.1 softdepend)
 ```
 
 - 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.7.2+` 동반 설치(`plugin.yml` `depend: [RoyCore]` · `softdepend: [RoyMob]`).
-- 서버 `plugins/`에 `RoyCore-1.7.4.jar` + `RoyRPG-0.14.0.jar`(+ 선택 `RoyMob-0.1.0.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
+- 서버 `plugins/`에 `RoyCore-1.7.4.jar` + `RoyRPG-0.14.1.jar`(+ 선택 `RoyMob-0.2.0.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 100`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -123,7 +123,7 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 19`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 20`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
@@ -131,6 +131,8 @@
 | **`tower.boss.reward-awakening-stone` / `reward-boss-material`** | `1` / `1` | **0.14.0** 5층 단위 보스 클리어 시 참여 파티원 전원에게 개인별 각성석·해당 보스 전용 강화재료 |
 | **`tower.boss.floor-10-first-clear-ticket`** | `1` | **0.14.0** 10층 최초 1회 클리어(플레이어별 영구 · DB `royrpg_tower_milestones.milestone=floor_10_ego_ticket`)에만 `에고 무기 선택 교환권` 지급. 재도전 시에는 각성석+전용 재료만 |
 | **`ego.items.select_ticket`** | `PAPER` · `🎟 에고 무기 선택 교환권` · model `""` | **0.14.0** 선택 교환권 아이템 정의(우클릭 → 활성 에고 무기 5종 선택 GUI → 1장 소모 + 1자루 지급) |
+| **`ego.enhance.material-mode`** | `"tier-split"` | **0.14.1** 강화 재료 역할 분리 모드 — `tier-split`(기본): 1~3강 각성석 전용 · 4~5강 보스 전용 재료 전용(RoyMob 미설치·boss-material-id 빈 무기는 각성석 폴백) / `legacy`: 0.14.0 이전 방식(전 단계 각성석 · RoyMob `replace-awakening-stone=true` 면 전용 재료 허용) |
+| **`ego.weapons.<id>.boss-material-id`** | 적염도 `ember_core` · 천뢰부 `storm_essence` · 빙월궁 `frost_crystal` · 진천 `colossus_heart` · 갓이터 `""` | **0.14.1** 4~5강 최종 각성 전용 보스 재료(RoyMob materials ID). 빈 값이면 4~5강도 각성석(갓이터 · 추후 ID를 넣으면 바로 전환) |
 | `protection.safe-radius` | 16.0 | 마을 중심·목적지 반경 보호 구역 (0.5.0부터 RoyCore 등록 마을 반경도 함께 적용) |
 | **`party.persist`** | `true` | **0.6.0** 파티 DB 저장(재시작·재접속 유지). false면 파티를 저장하지 않고 기동 시 정리 |
 | **`party.max-size`** | `4` | **0.6.0** 파티 최대 인원(1~8) |
@@ -240,8 +242,20 @@
 - **무한의 탑 5층 단위(5·10·15…층) BOSS**: `RoyMob` 설치 + `tower.boss.enabled` 이면 보스 4종(`ignis`·`gigantos`·`ragnar`·`nivea`) 중 랜덤 1종을 소환합니다. 스탯은 동급 기본 스펙(HP 600 · 공격력 14 · 스케일 2.6 · 방어 8)에 **공통 배율** = `min(tower.max-hp-multiplier, 1 + (floor-1) × tower.hp-per-floor) × tower.party-hp-multiplier(인원)` — HP는 바닐라 `MAX_HEALTH` 상한 1024로 고정, 공격력은 `14 × (1 + (배율-1) × 0.5)`. 보스 엔티티에 탑 표식(`roymc:tower_mob = sessionId`)을 붙여 기존 `TowerListener`가 처치를 처리합니다.
 - **보상**: 클리어 시 참여 파티원 **전원에게 개인별** 각성석 1개 + 해당 보스 전용 강화재료 1개(`RoyCore` `AttendanceService.grantItemsSafely` — 인벤 가득 차면 대기 보관함 → `/royrpg ego claim`). **10층 최초 1회 클리어**인 플레이어에게만 `에고 무기 선택 교환권` 1장(DB `royrpg_tower_milestones(player_uuid, milestone, claimed_at)` · `INSERT OR IGNORE` 원자 기록 · 재도전/이미 수령 시 각성석+전용 재료만). 기존 `tower.first-clear` 보상은 그대로 유지.
 - **`에고 무기 선택 교환권`**: 우클릭 → 27칸 선택 GUI(`config` 활성 에고 무기 자동 순회, 11~15번) → 클릭 즉시 교환권 1장 소모 + 해당 무기 1자루(0강 · 미귀속) 지급. 교환권 없음/비활성 무기는 거부 메시지.
-- **전용 재료 강화 대체**: `RoyMob` `config.yml`의 `replace-awakening-stone`(기본 `false`, 각성석과 병행). `true` 이면 강화 모루·`EgoService.enhance`에서 해당 무기의 보스 재료를 각성석 대신 소모 가능(다른 무기 재료·갓이터는 불가).
+- **전용 재료 강화 대체**: `RoyMob` `config.yml`의 `replace-awakening-stone`(기본 `false`, 각성석과 병행). `true` 이면 강화 모루·`EgoService.enhance`에서 해당 무기의 보스 재료를 각성석 대신 소모 가능(다른 무기 재료·갓이터는 불가). **0.14.1 부터는 아래 `tier-split` 규칙이 기본이며 이 스위치는 `ego.enhance.material-mode: legacy`일 때만 쓰입니다.**
 - **DB**: `royrpg_tower_milestones`(20개 테이블) — 기존 `royrpg_tower_first_clear(player_uuid, floor, cleared_at)`와 별개.
+
+### 0.14.1 강화 재료 역할 분리 (tier-split)
+
+- **역할 분리 규칙**: **에고 파편**은 무기 제작(기존 유지) · **각성석**은 **1~3강**(현재 0·1·2강 → 1·2·3강) 전용 · **보스 전용 재료 4종**(RoyMob)은 **4~5강**(현재 3·4강 → 4·5강) 최종 각성 전용입니다.
+  - 적염도(`flame_sword`) → **염화의 핵**(`ember_core`, 이그니스) · 진천(`jincheon`) → **거신의 심장**(`colossus_heart`, 기간토스) · 천뢰부(`thunder_axe`) → **뇌신의 정수**(`storm_essence`, 라그나르) · 빙월궁(`frost_bow`) → **빙결의 결정**(`frost_crystal`, 니베아).
+  - **갓이터**(`god_eater`)는 전용 보스가 없어 `boss-material-id: ""` → 4~5강도 각성석으로 강화합니다(추후 config에 재료 ID를 넣으면 바로 전환).
+  - **RoyMob 미설치** 또는 `boss-material-id`가 비어 있거나 RoyMob이 모르는 ID면 4~5강도 각성석으로 **안전 폴백**합니다.
+- **검증 규칙**(`EgoService.enhance` · `EgoAnvilGui`): 1~3강 구간에 보스 재료만 있으면 거부 · 4~5강 구간에 각성석만 있거나 다른 무기의 보스 재료면 거부(소모 없음). 실패 시에도 필요한 재료 1회분은 소모되며 단계는 유지됩니다.
+- **모드 스위치** `ego.enhance.material-mode`: `tier-split`(기본) | `legacy`. `legacy`로 두면 0.14.0 이전 방식(전 단계 각성석 + RoyMob `replace-awakening-stone=true` 이면 해당 무기의 전용 재료 허용)으로 돌아갑니다. tier-split 기본 모드에서는 RoyMob `replace-awakening-stone` 스위치가 무시됩니다(충돌 없음).
+- **GUI 안내**: 강화 모루 안내 로어에 다음 강화에 필요한 정확한 재료 이름과 보유 수량(`필요 재료: 각성석 1개` / `필요 재료: 염화의 핵 1개` · `보유: N개` · `재료 칸: 1개 (염화의 핵)`)을 표시하고, 잘못된 재료를 재료 칸에 놓으면 돌려주며 이유를 안내합니다(`ego-enhance-wrong-material` · `ego-enhance-wrong-stone-tier`). 에고 도감에는 `1~3강: 각성석 1개` · `4~5강 재료: 염화의 핵` 줄이 표시되고, 무기 로어와 대장장이 각성석 교환 안내도 갱신됩니다.
+- **config**: `config-version 19 → 20`(0.14.0 config는 `config-v0.14.0.bak.yml` 자동 백업 후 교체 · DB 변경 없음) · 새 메시지 `ego-enhance-need-material` · `ego-enhance-wrong-material` · `ego-enhance-wrong-stone-tier` · `ego-enhance-fail`의 `{material}`/`{cost}` 자리표시자.
+- **자동 검증**: Paper 26.3 build 278 `T020Test`(4모듈 동시: RoyCore 1.7.4 · RoyRPG 0.14.1 · RoyVisual 0.2.1 · RoyMob 0.2.0) **153/153 PASS** · `T020NoMobTest`(RoyMob 미설치 폴백) **47/47 PASS** · `T020OldCfgTest`(0.14.0 config 승계) **12/12 PASS** · `T018Test` legacy 모드 회귀 200/206(실패 6건은 버전·config-version 고정 단정뿐, 기능 실패 0 · 예외 0).
 
 ---
 

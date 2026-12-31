@@ -360,7 +360,17 @@ public final class EgoItemFactory {
             case GOD_EATER -> appendGodEaterLore(lore, id, c);
         }
         lore.add("<gray>착용 조건: " + def.categoryLabel() + " 숙련도 <yellow>Lv." + required + "</yellow> 이상</gray>");
-        lore.add("<gray>강화: 강화 모루에서 각성석 " + c.egoEnhanceStoneCost(id) + "개로 시도 (최대 " + max + "강)</gray>");
+        if (EgoEnhanceRequirement.isLegacyMode(c)) {
+            lore.add("<gray>강화: 강화 모루에서 각성석 " + c.egoEnhanceStoneCost(id) + "개로 시도 (최대 " + max + "강)</gray>");
+        } else {
+            int stoneCost = c.egoEnhanceStoneCost(id);
+            String bossMat = EgoEnhanceRequirement.bossMaterialDisplayName(c, id);
+            if (bossMat.isBlank()) {
+                lore.add("<gray>강화: 강화 모루에서 각성석 " + stoneCost + "개로 시도 (1~" + max + "강)</gray>");
+            } else {
+                lore.add("<gray>강화: 1~3강 각성석 " + stoneCost + "개 · 4~5강 <yellow>" + bossMat + "</yellow> " + stoneCost + "개 (최대 " + max + "강)</gray>");
+            }
+        }
         return lore;
     }
 

@@ -97,7 +97,7 @@ public final class EgoAnvilGui implements Listener {
         inventory.setItem(SLOT_SWORD, null);
         inventory.setItem(SLOT_STONE, null);
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
-                List.of("<dark_gray>닫으면 놓은 에고 검과 각성석을 돌려받습니다.</dark_gray>"),
+                List.of("<dark_gray>닫으면 놓은 에고 무기와 강화 재료를 돌려받습니다.</dark_gray>"),
                 false, -1, false, Map.of()));
         refreshPreview(player, inventory);
         return inventory;
@@ -113,16 +113,24 @@ public final class EgoAnvilGui implements Listener {
         }
         ItemStack sword = inventory.getItem(SLOT_SWORD);
         ItemStack stone = inventory.getItem(SLOT_STONE);
-        inventory.setItem(SLOT_INFO, buildInfoItem(sword, stone));
-        inventory.setItem(SLOT_BUTTON, buildButtonItem(sword, stone));
+        inventory.setItem(SLOT_INFO, buildInfoItem(player, sword, stone));
+        inventory.setItem(SLOT_BUTTON, buildButtonItem(player, sword, stone));
     }
 
-    private ItemStack buildInfoItem(ItemStack sword, ItemStack stone) {
+    private ItemStack buildInfoItem(Player player, ItemStack sword, ItemStack stone) {
         List<String> lore = new ArrayList<>();
+        boolean legacy = EgoEnhanceRequirement.isLegacyMode(cfg());
         if (sword == null || !ego.items().isEgoWeapon(sword)) {
-            lore.add("<gray>왼쪽 칸에 <white>에고 무기</white>를, 오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
+            lore.add("<gray>왼쪽 칸에 <white>에고 무기</white>를, 오른쪽 칸에 <white>강화 재료</white>를 놓으세요.</gray>");
+            if (legacy) {
+                lore.add("<gray>오른쪽 칸에 <white>각성석</white>을 놓으세요.</gray>");
+            } else {
+                lore.add("<gray><white>1~3강</white>: <white>각성석</white> 전용</gray>");
+                lore.add("<gray><white>4~5강</white>: <yellow>보스 전용 재료</yellow> 전용 (해당 무기 · RoyMob 설치 시)</gray>");
+                lore.add("<dark_gray>RoyMob 미설치 · 전용 보스가 없는 무기(갓이터)는 4~5강도 각성석</dark_gray>");
+            }
             lore.add("<gray>성공하면 강화 단계가 1 오르고, 실패해도 단계는 내려가지 않습니다.</gray>");
-            lore.add("<gray>실패 시에도 각성석 1개가 소모됩니다.</gray>");
+            lore.add("<gray>실패 시에도 재료는 1회분 소모됩니다.</gray>");
             lore.add("<dark_gray>대상: 에고 무기 5종 모두 (어떤 에고 무기든 강화 가능)</dark_gray>");
             return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 에고 무기 강화</bold></gold>",
                     lore, false, -1, false, Map.of());
@@ -144,27 +152,46 @@ public final class EgoAnvilGui implements Listener {
             int nextAttack = cfg().egoAttackBonusAt(egoId, level + 1);
             int nextCd = (int) Math.round((1.0 - cfg().egoCooldownMultiplier(egoId, level + 1)) * 100.0);
             double chance = cfg().egoEnhanceChance(egoId, level) * 100.0;
+            EgoEnhanceRequirement.Requirement req = ego.enhanceRequirement(egoId, level);
+            int have = ego.countEnhanceMaterial(player, req, egoId, stone);
             lore.add("<dark_gray>──────────────</dark_gray>");
             lore.add("<gray>다음 강화: <yellow>" + (level + 1) + "강</yellow> · 성공률 <white>"
                     + EgoItemFactory.trimNumber(Math.round(chance * 10.0) / 10.0) + "%</white></gray>");
             lore.add("<gray>추가 공격력: <red>+" + attack + " → +" + nextAttack + "</red></gray>");
             lore.add("<gray>쿨타임 감소: <aqua>-" + cdPercent + "% → -" + nextCd + "%</aqua></gray>");
+            lore.add("<gold>필요 재료: " + req.plainName() + " " + req.cost() + "개</gold>");
+            lore.add("<gray>보유: <white>" + have + "개</white></gray>");
+            boolean slotMatches = stone != null && req.matches(ego.items(), stone, egoId);
+            if (slotMatches) {
+                lore.add("<gray>재료 칸: <gold>" + stone.getAmount() + "개</gold> <dark_gray>(" + req.plainName() + ")</dark_gray></gray>");
+            } else if (stone == null || stone.getType().isAir()) {
+                lore.add("<red>재료 칸: 비어 있음</red>");
+            } else {
+                lore.add("<red>재료 칸: " + req.plainName() + "이(가) 아닙니다</red>");
+            }
+            if (!legacy) {
+                String bossMat = EgoEnhanceRequirement.bossMaterialDisplayName(cfg(), egoId);
+                if (req.isBossMaterial()) {
+                    lore.add("<dark_gray>4~5강 구간 · " + req.plainName() + " 전용</dark_gray>");
+                } else if (bossMat.isBlank()) {
+                    lore.add("<dark_gray>1~3강 각성석 · 4~5강 각성석 (전용 보스 없음)</dark_gray>");
+                } else if (!EgoEnhanceRequirement.bossMaterialActive(cfg(), egoId)) {
+                    lore.add("<dark_gray>1~3강 각성석 · 4~5강 " + bossMat + " (RoyMob 미설치 → 각성석)</dark_gray>");
+                } else {
+                    lore.add("<dark_gray>1~3강 각성석 · 4~5강 " + bossMat + "</dark_gray>");
+                }
+            } else if (com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()) {
+                lore.add("<dark_gray>전용 강화재료로 대체 가능 (legacy)</dark_gray>");
+            }
         } else {
             lore.add("<dark_gray>──────────────</dark_gray>");
             lore.add("<gold>최대 강화 단계에 도달했습니다.</gold>");
         }
-        boolean stoneValid = stone != null && (ego.items().isEgoItemType(stone, EgoItemFactory.ITEM_STONE)
-                || com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
-                && com.roy.royrpg.mob.RoyMobHook.isEgoMaterial(stone, egoId));
-        lore.add(stoneValid
-                ? "<gray>" + (ego.items().isEgoItemType(stone, EgoItemFactory.ITEM_STONE) ? "각성석" : "전용 강화재료")
-                        + " 칸: <gold>" + stone.getAmount() + "개</gold></gray>"
-                : "<red>각성석 칸: 비어 있음</red>");
         return ItemUtil.create(Material.BOOK, 1, "<gold><bold>🔨 " + weaponName + " 강화</bold></gold>",
                 lore, level > 0, -1, false, Map.of());
     }
 
-    private ItemStack buildButtonItem(ItemStack sword, ItemStack stone) {
+    private ItemStack buildButtonItem(Player player, ItemStack sword, ItemStack stone) {
         List<String> lore = new ArrayList<>();
         boolean ready = false;
         if (sword == null || !ego.items().isEgoWeapon(sword)) {
@@ -176,10 +203,10 @@ public final class EgoAnvilGui implements Listener {
             if (level >= max) {
                 lore.add("<gold>이미 최대 강화(" + max + "강)입니다.</gold>");
             } else {
-                boolean hasStone = stone != null && (ego.items().isEgoItemType(stone, EgoItemFactory.ITEM_STONE)
-                        || com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
-                        && com.roy.royrpg.mob.RoyMobHook.isEgoMaterial(stone, egoId))
-                        && stone.getAmount() >= cfg().egoEnhanceStoneCost(egoId);
+                EgoEnhanceRequirement.Requirement req = ego.enhanceRequirement(egoId, level);
+                int have = ego.countEnhanceMaterial(player, req, egoId, stone);
+                boolean slotMatches = stone != null && req.matches(ego.items(), stone, egoId);
+                boolean hasEnough = slotMatches && stone.getAmount() >= req.cost();
                 double chance = cfg().egoEnhanceChance(egoId, level) * 100.0;
                 int attackBefore = cfg().egoAttackBonusAt(egoId, level);
                 int attackAfter = cfg().egoAttackBonusAt(egoId, level + 1);
@@ -190,14 +217,19 @@ public final class EgoAnvilGui implements Listener {
                 lore.add("<gray>공격력 보너스: <red>+" + cfg().egoEnhanceStepBonus(egoId, level)
                         + "</red> <dark_gray>(누적 +" + attackBefore + " → +" + attackAfter + ")</dark_gray></gray>");
                 lore.add("<gray>쿨타임 감소: <aqua>-" + cdBefore + "% → -" + cdAfter + "%</aqua></gray>");
-                lore.add("<gray>각성석 " + cfg().egoEnhanceStoneCost(egoId) + "개 소모 · 실패 시 단계 유지</gray>"
-                        + (com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
-                        ? " <dark_gray>(전용 강화재료로 대체 가능)</dark_gray>" : ""));
-                if (!hasStone) {
-                    lore.add("<red>각성석이 부족합니다. (오른쪽 칸)</red>");
-                } else {
+                lore.add("<gray>필요 재료: <white>" + req.plainName() + " <gold>" + req.cost() + "개</gold></white></gray>");
+                lore.add("<gray>보유: <white>" + have + "개</white></gray>");
+                if (EgoEnhanceRequirement.isLegacyMode(cfg()) && com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()) {
+                    lore.add("<dark_gray>전용 강화재료로 대체 가능</dark_gray>");
+                }
+                lore.add("<gray>" + req.plainName() + " " + req.cost() + "개 소모 · 실패 시 단계 유지</gray>");
+                if (hasEnough) {
                     lore.add("<yellow>▶ 클릭해서 강화하기</yellow>");
                     ready = true;
+                } else if (stone != null && !stone.getType().isAir() && !slotMatches) {
+                    lore.add("<red>이 단계에는 " + req.plainName() + "이(가) 필요합니다.</red>");
+                } else {
+                    lore.add("<red>" + req.plainName() + "이(가) 부족합니다. (" + req.cost() + "개 필요 · 보유 " + have + "개)</red>");
                 }
             }
         }
@@ -237,7 +269,7 @@ public final class EgoAnvilGui implements Listener {
         return result.ok();
     }
 
-    /** 입력 칸 검증 — 에고 검이 아닌 아이템·각성석이 아닌 아이템은 돌려줍니다. */
+    /** 입력 칸 검증 — 에고 검이 아닌 아이템·이번 단계에 필요 없는 재료는 돌려줍니다. */
     public void validateInputs(Player player, Inventory inventory) {
         if (inventory == null) {
             return;
@@ -249,23 +281,55 @@ public final class EgoAnvilGui implements Listener {
             Msg.send(player, plugin, "ego-enhance-need-sword", Map.of());
         }
         ItemStack stoneSlot = inventory.getItem(SLOT_STONE);
+        if (stoneSlot == null || stoneSlot.getType().isAir()) {
+            refreshPreview(player, inventory);
+            return;
+        }
         ItemStack swordForCost = inventory.getItem(SLOT_SWORD);
         String costEgoId = swordForCost != null && ego.items().isEgoWeapon(swordForCost)
                 ? ego.items().egoId(swordForCost) : null;
-        boolean stoneSlotOk = stoneSlot == null || stoneSlot.getType().isAir()
-                || ego.items().isEgoItemType(stoneSlot, EgoItemFactory.ITEM_STONE);
-        // 0.14.0: RoyMob replace-awakening-stone=true 이면 해당 무기의 전용 강화재료도 강화 재료로 인정
-        if (!stoneSlotOk && com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
-                && (costEgoId == null
-                ? com.roy.royrpg.mob.RoyMobHook.isMaterial(stoneSlot)
-                : com.roy.royrpg.mob.RoyMobHook.isEgoMaterial(stoneSlot, costEgoId))) {
-            stoneSlotOk = true;
+        boolean legacy = EgoEnhanceRequirement.isLegacyMode(cfg());
+        boolean accepted;
+        String rejectKey = null;
+        Map<String, String> rejectParams = Map.of();
+        if (costEgoId == null) {
+            // 0.14.1: 무기가 아직 없으면 각성석·보스 전용 재료 후보를 일단 허용 (무기를 놓으면 다음 틱에 다시 검증)
+            accepted = ego.items().isEgoItemType(stoneSlot, EgoItemFactory.ITEM_STONE)
+                    || com.roy.royrpg.mob.RoyMobHook.isMaterial(stoneSlot);
+        } else {
+            int level = ego.items().level(swordForCost);
+            int max = cfg().egoMaxLevel(costEgoId);
+            if (level >= max) {
+                accepted = ego.items().isEgoItemType(stoneSlot, EgoItemFactory.ITEM_STONE)
+                        || com.roy.royrpg.mob.RoyMobHook.isMaterial(stoneSlot);
+            } else {
+                EgoEnhanceRequirement.Requirement req = ego.enhanceRequirement(costEgoId, level);
+                accepted = req.matches(ego.items(), stoneSlot, costEgoId);
+                if (!accepted) {
+                    int have = ego.countEnhanceMaterial(player, req, costEgoId, stoneSlot);
+                    if (req.isBossMaterial()) {
+                        rejectKey = "ego-enhance-wrong-material";
+                        rejectParams = Map.of("material", req.plainName(),
+                                "cost", String.valueOf(req.cost()), "have", String.valueOf(have));
+                    } else if (!legacy) {
+                        String bossMat = EgoEnhanceRequirement.bossMaterialDisplayName(cfg(), costEgoId);
+                        rejectKey = "ego-enhance-wrong-stone-tier";
+                        rejectParams = Map.of("hint", bossMat.isBlank()
+                                ? "이 무기는 4~5강도 각성석입니다."
+                                : "4~5강부터는 " + bossMat + " " + req.cost() + "개가 필요합니다.");
+                    }
+                }
+            }
         }
-        if (!stoneSlotOk) {
+        if (!accepted) {
             inventory.setItem(SLOT_STONE, null);
             ego.giveToPlayer(player, List.of(stoneSlot));
-            Msg.send(player, plugin, "ego-enhance-need-stone", Map.of("cost",
-                    String.valueOf(costEgoId == null ? 1 : cfg().egoEnhanceStoneCost(costEgoId))));
+            if (rejectKey != null) {
+                Msg.send(player, plugin, rejectKey, rejectParams);
+            } else {
+                Msg.send(player, plugin, "ego-enhance-need-stone", Map.of("cost",
+                        String.valueOf(costEgoId == null ? 1 : cfg().egoEnhanceStoneCost(costEgoId))));
+            }
         }
         refreshPreview(player, inventory);
     }
@@ -330,16 +394,11 @@ public final class EgoAnvilGui implements Listener {
                 top.setItem(SLOT_STONE, clicked.clone());
                 player.getInventory().setItem(event.getSlot(), null);
                 moved = true;
-            } else if (isEmpty(top.getItem(SLOT_STONE)) && com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
-                    && com.roy.royrpg.mob.RoyMobHook.isMaterial(clicked)) {
-                ItemStack swordInSlot = top.getItem(SLOT_SWORD);
-                String slotEgoId = swordInSlot != null && ego.items().isEgoWeapon(swordInSlot)
-                        ? ego.items().egoId(swordInSlot) : null;
-                if (slotEgoId == null || com.roy.royrpg.mob.RoyMobHook.isEgoMaterial(clicked, slotEgoId)) {
-                    top.setItem(SLOT_STONE, clicked.clone());
-                    player.getInventory().setItem(event.getSlot(), null);
-                    moved = true;
-                }
+            } else if (isEmpty(top.getItem(SLOT_STONE)) && com.roy.royrpg.mob.RoyMobHook.isMaterial(clicked)) {
+                // 0.14.1: 보스 전용 재료는 무기·단계에 맞지 않으면 다음 틱 검증(validateInputs)에서 돌려보냅니다
+                top.setItem(SLOT_STONE, clicked.clone());
+                player.getInventory().setItem(event.getSlot(), null);
+                moved = true;
             }
             if (moved) {
                 scheduleValidate(player, top);

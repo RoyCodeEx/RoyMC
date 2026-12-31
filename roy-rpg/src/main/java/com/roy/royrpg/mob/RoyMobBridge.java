@@ -88,4 +88,36 @@ final class RoyMobBridge {
         RoyMobApi api = api();
         return api != null && api.isEgoMaterial(item, egoId);
     }
+
+    /** 0.14.1: 재료 ID(ember_core 등) → 그 재료를 주는 보스 ID(ignis 등). 없으면 null. */
+    static String bossIdForMaterialId(String materialId) {
+        RoyMobApi api = api();
+        if (api == null || materialId == null || materialId.isBlank()) {
+            return null;
+        }
+        for (String bossId : api.bossIds()) {
+            String id = api.materialIdForBoss(bossId);
+            if (id != null && id.equalsIgnoreCase(materialId.trim())) {
+                return bossId;
+            }
+        }
+        return null;
+    }
+
+    /** 0.14.1: 아이템이 해당 재료 ID(RoyMob materials.<id>)의 전용 강화재료인지. */
+    static boolean isMaterialId(ItemStack item, String materialId) {
+        RoyMobApi api = api();
+        if (api == null || item == null || materialId == null || materialId.isBlank()) {
+            return false;
+        }
+        if (!api.isMaterial(item)) {
+            return false;
+        }
+        String bossId = api.materialBossId(item);
+        if (bossId == null) {
+            return false;
+        }
+        String id = api.materialIdForBoss(bossId);
+        return id != null && id.equalsIgnoreCase(materialId.trim());
+    }
 }

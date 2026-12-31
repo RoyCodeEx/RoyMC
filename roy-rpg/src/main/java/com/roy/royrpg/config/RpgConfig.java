@@ -1407,6 +1407,34 @@ public final class RpgConfig {
         return Math.max(1, getInt(egoWeaponBase(egoId) + ".enhance.stone-cost", 1));
     }
 
+    /**
+     * 0.14.1: 강화 재료 역할 분리 모드 — {@code ego.enhance.material-mode}.
+     * <ul>
+     *   <li>{@code tier-split} (기본) — 1~3강(0→1·1→2·2→3)은 각성석 전용,
+     *       4~5강(3→4·4→5)은 해당 무기의 보스 전용 재료 전용(RoyMob 설치 + boss-material-id 존재 시 · 그 외 각성석 폴백).</li>
+     *   <li>{@code legacy} — 0.14.0 이전 방식(모든 단계 각성석 · RoyMob replace-awakening-stone=true 면 전용 재료 허용).</li>
+     * </ul>
+     */
+    public String egoEnhanceMaterialMode() {
+        String raw = getString("ego.enhance.material-mode", "tier-split");
+        String v = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (v.equals("legacy") || v.equals("old") || v.equals("0.14.0")) {
+            return "legacy";
+        }
+        return "tier-split";
+    }
+
+    /**
+     * 0.14.1: 해당 무기의 4~5강 전용 보스 재료 ID ({@code ego.weapons.<id>.boss-material-id} · RoyMob materials ID).
+     * 키가 없으면 무기 기본값(적염도 ember_core · 천뢰부 storm_essence · 빙월궁 frost_crystal · 진천 colossus_heart · 갓이터 "").
+     * 빈 문자열이면 그 무기는 4~5강도 각성석으로 안전 폴백합니다.
+     */
+    public String egoBossMaterialId(String egoId) {
+        com.roy.royrpg.ego.EgoWeapon def = egoDefOrFlame(egoId);
+        String raw = getString(egoWeaponBase(egoId) + ".boss-material-id", def.defaultBossMaterialId());
+        return raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
     // --- 에고 아이템 (ego.items.<material|fragment|stone|select_ticket>) ---
     public Material egoItemMaterial(String itemType) {
         String fallback = switch (itemType) {

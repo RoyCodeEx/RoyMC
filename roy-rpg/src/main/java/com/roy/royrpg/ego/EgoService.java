@@ -317,6 +317,42 @@ public final class EgoService {
     // 강화
     // ------------------------------------------------------------------
 
+    /**
+     * 0.14.1: 현재 단계에서 다음 강화에 필요한 재료(각성석 또는 해당 무기의 보스 전용 재료).
+     * 1~3강 목표는 각성석 전용 · 4~5강 목표는 boss-material-id 가 있는 무기는 보스 전용 재료(RoyMob 설치 시) ·
+     * RoyMob 미설치 또는 boss-material-id 빈 무기(갓이터)는 각성석으로 안전 폴백.
+     */
+    public EgoEnhanceRequirement.Requirement enhanceRequirement(String egoId, int currentLevel) {
+        return EgoEnhanceRequirement.resolve(cfg(), items, egoId, currentLevel);
+    }
+
+    /**
+     * 0.14.1: 플레이어가 보유한 해당 강화 재료 수량 (인벤토리 + 강화 모루 재료 칸).
+     * 재료 칸 스택과 인벤토리에 같은 객체가 있는 경우는 한 번만 셉니다.
+     */
+    public int countEnhanceMaterial(Player player, EgoEnhanceRequirement.Requirement req, String egoId, ItemStack slotStack) {
+        if (req == null) {
+            return 0;
+        }
+        int total = 0;
+        if (player != null && player.getInventory() != null) {
+            int size = player.getInventory().getSize();
+            for (int i = 0; i < size; i++) {
+                ItemStack stack = player.getInventory().getItem(i);
+                if (stack == null || stack == slotStack) {
+                    continue;
+                }
+                if (req.matches(items, stack, egoId)) {
+                    total += stack.getAmount();
+                }
+            }
+        }
+        if (slotStack != null && req.matches(items, slotStack, egoId)) {
+            total += slotStack.getAmount();
+        }
+        return total;
+    }
+
     /** 강화 시도 (성공 확률은 ThreadLocalRandom). */
     public EnhanceResult enhance(Player player, ItemStack sword, ItemStack stone) {
         return enhance(player, sword, stone, () -> ThreadLocalRandom.current().nextDouble());
@@ -357,22 +393,27 @@ public final class EgoService {
             Msg.send(player, plugin, "ego-enhance-max", Map.of("item", display, "max", String.valueOf(max)));
             return new EnhanceResult(false, false, before, before, "MAX_LEVEL", egoId, egoUid);
         }
-        int stoneCost = cfg().egoEnhanceStoneCost(egoId);
-        // 0.14.0: 각성석 또는 (RoyMob replace-awakening-stone=true 일 때) 해당 무기의 전용 강화재료
-        boolean hasStone = stone != null && items.isEgoItemType(stone, EgoItemFactory.ITEM_STONE)
-                && stone.getAmount() >= stoneCost;
-        boolean hasBossMaterial = !hasStone && stone != null && stone.getAmount() >= stoneCost
-                && com.roy.royrpg.mob.RoyMobHook.replaceAwakeningStone()
-                && com.roy.royrpg.mob.RoyMobHook.isEgoMaterial(stone, egoId);
-        if (!hasStone && !hasBossMaterial) {
-            Msg.send(player, plugin, "ego-enhance-need-stone", Map.of("cost", String.valueOf(stoneCost)));
+        // 0.14.1: 역할 분리 — 1~3강은 각성석 전용 · 4~5강은 해당 무기의 보스 전용 재료 전용(RoyMob 설치 + boss-material-id 존재 시).
+        //   RoyMob 미설치 또는 boss-material-id 빈 무기(갓이터)는 각성석으로 안전 폴백.
+        //   material-mode: legacy 이면 0.14.0 이전 방식(각성석 + replace-awakening-stone=true 시 전용 재료 허용).
+        EgoEnhanceRequirement.Requirement requirement = enhanceRequirement(egoId, before);
+        boolean hasMaterial = stone != null && requirement.cost() > 0
+                && requirement.matches(items, stone, egoId)
+                && stone.getAmount() >= requirement.cost();
+        if (!hasMaterial) {
+            int have = countEnhanceMaterial(player, requirement, egoId, stone);
+            Msg.send(player, plugin, "ego-enhance-need-material", Map.of(
+                    "material", requirement.plainName(),
+                    "cost", String.valueOf(requirement.cost()),
+                    "have", String.valueOf(have)));
             return new EnhanceResult(false, false, before, before, "NO_STONE", egoId, egoUid);
         }
-        // 강화 재료 소모 (시도 시점 · 각성석 또는 전용 강화재료 — 실패해도 1회분 소모)
-        if (stone.getAmount() <= stoneCost) {
+        // 강화 재료 소모 (시도 시점 · 필요한 재료만 · 실패해도 1회분 소모)
+        int consumeCost = requirement.cost();
+        if (stone.getAmount() <= consumeCost) {
             stone.setAmount(0);
         } else {
-            stone.setAmount(stone.getAmount() - stoneCost);
+            stone.setAmount(stone.getAmount() - consumeCost);
         }
         double chance = cfg().egoEnhanceChance(egoId, before);
         double roll = rng == null ? ThreadLocalRandom.current().nextDouble() : rng.getAsDouble();
@@ -392,7 +433,9 @@ public final class EgoService {
         } else {
             Msg.send(player, plugin, "ego-enhance-fail", Map.of(
                     "item", display,
-                    "before", String.valueOf(before)));
+                    "before", String.valueOf(before),
+                    "material", requirement.plainName(),
+                    "cost", String.valueOf(consumeCost)));
             playEnhanceFailEffect(player);
         }
         try {

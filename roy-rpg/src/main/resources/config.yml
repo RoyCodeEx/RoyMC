@@ -1,5 +1,13 @@
 # ============================================================
-#  RoyRPG 0.14.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.14.1 설정 (Paper 26.3 / Java 25)
+#  - 0.14.1 변경(기본값): 에고 무기 강화 재료 역할 분리(tier-split 기본)
+#      · 에고 파편 = 무기 제작용(기존 유지) · 각성석 = 1~3강(0→1·1→2·2→3강) 전용 · 보스 전용 재료 4종 = 4~5강(3→4·4→5강) 최종 각성 전용
+#        적염도→염화의 핵(ember_core) · 진천→거신의 심장(colossus_heart) · 천뢰부→뇌신의 정수(storm_essence) · 빙월궁→빙결의 결정(frost_crystal)
+#      · 각 무기 ego.weapons.<id>.boss-material-id — RoyMob 미설치이거나 boss-material-id가 빈 무기(갓이터)는 4~5강도 각성석으로 안전 폴백
+#      · ego.enhance.material-mode: "tier-split"(기본) | "legacy"(0.14.0 이전 방식 — 모든 단계 각성석 · RoyMob replace-awakening-stone=true 이면 전용 재료 허용)
+#      · 강화 모루 안내 로어에 다음 강화에 필요한 정확한 재료 이름과 보유 수량 표시 · 도감에 '4~5강 재료: 염화의 핵' 줄 추가 · 무기 로어 갱신
+#      · 새 메시지 ego-enhance-need-material · ego-enhance-wrong-material · ego-enhance-wrong-stone-tier · ego-enhance-fail에 {material}/{cost}
+#      · config-version 19 → 20 (0.14.0 config는 config-v0.14.0.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.14.0 변경(기본값): RoyMob 연동(softdepend) — 무한의 탑 5/10층 보스 · 에고 무기 선택 교환권 · OP 테스트 패널 보스 서브페이지
 #      · 무한의 탑 BOSS 층(floor % 5 == 0) — RoyMob 설치 시 보스 4종(ignis·gigantos·ragnar·nivea) 중 랜덤 1종 소환
 #        (동급 기본 스펙 × tower.scaling.hp-per-floor·max-hp-multiplier·party-hp-multiplier 공통 배율 · 지형 파괴/화재 OFF)
@@ -138,7 +146,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 19
+config-version: 20
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1183,6 +1191,12 @@ ego:
   denied-message-cooldown-ms: 1500
   # 동일 ego_uid 중복(복사 방지) 검사 주기 (틱 · 20틱 = 1초)
   dedupe-interval-ticks: 100
+  # 0.14.1: 강화 재료 역할 분리 모드
+  #   - "tier-split"(기본): 1~3강(현재 0/1/2강) = 각성석 전용 · 4~5강(현재 3/4강) = 해당 무기의 보스 전용 재료 전용
+  #       (RoyMob 미설치 또는 ego.weapons.<id>.boss-material-id가 빈 무기(갓이터)는 4~5강도 각성석으로 안전 폴백)
+  #   - "legacy": 0.14.0 이전 방식 — 모든 단계 각성석 · RoyMob config replace-awakening-stone=true 이면 해당 무기의 전용 재료도 허용
+  enhance:
+    material-mode: "tier-split"
   weapons:
     flame_sword:
       enabled: true
@@ -1190,6 +1204,8 @@ ego:
       # 착용/사용 요구: 검(SWORD) 숙련도
       required-sword-level: 20
       name: "<gradient:#f97316:#dc2626><bold>[에고] 적염도</bold></gradient>"
+      # 0.14.1: 4~5강(3→4·4→5강) 전용 보스 재료 ID (RoyMob materials.<id> ID). 빈 값이면 4~5강도 각성석으로 폴백
+      boss-material-id: "ember_core"
       # Paper 26.3 ItemMeta#setItemModel 키 (0~2강 / 3~4강 / 5강)
       item-models:
         tier0: "roymc:ego_sword_01"
@@ -1263,6 +1279,8 @@ ego:
       # 착용/사용 요구: 도끼·철퇴(AXE_MACE) 숙련도
       required-sword-level: 20
       name: "<gradient:#38bdf8:#1d4ed8><bold>[에고] 천뢰부</bold></gradient>"
+      # 0.14.1: 4~5강 전용 보스 재료 ID (뇌신 라그나르 드랍)
+      boss-material-id: "storm_essence"
       item-models:
         tier0: "roymc:ego_thunder_axe_01"
         tier1: "roymc:ego_thunder_axe_01_t1"
@@ -1333,6 +1351,8 @@ ego:
       # 착용/사용 요구: 활·석궁(BOW_CROSSBOW) 숙련도
       required-sword-level: 20
       name: "<gradient:#bae6fd:#3b82f6><bold>[에고] 빙월궁</bold></gradient>"
+      # 0.14.1: 4~5강 전용 보스 재료 ID (설원의 여왕 니베아 드랍)
+      boss-material-id: "frost_crystal"
       item-models:
         tier0: "roymc:ego_frost_bow_01"
         tier1: "roymc:ego_frost_bow_01_t1"
@@ -1413,6 +1433,8 @@ ego:
       material: "NETHERITE_SWORD"
       required-sword-level: 20
       name: "<gradient:#fde68a:#a8a29e><bold>[에고] 진천</bold></gradient>"
+      # 0.14.1: 4~5강 전용 보스 재료 ID (대지의 거신 기간토스 드랍)
+      boss-material-id: "colossus_heart"
       item-models:
         tier0: "roymc:ego_jincheon_01"
         tier1: "roymc:ego_jincheon_01_t1"
@@ -1486,6 +1508,8 @@ ego:
       material: "NETHERITE_SWORD"
       required-sword-level: 20
       name: "<gradient:#7c3aed:#111827><bold>[에고] 갓이터</bold></gradient>"
+      # 0.14.1: 전용 보스가 없으므로 빈 값 — 4~5강도 각성석으로 강화(추후 보스 재료 ID를 넣으면 바로 전환)
+      boss-material-id: ""
       item-models:
         tier0: "roymc:ego_god_eater_01"
         tier1: "roymc:ego_god_eater_01_t1"
@@ -1829,7 +1853,7 @@ messages:
   ego-whirlwind-active: "<red>이미 화염 휠윈드를 사용 중입니다.</red>"
   ego-world-disabled: "<gray>이 월드에서는 에고 스킬을 사용할 수 없습니다.</gray>"
   ego-enhance-success: "<gold><bold>✦ 강화 성공!</bold></gold> <white>{item}</white> <gray>{before}강 → </gray><yellow>{after}강</yellow>"
-  ego-enhance-fail: "<red>✖ 강화 실패…</red> <gray>{item} {before}강 유지 (각성석 1개 소모)</gray>"
+  ego-enhance-fail: "<red>✖ 강화 실패…</red> <gray>{item} {before}강 유지 ({material} {cost}개 소모)</gray>"
   ego-enhance-max: "<gold>{item}</gold> 은(는) 이미 최대 강화({max}강)입니다."
   ego-enhance-need-sword: "<red>에고 무기를 왼쪽 칸에 놓으세요.</red>"
   ego-craft-success: "<gold><bold>⚔ {item}</bold></gold> 을(를) 제작했습니다! <gray>(재료 {cost}개 소모 · 미귀속)</gray>"
@@ -1907,3 +1931,6 @@ messages:
   test-boss-close: "<gray>닫기</gray>"
   test-boss-info: "<gray>RoyMob 보스 {count}종을 즉시 소환해 패턴·보스바를 시험합니다.</gray>"
   ego-enhance-need-stone: "<red>강화 재료가 부족합니다.</red> <gray>(각성석 또는 해당 무기 전용 강화재료 {cost}개)</gray>"
+  ego-enhance-need-material: "<red>강화 재료가 부족합니다.</red> <gray>필요 재료: {material} {cost}개 · 보유 {have}개</gray>"
+  ego-enhance-wrong-material: "<red>4~5강에는 <white>{material}</white>만 사용할 수 있습니다.</red> <gray>필요 재료: {material} {cost}개 · 보유 {have}개</gray>"
+  ego-enhance-wrong-stone-tier: "<red>이 단계에는 <white>각성석</white>만 사용할 수 있습니다.</red> <gray>{hint}</gray>"
