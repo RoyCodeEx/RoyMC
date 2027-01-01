@@ -1,9 +1,19 @@
 # ============================================================
-#  RoyRPG 0.15.2 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.15.3 설정 (Paper 26.3 / Java 25)
+#  - 0.15.3 변경(기본값): Frontier 유랑 상인 (frontier-trader.*) + 모닥불 휴식 회복 절반 속도
+#      · 유랑 상인: Frontier 월드 전용 · 서버 전체 동시 1명 · 120~180분 랜덤 체크(check-interval-ticks: 20) ·
+#        Frontier 접속 플레이어 반경 24~48블록 안전 평지(액체·용암·나뭇잎·나무·동굴 천장 제외)에 출현 ·
+#        출현 시 서버 전체 방송(월드·좌표 x,y,z·남은 체류 시간) · 체류 stay-seconds 900초(15분) 후 연기 파티클 + 퇴장 방송 + 엔티티 정리
+#      · 엔티티: WanderingTrader(이름표 <gold><bold>✦ 유랑 상인</bold></gold> · 무적 · 자연 소멸 방지 · AI OFF · 은은한 반짝이 오라 파티클 · PDC roymc:wandering_trader)
+#      · 판매 품목: 스폰 시 시드 1회 고정(재접속·멀티계정 리셋 불가) · 기본 랜덤 슬롯 5칸(가중치) + 희귀 보너스 슬롯 1칸(rare-slot.chance 0.08 = 8% · 보스 전용 재료 4종 중 1종 · 500코인 · 1인당 1개 · RoyMob 미설치 시 조용히 스킵)
+#      · 결제: RoyCore 출석 코인 전용 · 구매 한도 UUID별(이번 스폰 세션) · 인벤 가득 차면 RoyCore 대기 보관함 폴백 · 에고 무기 선택 교환권은 절대 제외
+#      · 관리: /royrpg trader <spawn [--force]|despawn|info> · OP 테스트 패널 48번 버튼
+#      · 모닥불 휴식 회복 절반 속도: campfire-rest.heal-interval-ticks 40 → 80틱(4초마다 +1.0 HP = 반 하트 · heal-amount 1.0 유지)
+#      · config-version 26 → 27 (0.15.2 config는 config-v0.15.2.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.15.2 변경(기본값): 비전투 모닥불 휴식 회복 (campfire-rest.*)
 #      · 전투 태세(스킬 모드 F 체인) OFF + 최근 공격/피격(투사체 발사자 포함) 없음(combat-cooldown-seconds: 10) +
 #        반경(radius: 5블록 · 수직 ±2블록) 안에 불이 켜진 모닥불(CAMPFIRE·SOUL_CAMPFIRE · isLit) 이 있을 때
-#        heal-interval-ticks(40틱 = 2초)마다 heal-amount(1.0 HP = 반 하트) 회복 · 영혼 모닥불은 soul-campfire-multiplier(1.0) 배율
+#        heal-interval-ticks(0.15.2: 40틱 = 2초 → 0.15.3: 80틱 = 4초)마다 heal-amount(1.0 HP = 반 하트) 회복 · 영혼 모닥불은 soul-campfire-multiplier(1.0) 배율
 #      · 연출: 머리 위 Particle.HEART 1개 + 액션바 messages.campfire-rest-actionbar
 #      · 중단: 스킬 모드 ON · 공격/피격(즉시 10초 쿨다운 갱신) · 모닥불 꺼짐/파괴/반경 이탈 · 최대 체력 도달 · enabled: false
 #      · config-version 25 → 26 (0.15.1 config는 config-v0.15.1.bak.yml로 백업 후 교체 · DB 유지)
@@ -185,7 +195,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 26
+config-version: 27
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1724,8 +1734,8 @@ armor:
 campfire-rest:
   # 모닥불 휴식 회복 ON/OFF
   enabled: true
-  # 회복 판정 주기(틱 · 기본 40틱 = 2초 · 1~1200)
-  heal-interval-ticks: 40
+  # 회복 판정 주기(틱 · 0.15.3 기본 80틱 = 4초 · 0.15.2의 40틱(2초)에서 절반 속도 · 1~1200)
+  heal-interval-ticks: 80
   # 공격/피격 후 회복 재개까지의 쿨다운(초 · 기본 10초 · 0~600)
   combat-cooldown-seconds: 10
   # 모닥불 인식 반경(수평 블록 · 기본 5 · 수직은 위아래 ±2블록 고정 · 1~32)
@@ -1736,6 +1746,121 @@ campfire-rest:
   soul-campfire-multiplier: 1.0
 
 # ------------------------------------------------------------
+# 0.15.3 Frontier 유랑 상인 (frontier-trader)
+#  - Frontier 월드에서만 자동 출현 (Homestead·Haven·분리 월드 금지 · 서버 전체 동시 1명)
+#  - 주기적 랜덤 체크(분) → Frontier 접속 플레이어 반경 24~48블록 안전 평지에 출현 → 서버 전체 방송(월드·좌표·남은 시간)
+#  - 체류 시간이 지나면 연기 파티클 + 퇴장 방송(옵션) + 엔티티 정리 · 서버 종료·disable 시에도 남은 상인 제거
+#  - 품목은 스폰 시 시드 1회 고정(재접속·멀티계정으로 리셋 불가) · 기본 랜덤 슬롯 slots칸 + 희귀 보너스 슬롯(rare-slot.chance)
+#  - 결제는 RoyCore 출석 코인 전용 · 구매 한도는 플레이어 UUID별(이번 스폰 세션) · 인벤 가득 차면 RoyCore 대기 보관함으로 폴백
+#  - 에고 무기 선택 교환권은 판매 품목에서 제외 (탑 10층 · 진(眞) 보스 전유물 보존)
+# ------------------------------------------------------------
+frontier-trader:
+  # 유랑 상인 시스템 ON/OFF (false면 자동 출현 없음 · OP 명령 테스트는 가능)
+  enabled: true
+  # 자동 출현 체크 주기(틱 · 기본 20틱 = 1초 · 1~1200)
+  check-interval-ticks: 20
+  # 자동 출현 간격 최소(분 · 기본 120분 · 0.01~10080 · 소수 입력으로 테스트 가능)
+  spawn-interval-min-minutes: 120
+  # 자동 출현 간격 최대(분 · 기본 180분 · 최소값 이상)
+  spawn-interval-max-minutes: 180
+  # 체류 시간(초 · 기본 900초 = 15분 · 1~86400)
+  stay-seconds: 900
+  # Frontier 플레이어 반경 스폰 거리 최소/최대(블록 · 기본 24~48 · 4~128)
+  spawn-radius-min: 24
+  spawn-radius-max: 48
+  # 기본 랜덤 판매 슬롯 수(기본 5칸 · 1~6)
+  slots: 5
+  # 상인 이름표 (MiniMessage)
+  name: "<gold><bold>✦ 유랑 상인</bold></gold>"
+  # 퇴장 방송 ON/OFF
+  exit-broadcast: true
+  # 퇴장 연기 파티클 ON/OFF
+  exit-particles: true
+  # 은은한 반짝이 오라 파티클
+  aura:
+    enabled: true
+    # 오라 파티클 주기(틱 · 기본 10틱 · 1~200)
+    interval-ticks: 10
+    # 파티클 이름(Paper Particle 이름 · 기본 END_ROD · 잘못된 이름이면 END_ROD 폴백)
+    particle: END_ROD
+  # 희귀 보너스 슬롯 — 보스 전용 강화재료 4종 중 랜덤 1종 (RoyMob 미설치·비활성 시 조용히 스킵)
+  rare-slot:
+    enabled: true
+    # 등장 확률(기본 0.08 = 8% · 0~1)
+    chance: 0.08
+    # 가격(출석 코인 · 기본 500)
+    price: 500
+    # 1인당 구매 한도(기본 1개 · 1~64)
+    limit: 1
+    # 1회 구매 수량(기본 1개 · 1~64)
+    amount: 1
+    # RoyMob 보스 ID 목록(ignis=염화의 핵 · gigantos=거신의 심장 · ragnar=뇌신의 정수 · nivea=빙결의 결정)
+    bosses: [ignis, gigantos, ragnar, nivea]
+  # 기본 판매 품목 10종 — slots 칸을 weight 가중치로 뽑음
+  #  (각성석 weight 0.3 = 5칸 중 약 20% 등장 · 나머지 1.0 · weight 0 = 등장 안 함)
+  items:
+    scroll:
+      enabled: true
+      price: 6
+      limit: 2
+      amount: 1
+      weight: 1.0
+    golden_apple:
+      enabled: true
+      price: 15
+      limit: 2
+      amount: 5
+      weight: 1.0
+    tower_ticket:
+      enabled: true
+      price: 20
+      limit: 1
+      amount: 1
+      weight: 1.0
+    tower_revive_ticket:
+      enabled: true
+      price: 14
+      limit: 1
+      amount: 1
+      weight: 1.0
+    wave_horn:
+      enabled: true
+      price: 35
+      limit: 1
+      amount: 1
+      weight: 1.0
+    exp_bottle:
+      enabled: true
+      price: 25
+      limit: 2
+      amount: 16
+      weight: 1.0
+    phantom_membrane:
+      enabled: true
+      price: 30
+      limit: 2
+      amount: 4
+      weight: 1.0
+    ancient_debris:
+      enabled: true
+      price: 80
+      limit: 1
+      amount: 1
+      weight: 1.0
+    ego_fragment:
+      enabled: true
+      price: 50
+      limit: 2
+      amount: 1
+      weight: 1.0
+    ego_awakening_stone:
+      enabled: true
+      price: 130
+      limit: 1
+      amount: 1
+      weight: 0.3
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # ------------------------------------------------------------
 messages:
@@ -1743,7 +1868,7 @@ messages:
   no-permission: "<red>권한이 없습니다.</red>"
   player-only: "<red>플레이어만 사용할 수 있습니다.</red>"
   reload-success: "<green>RoyRPG 설정을 다시 불러왔습니다.</green>"
-  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|tower|ego|armor|test|info></yellow>"
+  unknown-command: "<yellow>/royrpg <status|toggle|skill|swap|reload|givebook|xp|setlevel|reset|wave|tower|ego|armor|trader|test|info></yellow>"
   unknown-job-command: "<yellow>/job <status|list|switch|choose> [직업]</yellow>"
   skill-locked: "<red>{skill}은(는) {category} 숙련도 Lv.{level}에서 해금됩니다.</red> <gray>(현재 Lv.{current})</gray>"
   skill-cooldown: "<yellow>{skill}</yellow> <gray>쿨타임 <white>{seconds}초</white></gray>"
@@ -2070,3 +2195,22 @@ messages:
   test-armor-given: "<green>{set} 풀셋({count}부위)을 지급했습니다.</green> <gold>[OP 테스트]</gold>"
   # ---- 0.15.2 비전투 모닥불 휴식 회복 (campfire-rest) ----
   campfire-rest-actionbar: "🔥 모닥불의 온기로 체력이 회복되고 있습니다."
+  # ---- 0.15.3 Frontier 유랑 상인 (frontier-trader) ----
+  trader-usage: "<yellow>/royrpg trader <spawn [--force]|despawn|info></yellow>"
+  trader-spawn-broadcast: "<gold><bold>✦ 유랑 상인</bold></gold><gray>이 Frontier에 나타났습니다!</gray> <dark_gray>·</dark_gray> <white>{world} {x}, {y}, {z}</white> <dark_gray>·</dark_gray> <yellow>{time} 뒤 떠납니다</yellow>"
+  trader-despawn-broadcast: "<gray>✦ 유랑 상인이 짐을 챙겨 떠났습니다.</gray> <gray>({world} {x}, {y}, {z})</gray>"
+  trader-spawned: "<green>✦ 유랑 상인을 소환했습니다.</green> <gray>({world} {x}, {y}, {z} · {time} 체류)</gray>"
+  trader-spawn-failed: "<red>유랑 상인 소환에 실패했습니다.</red> <gray>(지면을 찾을 수 없거나 월드 오류)</gray>"
+  trader-no-location: "<red>근처에 안전한 평지를 찾지 못했습니다.</red> <gray>조금 이동해서 다시 시도하거나 --force로 현재 위치에 소환하세요.</gray>"
+  trader-frontier-only: "<yellow>유랑 상인은 Frontier 월드에서만 자동 출현합니다.</yellow> <gray>OP 테스트라면 <white>/royrpg trader spawn --force</white>로 현재 위치에 강제 소환할 수 있습니다.</gray>"
+  trader-already-active: "<yellow>이미 유랑 상인이 떠 있습니다.</yellow> <gray>({world} {x}, {y}, {z}) · 먼저 /royrpg trader despawn 하거나 --force 로 교체하세요.</gray>"
+  trader-despawned: "<green>유랑 상인을 정리했습니다.</green>"
+  trader-none: "<gray>지금 떠 있는 유랑 상인이 없습니다.</gray>"
+  trader-gone: "<gray>유랑 상인이 이미 떠났습니다.</gray>"
+  trader-unavailable: "<yellow>유랑 상인 상점을 사용할 수 없습니다.</yellow>"
+  trader-limit-reached: "<red>{item}은(는) 이번 상인에게서 1인당 {limit}개까지 구매할 수 있습니다.</red>"
+  trader-insufficient: "<red>출석 코인이 부족합니다.</red> <gray>(필요 {cost}코인 · 보유 {balance}코인)</gray>"
+  trader-buy-failed: "<red>{item} 구매에 실패했습니다.</red> <gray>(코인은 차감되지 않았습니다)</gray>"
+  trader-bought: "<green><white>{item} ×{amount}</white>을(를) 구매했습니다.</green> <gray>(-{cost}코인 · 잔액 {balance}코인 · 이번 상인 남은 한도 {remaining}/{limit})</gray>"
+  test-trader-spawned: "<green>유랑 상인을 소환했습니다.</green> <gray>({world} {x}, {y}, {z})</gray> <gold>[OP 테스트]</gold>"
+  test-trader-despawned: "<green>유랑 상인을 제거했습니다.</green> <gold>[OP 테스트]</gold>"

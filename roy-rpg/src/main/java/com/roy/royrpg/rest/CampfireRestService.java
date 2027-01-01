@@ -3,9 +3,11 @@ package com.roy.royrpg.rest;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.util.Msg;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -28,12 +30,13 @@ import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * RoyRPG 0.15.2 — 비전투 모닥불 휴식 회복 ({@code campfire-rest.*}).
+ * RoyRPG 0.15.2 → 0.15.3 — 비전투 모닥불 휴식 회복 ({@code campfire-rest.*}).
  *
  * <p>전투 태세(스킬 모드 F 체인 ON)가 아니고, 최근 {@code combat-cooldown-seconds}(기본 10초) 동안
  * 공격·피격이 없으며, 반경 {@code radius}(기본 5블록 · 수직 ±2블록) 안에 <b>불이 켜진 모닥불</b>
  * ({@code CAMPFIRE} · {@code SOUL_CAMPFIRE} · {@code Campfire#isLit()})이 있을 때
- * {@code heal-interval-ticks}(기본 40틱 = 2초)마다 {@code heal-amount}(기본 1.0 HP = 반 하트)를 회복합니다.
+ * {@code heal-interval-ticks}(0.15.3 기본 80틱 = 4초 · 0.15.2의 40틱에서 절반 속도)마다
+ * {@code heal-amount}(기본 1.0 HP = 반 하트)를 회복합니다.
  * 영혼 모닥불({@code SOUL_CAMPFIRE})은 {@code heal * soul-campfire-multiplier}(기본 1.0) 배율을 적용합니다.</p>
  *
  * <p>"전투 태세" 는 기존 {@link com.roy.royrpg.skill.SkillChainService}(스킬 모드 F 체인 · 사이드바 "스킬 모드: ON/OFF")
@@ -75,7 +78,11 @@ public final class CampfireRestService implements Listener {
     private final RoyRPGPlugin plugin;
     /** 플레이어 UUID → 마지막 공격/피격 시각(에포크 밀리초). */
     private final Map<UUID, Long> lastCombatAt = new ConcurrentHashMap<>();
+    /** 자동 검증용 플레이어 목록(실서버 온라인 플레이어처럼 주기 태스크가 함께 판정). */
+    private final List<Player> debugPlayers = new CopyOnWriteArrayList<>();
     private BukkitTask task;
+    /** 현재 실행 중인 주기 태스크에 예약된 판정 간격(틱 · 자동 검증용). */
+    private int activeIntervalTicks;
     private long healCount;
 
     public CampfireRestService(RoyRPGPlugin plugin) {
@@ -86,6 +93,7 @@ public final class CampfireRestService implements Listener {
     public void start() {
         stop();
         long interval = plugin.rpgConfig().campfireRestHealIntervalTicks();
+        activeIntervalTicks = (int) interval;
         task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAll, interval, interval);
     }
 
@@ -107,6 +115,30 @@ public final class CampfireRestService implements Listener {
         return task != null && !task.isCancelled();
     }
 
+    /** 현재 주기 태스크에 적용된 회복 판정 간격(틱 · 자동 검증용). */
+    public int activeIntervalTicks() {
+        return activeIntervalTicks;
+    }
+
+    /** 자동 검증용 — 온라인 플레이어처럼 주기 태스크 판정에 포함할 플레이어를 등록합니다. */
+    public void debugRegisterPlayer(Player player) {
+        if (player != null && !debugPlayers.contains(player)) {
+            debugPlayers.add(player);
+        }
+    }
+
+    /** 자동 검증용 — 등록한 플레이어 제거. */
+    public void debugUnregisterPlayer(Player player) {
+        if (player != null) {
+            debugPlayers.remove(player);
+        }
+    }
+
+    /** 자동 검증용 — 등록한 플레이어 전체 비우기. */
+    public void debugClearPlayers() {
+        debugPlayers.clear();
+    }
+
     /** 누적 회복 성공 횟수(자동 검증용). */
     public long healCount() {
         return healCount;
@@ -122,11 +154,20 @@ public final class CampfireRestService implements Listener {
             return;
         }
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            try {
-                tickPlayer(player);
-            } catch (RuntimeException ex) {
-                plugin.getLogger().log(Level.WARNING, "모닥불 휴식 회복 처리 실패: " + player.getName(), ex);
+            tickPlayerSafe(player);
+        }
+        for (Player player : debugPlayers) {
+            if (!plugin.getServer().getOnlinePlayers().contains(player)) {
+                tickPlayerSafe(player);
             }
+        }
+    }
+
+    private void tickPlayerSafe(Player player) {
+        try {
+            tickPlayer(player);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "모닥불 휴식 회복 처리 실패: " + (player == null ? "?" : player.getName()), ex);
         }
     }
 

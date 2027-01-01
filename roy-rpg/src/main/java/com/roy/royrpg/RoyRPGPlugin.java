@@ -64,6 +64,8 @@ import com.roy.royrpg.tower.TowerItemFactory;
 import com.roy.royrpg.tower.TowerListener;
 import com.roy.royrpg.tower.TowerRestGui;
 import com.roy.royrpg.tower.TowerService;
+import com.roy.royrpg.trader.FrontierTraderService;
+import com.roy.royrpg.trader.TraderGui;
 import com.roy.royrpg.weapon.WeaponProficiencyService;
 import com.roy.royrpg.wave.WaveItemFactory;
 import com.roy.royrpg.wave.WaveListener;
@@ -152,6 +154,11 @@ import org.bukkit.scheduler.BukkitTask;
  * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
  * 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · GUI 남은/한도 동적 표시 2/2 → 1/2 → 0/2) ·
  * config-version 21(0.14.1 → config-v0.14.1.bak.yml).
+ * 0.15.3 — Frontier 유랑 상인(frontier-trader.* — Frontier 월드 전용 · 서버 동시 1명 · 120~180분 랜덤 체크 · 반경 24~48m 안전 평지 ·
+ * 출현 서버 전체 방송 · 15분 체류 후 연기 파티클+퇴장 방송 · WanderingTrader 이름표 ✦ 유랑 상인 · 무적 · PDC roymc:wandering_trader ·
+ * 시드 1회 고정 품목 5칸 + 8% 희귀 보스 재료 슬롯 · RoyCore 출석 코인 · UUID별 구매 한도 · 대기 보관함 폴백 · /royrpg trader spawn|despawn|info ·
+ * OP 테스트 패널 48번 버튼 · 에고 무기 선택 교환권 제외) + 모닥불 휴식 회복 절반 속도(heal-interval-ticks 40 → 80틱 = 4초마다 +1.0 HP) ·
+ * config-version 27(0.15.2 → config-v0.15.2.bak.yml).
  * 0.15.2 — 비전투 모닥불 휴식 회복(campfire-rest.* — 전투 태세(스킬 모드) OFF · 최근 10초 공격/피격 없음 · 반경 5블록(수직 ±2) 안 불 켜진 모닥불 · 40틱마다 +1.0 HP · 영혼 모닥불 배율 · HEART 파티클 + 액션바) · config-version 26(0.15.1 → config-v0.15.1.bak.yml).
  * 0.15.1 — 정예(ELITE) 발광 기본 OFF(special.elite.visual.glowing: true → false — 지하 정예가 벽을 뚫고 금색 발광하지 않게 · elite_crest 투구는 유지 · 켜면 기존 GOLD 발광 동작) · config-version 25(0.15.0 → config-v0.15.0.bak.yml).
  * 0.15.0 — 전설 방어구 4세트(염화·거신·뇌신·설원 x 4부위 = 16종 · 다이아 방어구 인챈트 100% 승계 제작 · 에고 파편 4 + 보스 재료 1 ·
@@ -162,6 +169,8 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+    /**
+     * 0.15.3 config-version 27 (0.15.2의 config-version 26은 config-v0.15.2.bak.yml로 백업 후 교체 — frontier-trader.* 신규 키 · trader-* 메시지 · campfire-rest.heal-interval-ticks 40 → 80 · DB 변경 없음).
      * 0.15.2 config-version 26 (0.15.1의 config-version 25는 config-v0.15.1.bak.yml로 백업 후 교체 — campfire-rest.* 신규 키 · messages.campfire-rest-actionbar · DB 변경 없음).
      * 0.15.1 config-version 25 (0.15.0의 config-version 24는 config-v0.15.0.bak.yml로 백업 후 교체 — special.elite.visual.glowing 기본값 true → false · DB 변경 없음).
      * 0.15.0 config-version 24 (0.14.4의 config-version 23은 config-v0.14.4.bak.yml로 백업 후 교체 — armor.* 신규 키 · armor-* 메시지 · DB 변경 없음).
@@ -184,7 +193,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 26;
+    public static final int CURRENT_CONFIG_VERSION = 27;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -244,6 +253,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
     private LegendaryArmorGui legendaryArmorGui;
     /** 0.15.2: 비전투 모닥불 휴식 회복 서비스. */
     private CampfireRestService campfireRest;
+    /** 0.15.3: Frontier 유랑 상인 서비스·GUI. */
+    private FrontierTraderService frontierTraderService;
+    private TraderGui traderGui;
     private com.roy.royrpg.ego.EgoFrostBowService egoFrostBowService;
     private com.roy.royrpg.ego.EgoJincheonService egoJincheonService;
     private BukkitTask cacheCleanupTask;
@@ -350,6 +362,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         legendaryArmorGui = new LegendaryArmorGui(this, legendaryArmorService);
         // 0.15.2: 비전투 모닥불 휴식 회복 — 불 켜진 모닥불 근처에서 서서히 체력 회복
         campfireRest = new CampfireRestService(this);
+        // 0.15.3: Frontier 유랑 상인 — Frontier 월드 전용 떠돌이 상인 + 커스텀 상점 GUI
+        frontierTraderService = new FrontierTraderService(this);
+        traderGui = new TraderGui(this, frontierTraderService);
         registerEgoRewardWhenReady();
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
@@ -388,6 +403,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new LegendaryArmorListener(this, legendaryArmorService), this);
         getServer().getPluginManager().registerEvents(legendaryArmorGui, this);
         getServer().getPluginManager().registerEvents(campfireRest, this);
+        getServer().getPluginManager().registerEvents(frontierTraderService, this);
+        getServer().getPluginManager().registerEvents(traderGui, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -414,6 +431,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         egoFrostBowService.start();
         legendaryArmorService.start();
         campfireRest.start();
+        frontierTraderService.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -454,6 +472,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + ", 모닥불휴식=" + (rpgConfig.campfireRestEnabled()
                         ? "ON(" + rpgConfig.campfireRestHealIntervalTicks() + "틱/+" + rpgConfig.campfireRestHealAmount()
                                 + "HP/반경" + rpgConfig.campfireRestRadius() + ")" : "OFF")
+                + ", 유랑상인=" + (rpgConfig.frontierTraderEnabled()
+                        ? "ON(" + rpgConfig.frontierTraderSpawnIntervalMinMinutes() + "~"
+                                + rpgConfig.frontierTraderSpawnIntervalMaxMinutes() + "분/" + rpgConfig.frontierTraderStaySeconds()
+                                + "초/슬롯" + rpgConfig.frontierTraderSlots() + "/희귀" + rpgConfig.frontierTraderRareSlotChance() + ")" : "OFF")
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -558,6 +580,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
             if (campfireRest != null) {
                 campfireRest.stop();
                 campfireRest.clearAll();
+            }
+            if (frontierTraderService != null) {
+                // 서버 종료·플러그인 disable: 남은 유랑 상인 엔티티를 방송 없이 깨끗이 제거
+                frontierTraderService.shutdown();
             }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
@@ -713,6 +739,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (campfireRest != null) {
             campfireRest.restart();
         }
+        if (frontierTraderService != null) {
+            frontierTraderService.restart();
+        }
     }
 
     /**
@@ -757,6 +786,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 23 ? "config-v0.14.4.bak.yml"
                 : version == 24 ? "config-v0.15.0.bak.yml"
                 : version == 25 ? "config-v0.15.1.bak.yml"
+                : version == 26 ? "config-v0.15.2.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
@@ -1051,6 +1081,16 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.15.2: 비전투 모닥불 휴식 회복 서비스. */
     public CampfireRestService campfireRest() {
         return campfireRest;
+    }
+
+    /** 0.15.3: Frontier 유랑 상인 서비스. */
+    public FrontierTraderService frontierTraderService() {
+        return frontierTraderService;
+    }
+
+    /** 0.15.3: ✦ 유랑 상인 커스텀 상점 GUI. */
+    public TraderGui traderGui() {
+        return traderGui;
     }
 
     /**

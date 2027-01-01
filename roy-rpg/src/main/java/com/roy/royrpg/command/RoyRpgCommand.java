@@ -15,6 +15,9 @@ import com.roy.royrpg.skill.SkillSelectionService;
 import com.roy.royrpg.tower.TowerItemFactory;
 import com.roy.royrpg.tower.TowerRoomBuilder;
 import com.roy.royrpg.tower.TowerService;
+import com.roy.royrpg.trader.FrontierTraderService;
+import com.roy.royrpg.trader.TraderItem;
+import com.roy.royrpg.trader.TraderOffer;
 import com.roy.royrpg.util.Msg;
 import com.roy.royrpg.wave.WaveItemFactory;
 import com.roy.royrpg.wave.WaveService;
@@ -152,6 +155,13 @@ public final class RoyRpgCommand implements TabExecutor {
                     plugin.legendaryArmorGui().open(player);
                 }
             }
+            // 0.15.3: /royrpg trader <spawn [--force]|despawn|info> — 관리자(OP) 전용 유랑 상인 제어
+            case "trader", "상인" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                handleTrader(sender, args);
+            }
             // 0.13.0: /royrpg test — OP 전용 원클릭 테스트 패널
             case "test" -> handleTest(sender);
             default -> Msg.send(sender, plugin, "unknown-command", Map.of());
@@ -174,6 +184,104 @@ public final class RoyRpgCommand implements TabExecutor {
         }
         Msg.send(player, plugin, claimed > 0 ? "ego-claim-result" : "ego-claim-none",
                 Map.of("count", String.valueOf(claimed)));
+    }
+
+    /**
+     * 0.15.3: /royrpg trader <spawn [--force]|despawn|info> — 관리자(royrpg.admin) 전용 유랑 상인 제어.
+     *
+     * <ul>
+     *   <li>{@code spawn} — Frontier 월드에서만 현재 위치 근처 안전 평지에 소환. 이미 떠 있으면 안내.</li>
+     *   <li>{@code spawn --force} — 월드 무관 현재 위치 근처 강제 소환(OP 테스트 · 떠 있던 상인은 교체).</li>
+     *   <li>{@code despawn} — 소환된 유랑 상인을 정리(퇴장 방송은 exit-broadcast 설정을 따름).</li>
+     *   <li>{@code info} — 현재 상인 좌표·남은 시간·판매 품목 목록.</li>
+     * </ul>
+     */
+    private void handleTrader(CommandSender sender, String[] args) {
+        String usage = plugin.getConfig().getString("messages.trader-usage",
+                "<yellow>/royrpg trader <spawn [--force]|despawn|info></yellow>");
+        FrontierTraderService trader = plugin.frontierTraderService();
+        if (trader == null) {
+            Msg.send(sender, plugin, "trader-unavailable", Map.of());
+            return;
+        }
+        String sub = args.length >= 2 ? args[1].toLowerCase(java.util.Locale.ROOT) : "";
+        switch (sub) {
+            case "spawn", "소환" -> {
+                if (!(sender instanceof Player player)) {
+                    Msg.send(sender, plugin, "player-only", Map.of());
+                    return;
+                }
+                boolean force = args.length >= 3 && ("--force".equalsIgnoreCase(args[2])
+                        || "force".equalsIgnoreCase(args[2]) || "-f".equalsIgnoreCase(args[2]));
+                FrontierTraderService.SpawnResult result = trader.manualSpawn(player, force);
+                switch (result.status()) {
+                    case OK -> {
+                        Location loc = result.location();
+                        Msg.send(sender, plugin, "trader-spawned", Map.of(
+                                "world", worldName(loc),
+                                "x", blockCoord(loc, 'x'),
+                                "y", blockCoord(loc, 'y'),
+                                "z", blockCoord(loc, 'z'),
+                                "time", FrontierTraderService.formatDuration(trader.remainingSeconds())));
+                    }
+                    case NOT_FRONTIER -> Msg.send(sender, plugin, "trader-frontier-only", Map.of());
+                    case ALREADY_ACTIVE -> {
+                        Location loc = trader.activeTrader() == null ? null : trader.activeTrader().location();
+                        Msg.send(sender, plugin, "trader-already-active", Map.of(
+                                "world", worldName(loc),
+                                "x", blockCoord(loc, 'x'),
+                                "y", blockCoord(loc, 'y'),
+                                "z", blockCoord(loc, 'z')));
+                    }
+                    case NO_LOCATION -> Msg.send(sender, plugin, "trader-no-location", Map.of());
+                    default -> Msg.send(sender, plugin, "trader-spawn-failed", Map.of());
+                }
+            }
+            case "despawn", "제거" -> {
+                boolean removed = trader.despawn(true);
+                Msg.send(sender, plugin, removed ? "trader-despawned" : "trader-none", Map.of());
+            }
+            case "info", "정보" -> {
+                FrontierTraderService.ActiveTrader active = trader.activeTrader();
+                if (active == null) {
+                    Msg.send(sender, plugin, "trader-none", Map.of());
+                    return;
+                }
+                Location loc = active.location();
+                int remaining = active.remainingSeconds(System.currentTimeMillis());
+                StringBuilder sb = new StringBuilder("<gradient:#fbbf24:#f59e0b><bold>✦ 유랑 상인 정보</bold></gradient>");
+                sb.append("<newline><gray>상태: <white>활성</white> · 월드 <white>").append(worldName(loc))
+                        .append("</white> · 좌표 <white>").append(blockCoord(loc, 'x')).append(", ")
+                        .append(blockCoord(loc, 'y')).append(", ").append(blockCoord(loc, 'z')).append("</white></gray>");
+                sb.append("<newline><gray>남은 체류 시간: <white>").append(FrontierTraderService.formatDuration(remaining))
+                        .append("</white> <dark_gray>(시드 ").append(active.seed()).append(")</dark_gray></gray>");
+                sb.append("<newline><gray>판매 품목 <white>").append(active.offers().size()).append("종</white>:</gray>");
+                for (TraderOffer offer : active.offers()) {
+                    sb.append("<newline>  ").append(offer.rare() ? "<gradient:#c084fc:#f472b6>★ </gradient>" : "<gray>· </gray>")
+                            .append("<white>").append(TraderItem.plainName(plugin, offer)).append(" ×")
+                            .append(offer.amount()).append("</white> <gold>").append(offer.price())
+                            .append("코인</gold> <dark_gray>(1인당 ").append(offer.limit()).append("개)</dark_gray>");
+                }
+                Msg.sendRaw(sender, plugin, sb.toString(), Map.of());
+            }
+            default -> Msg.sendRaw(sender, plugin, usage, Map.of());
+        }
+    }
+
+    private static String worldName(Location loc) {
+        return loc == null || loc.getWorld() == null ? "?" : loc.getWorld().getName();
+    }
+
+    private static String blockCoord(Location loc, char axis) {
+        if (loc == null) {
+            return "?";
+        }
+        return switch (axis) {
+            case 'x' -> String.valueOf(loc.getBlockX());
+            case 'y' -> String.valueOf(loc.getBlockY());
+            case 'z' -> String.valueOf(loc.getBlockZ());
+            default -> "?";
+        };
     }
 
     /** 0.13.0: /royrpg test — OP 또는 royrpg.admin 만 열 수 있는 원클릭 테스트 패널. */
@@ -1001,7 +1109,7 @@ public final class RoyRpgCommand implements TabExecutor {
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> result = new ArrayList<>();
         if (args.length == 1) {
-            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego", "armor", "test"}) {
+            for (String opt : new String[]{"status", "toggle", "skill", "swap", "info", "reload", "givebook", "xp", "setlevel", "reset", "quest", "wave", "tower", "ego", "armor", "trader", "test"}) {
                 if (opt.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
                     result.add(opt);
                 }
@@ -1024,6 +1132,20 @@ public final class RoyRpgCommand implements TabExecutor {
                     if (opt.startsWith(args[2].toLowerCase(java.util.Locale.ROOT))) {
                         result.add(opt);
                     }
+                }
+            }
+            return result;
+        }
+        if (args[0].equalsIgnoreCase("trader") || args[0].equals("상인")) {
+            if (args.length == 2) {
+                for (String opt : new String[]{"spawn", "despawn", "info"}) {
+                    if (opt.startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) {
+                        result.add(opt);
+                    }
+                }
+            } else if (args.length == 3 && (args[1].equalsIgnoreCase("spawn") || args[1].equals("소환"))) {
+                if ("--force".startsWith(args[2].toLowerCase(java.util.Locale.ROOT))) {
+                    result.add("--force");
                 }
             }
             return result;

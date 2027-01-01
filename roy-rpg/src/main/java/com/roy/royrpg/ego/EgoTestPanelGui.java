@@ -11,6 +11,7 @@ import com.roy.royrpg.armor.LegendaryArmorSet;
 import com.roy.royrpg.config.RpgConfig;
 import com.roy.royrpg.mob.RoyMobHook;
 import com.roy.royrpg.tower.TowerItemFactory;
+import com.roy.royrpg.trader.FrontierTraderService;
 import com.roy.royrpg.util.Msg;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +44,8 @@ import org.bukkit.inventory.meta.ItemMeta;
  *  [36] 🎟 에고 무기 선택 교환권 1장 지급 (0.14.0)
  *  [38] 현재 월드 낮/밤 전환          [40] 맑음/비 전환   [42] 내 구역 경계 미리보기 (RoyCore 연동)
  *  [44] 👹 보스 테스트(소환/제거) → 27칸 서브페이지 (0.14.0 · RoyMob 연동)
+ *  [46] 🛡️ 전설 방어구 테스트 서브페이지 (0.15.0)
+ *  [48] ✦ 유랑 상인 소환 / 제거 토글 (0.15.3)
  *  [49] 닫기
  * </pre>
  *
@@ -69,6 +72,8 @@ public final class EgoTestPanelGui implements Listener {
     public static final int SLOT_BOSS_TEST = 44;
     /** 0.15.0: 🛡️ 전설 방어구 테스트 서브페이지 열기 (비어 있던 46번 칸). */
     public static final int SLOT_ARMOR_TEST = 46;
+    /** 0.15.3: ✦ 유랑 상인 소환 / 제거 (비어 있던 48번 칸). */
+    public static final int SLOT_TRADER_TEST = 48;
     public static final int SLOT_CLOSE = 49;
 
     // 0.14.0 → 0.14.4 보스 서브페이지 (0.14.4: 36칸 — 진(眞) 보스 4종 버튼 추가)
@@ -354,6 +359,23 @@ public final class EgoTestPanelGui implements Listener {
                 armorLore, armorOn, -1, false, Map.of());
         applyItemModel(armorBtn, "roymc:flame_chestplate");
         inventory.setItem(SLOT_ARMOR_TEST, armorBtn);
+
+        // 0.15.3: ✦ 유랑 상인 소환 / 제거 토글
+        FrontierTraderService traderSvc = plugin.frontierTraderService();
+        FrontierTraderService.ActiveTrader activeTrader = traderSvc == null ? null : traderSvc.activeTrader();
+        List<String> traderLore = new ArrayList<>();
+        traderLore.add("<gray>Frontier 유랑 상인을 현재 위치 근처에 소환/제거합니다.</gray>");
+        traderLore.add("<gray>이미 떠 있으면 제거합니다. (OP 테스트 · 월드 무관 강제)</gray>");
+        if (activeTrader != null) {
+            Location tl = activeTrader.location();
+            traderLore.add("<gray>현재 상인: <white>" + (tl == null || tl.getWorld() == null ? "?" : tl.getWorld().getName())
+                    + " " + (tl == null ? "?" : tl.getBlockX() + ", " + tl.getBlockY() + ", " + tl.getBlockZ()) + "</white></gray>");
+            traderLore.add("<gold>[OP 테스트]</gold> <yellow>▶ 클릭: 유랑 상인 제거</yellow>");
+        } else {
+            traderLore.add("<gold>[OP 테스트]</gold> <yellow>▶ 클릭: 유랑 상인 소환</yellow>");
+        }
+        inventory.setItem(SLOT_TRADER_TEST, ItemUtil.create(Material.WANDERING_TRADER_SPAWN_EGG, 1,
+                "<gold><bold>✦ 유랑 상인 소환 / 제거</bold></gold>", traderLore, activeTrader != null, -1, false, Map.of()));
 
         inventory.setItem(SLOT_CLOSE, ItemUtil.create(Material.BARRIER, 1, "<gray>닫기</gray>",
                 List.of("<dark_gray>OP 테스트 패널을 닫습니다.</dark_gray>"), false, -1, false, Map.of()));
@@ -762,6 +784,35 @@ public final class EgoTestPanelGui implements Listener {
             player.openInventory(createArmorInventory(player));
             return true;
         }
+        if (slot == SLOT_TRADER_TEST) {
+            // 0.15.3: ✦ 유랑 상인 소환 / 제거 토글 (OP 테스트 — Frontier 밖이면 --force 상당 강제 소환)
+            FrontierTraderService traderSvc = plugin.frontierTraderService();
+            if (traderSvc == null) {
+                Msg.send(player, plugin, "trader-unavailable", Map.of());
+                return false;
+            }
+            if (traderSvc.activeTrader() != null) {
+                boolean removed = traderSvc.despawn(true);
+                Msg.send(player, plugin, removed ? "test-trader-despawned" : "trader-none", Map.of());
+                fillInventory(player, inventory);
+                return removed;
+            }
+            boolean force = !isFrontierWorld(player.getWorld());
+            FrontierTraderService.SpawnResult result = traderSvc.manualSpawn(player, force);
+            if (!result.success()) {
+                Msg.send(player, plugin, result.status() == FrontierTraderService.SpawnStatus.NO_LOCATION
+                        ? "trader-no-location" : "trader-spawn-failed", Map.of());
+                return false;
+            }
+            Location l = result.location();
+            Msg.send(player, plugin, "test-trader-spawned", Map.of(
+                    "world", l == null || l.getWorld() == null ? "?" : l.getWorld().getName(),
+                    "x", l == null ? "?" : String.valueOf(l.getBlockX()),
+                    "y", l == null ? "?" : String.valueOf(l.getBlockY()),
+                    "z", l == null ? "?" : String.valueOf(l.getBlockZ())));
+            fillInventory(player, inventory);
+            return true;
+        }
         if (slot == SLOT_TIME_TOGGLE) {
             World world = player.getWorld();
             if (world == null) {
@@ -887,5 +938,14 @@ public final class EgoTestPanelGui implements Listener {
             }
         }
         return null;
+    }
+
+    /** 0.15.3: 이 월드가 Frontier 월드인지 (RoyCore 판정 재사용). */
+    private boolean isFrontierWorld(World world) {
+        if (world == null) {
+            return false;
+        }
+        RoyCorePlugin core = RoyCorePlugin.instanceOrNull();
+        return core != null && core.isFrontierWorld(world);
     }
 }

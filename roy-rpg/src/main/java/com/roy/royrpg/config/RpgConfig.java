@@ -4,9 +4,11 @@ import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.skill.InputPreset;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.weapon.WeaponCategory;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 /** Typed view over config.yml. Values are re-read on reload. */
@@ -1610,9 +1612,9 @@ public final class RpgConfig {
         return getBoolean("campfire-rest.enabled", true);
     }
 
-    /** 회복 판정 주기(틱) — campfire-rest.heal-interval-ticks (기본 40틱 = 2초 · 1~1200). */
+    /** 회복 판정 주기(틱) — campfire-rest.heal-interval-ticks (0.15.3 기본 80틱 = 4초 · 1~1200 · 0.15.2의 40틱에서 절반 속도). */
     public int campfireRestHealIntervalTicks() {
-        return Math.max(1, Math.min(1200, getInt("campfire-rest.heal-interval-ticks", 40)));
+        return Math.max(1, Math.min(1200, getInt("campfire-rest.heal-interval-ticks", 80)));
     }
 
     /** 공격·피격 후 회복 재개까지의 쿨다운(밀리초) — campfire-rest.combat-cooldown-seconds (기본 10초 · 0~600). */
@@ -1634,5 +1636,171 @@ public final class RpgConfig {
     /** 영혼 모닥불 회복 배율 — campfire-rest.soul-campfire-multiplier (기본 1.0 · 0~100). */
     public double campfireRestSoulMultiplier() {
         return Math.max(0.0, Math.min(100.0, getDouble("campfire-rest.soul-campfire-multiplier", 1.0)));
+    }
+
+    // ------------------------------------------------------------------
+    // 0.15.3 Frontier 유랑 상인 (frontier-trader.*)
+    // ------------------------------------------------------------------
+
+    /** 유랑 상인 판매 품목 1종의 config 설정. */
+    public record TraderItemSetting(String id, boolean enabled, long price, int limit, int amount, double weight) {
+    }
+
+    private static final List<TraderItemSetting> DEFAULT_TRADER_ITEMS = List.of(
+            new TraderItemSetting("scroll", true, 6L, 2, 1, 1.0),
+            new TraderItemSetting("golden_apple", true, 15L, 2, 5, 1.0),
+            new TraderItemSetting("tower_ticket", true, 20L, 1, 1, 1.0),
+            new TraderItemSetting("tower_revive_ticket", true, 14L, 1, 1, 1.0),
+            new TraderItemSetting("wave_horn", true, 35L, 1, 1, 1.0),
+            new TraderItemSetting("exp_bottle", true, 25L, 2, 16, 1.0),
+            new TraderItemSetting("phantom_membrane", true, 30L, 2, 4, 1.0),
+            new TraderItemSetting("ancient_debris", true, 80L, 1, 1, 1.0),
+            new TraderItemSetting("ego_fragment", true, 50L, 2, 1, 1.0),
+            new TraderItemSetting("ego_awakening_stone", true, 130L, 1, 1, 0.3));
+
+    private static final List<String> DEFAULT_TRADER_RARE_BOSSES = List.of("ignis", "gigantos", "ragnar", "nivea");
+
+    /** 유랑 상인 마스터 스위치 — frontier-trader.enabled (기본 true). */
+    public boolean frontierTraderEnabled() {
+        return getBoolean("frontier-trader.enabled", true);
+    }
+
+    /** 자동 출현 체크 주기(틱) — frontier-trader.check-interval-ticks (기본 20틱 = 1초 · 1~1200). */
+    public int frontierTraderCheckIntervalTicks() {
+        return Math.max(1, Math.min(1200, getInt("frontier-trader.check-interval-ticks", 20)));
+    }
+
+    /** 자동 출현 간격 최소(분) — frontier-trader.spawn-interval-min-minutes (기본 120분 · 0.01~10080 · 소수 허용). */
+    public double frontierTraderSpawnIntervalMinMinutes() {
+        return Math.max(0.01, Math.min(10080.0, getDouble("frontier-trader.spawn-interval-min-minutes", 120.0)));
+    }
+
+    /** 자동 출현 간격 최대(분) — frontier-trader.spawn-interval-max-minutes (기본 180분 · 최소값 이상으로 보정). */
+    public double frontierTraderSpawnIntervalMaxMinutes() {
+        double min = frontierTraderSpawnIntervalMinMinutes();
+        double max = Math.max(0.01, Math.min(10080.0, getDouble("frontier-trader.spawn-interval-max-minutes", 180.0)));
+        return Math.max(min, max);
+    }
+
+    /** 체류 시간(초) — frontier-trader.stay-seconds (기본 900초 = 15분 · 1~86400). */
+    public int frontierTraderStaySeconds() {
+        return Math.max(1, Math.min(86400, getInt("frontier-trader.stay-seconds", 900)));
+    }
+
+    /** 스폰 거리 최소(블록) — frontier-trader.spawn-radius-min (기본 24 · 1~128). */
+    public double frontierTraderSpawnRadiusMin() {
+        return Math.max(1.0, Math.min(128.0, getDouble("frontier-trader.spawn-radius-min", 24.0)));
+    }
+
+    /** 스폰 거리 최대(블록) — frontier-trader.spawn-radius-max (기본 48 · 최소값 이상으로 보정). */
+    public double frontierTraderSpawnRadiusMax() {
+        double min = frontierTraderSpawnRadiusMin();
+        double max = Math.max(1.0, Math.min(128.0, getDouble("frontier-trader.spawn-radius-max", 48.0)));
+        return Math.max(min, max);
+    }
+
+    /** 기본 랜덤 판매 슬롯 수 — frontier-trader.slots (기본 5 · 1~6). */
+    public int frontierTraderSlots() {
+        return Math.max(1, Math.min(6, getInt("frontier-trader.slots", 5)));
+    }
+
+    /** 퇴장 방송 ON/OFF — frontier-trader.exit-broadcast (기본 true). */
+    public boolean frontierTraderExitBroadcast() {
+        return getBoolean("frontier-trader.exit-broadcast", true);
+    }
+
+    /** 퇴장 연기 파티클 ON/OFF — frontier-trader.exit-particles (기본 true). */
+    public boolean frontierTraderExitParticles() {
+        return getBoolean("frontier-trader.exit-particles", true);
+    }
+
+    /** 오라 파티클 ON/OFF — frontier-trader.aura.enabled (기본 true). */
+    public boolean frontierTraderAuraEnabled() {
+        return getBoolean("frontier-trader.aura.enabled", true);
+    }
+
+    /** 오라 파티클 주기(틱) — frontier-trader.aura.interval-ticks (기본 10틱 · 1~200). */
+    public int frontierTraderAuraIntervalTicks() {
+        return Math.max(1, Math.min(200, getInt("frontier-trader.aura.interval-ticks", 10)));
+    }
+
+    /** 오라 파티클 이름 — frontier-trader.aura.particle (기본 END_ROD · 잘못된 이름이면 END_ROD 폴백). */
+    public String frontierTraderAuraParticle() {
+        return getString("frontier-trader.aura.particle", "END_ROD");
+    }
+
+    /** 희귀 보너스 슬롯 ON/OFF — frontier-trader.rare-slot.enabled (기본 true). */
+    public boolean frontierTraderRareSlotEnabled() {
+        return getBoolean("frontier-trader.rare-slot.enabled", true);
+    }
+
+    /** 희귀 보너스 슬롯 등장 확률 — frontier-trader.rare-slot.chance (기본 0.08 = 8% · 0~1). */
+    public double frontierTraderRareSlotChance() {
+        return Math.max(0.0, Math.min(1.0, getDouble("frontier-trader.rare-slot.chance", 0.08)));
+    }
+
+    /** 희귀 보너스 슬롯 가격(코인) — frontier-trader.rare-slot.price (기본 500). */
+    public long frontierTraderRarePrice() {
+        return Math.max(0L, getLong("frontier-trader.rare-slot.price", 500L));
+    }
+
+    /** 희귀 보너스 슬롯 1인당 한도 — frontier-trader.rare-slot.limit (기본 1 · 1~64). */
+    public int frontierTraderRareLimit() {
+        return Math.max(1, Math.min(64, getInt("frontier-trader.rare-slot.limit", 1)));
+    }
+
+    /** 희귀 보너스 슬롯 수량 — frontier-trader.rare-slot.amount (기본 1 · 1~64). */
+    public int frontierTraderRareAmount() {
+        return Math.max(1, Math.min(64, getInt("frontier-trader.rare-slot.amount", 1)));
+    }
+
+    /** 희귀 보너스 슬롯 보스 ID 목록 — frontier-trader.rare-slot.bosses (기본 ignis·gigantos·ragnar·nivea). */
+    public List<String> frontierTraderRareBosses() {
+        List<String> raw = getStringList("frontier-trader.rare-slot.bosses");
+        if (raw == null || raw.isEmpty()) {
+            return DEFAULT_TRADER_RARE_BOSSES;
+        }
+        return List.copyOf(raw);
+    }
+
+    /**
+     * 기본 판매 품목 10종 설정 — frontier-trader.items.<id>.{enabled,price,limit,amount,weight}.
+     * 섹션이 없으면 0.15.3 기본값 목록을 돌려줍니다(구버전 config 안전 폴백).
+     */
+    public List<TraderItemSetting> frontierTraderItemSettings() {
+        ConfigurationSection section = cfg().getConfigurationSection("frontier-trader.items");
+        if (section == null) {
+            return DEFAULT_TRADER_ITEMS;
+        }
+        List<TraderItemSetting> result = new ArrayList<>();
+        for (String id : section.getKeys(false)) {
+            ConfigurationSection item = section.getConfigurationSection(id);
+            if (item == null) {
+                continue;
+            }
+            TraderItemSetting fallback = defaultTraderItem(id);
+            boolean enabled = item.getBoolean("enabled", true);
+            long price = Math.max(0L, item.getLong("price", fallback == null ? 1L : fallback.price()));
+            int limit = Math.max(1, Math.min(64, item.getInt("limit", fallback == null ? 1 : fallback.limit())));
+            int amount = Math.max(1, Math.min(64, item.getInt("amount", fallback == null ? 1 : fallback.amount())));
+            double weight = Math.max(0.0, item.getDouble("weight", fallback == null ? 1.0 : fallback.weight()));
+            result.add(new TraderItemSetting(id, enabled, price, limit, amount, weight));
+        }
+        if (result.isEmpty()) {
+            return DEFAULT_TRADER_ITEMS;
+        }
+        return List.copyOf(result);
+    }
+
+    private static TraderItemSetting defaultTraderItem(String id) {
+        if (id == null) {
+            return null;
+        }
+        for (TraderItemSetting setting : DEFAULT_TRADER_ITEMS) {
+            if (setting.id().equalsIgnoreCase(id)) {
+                return setting;
+            }
+        }
+        return null;
     }
 }
