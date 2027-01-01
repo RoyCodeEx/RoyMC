@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.6.0).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.6.1).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
@@ -20,8 +20,9 @@
   E. 연결 성분          : 고립된 부스러기 픽셀/끊어진 칼날(8-방향 connected components),
                            내부 구멍(투명 픽셀), 45° 대각선 정렬(PCA 주축 각도).
   F. JSON 참조 정합성   : items/*.json -> models/*.json -> textures/*.png 경로 존재,
-                           에고 무기 5종 모델 display(v2.4.2) — v2.4.1 원본(바닐라 회전·이동) 유지 · scale 만 5종 통일 표 ·
-                           rotation·translation 은 컨텍스트별 바닐라 표 그대로 · scale 은 3축 균일 [s, s, s] ·
+                           에고 무기 5종 모델 display(v2.6.1) — v2.4.1 rotation(바닐라) 유지 · scale 5종 확대 표 ·
+                           translation 은 바닐라 표 그대로(진천만 새 리셰이프 손잡이 중심 고정값 T(s)=-R·(S·q) 예외) ·
+                           scale 은 3축 균일 [s, s, s] ·
                            parent handheld 4종 / 빙월궁 12장은 item/bow · gui 오버라이드 없음 ·
                            같은 무기의 등급/프레임(빙월궁 12장)은 완전히 동일한 display.
   G. pack.mcmeta        : min_format [97, 1] / max_format 97 확인.
@@ -129,8 +130,11 @@ HOLES_FAIL = 0                  # 내부 투명 구멍 허용 개수
 ANGLE_WARN = 6.0                # 45° 대각선 주축 각도 편차 경고 (도)
 ANGLE_FAIL = 10.0               # 45° 대각선 주축 각도 편차 차단 (도)
 
-# ---- v2.4.2 에고 무기 5종 display 사양 (v2.4.1 rotation·translation 그대로, scale 만 5종 비율 통일) ----
+# ---- v2.6.1 에고 무기 5종 display 사양 (rotation 은 v2.4.1 그대로, scale 은 5종 확대 표 · 진천만 translation 고정점 보정) ----
 # handheld 4종: 1·3인칭 모두 rotation [0, -90, 55] (좌손 [0, 90, -55]) · translation 1p [1.13, 3.2, 1.13] / 3p [0, 4, 0.5]
+#   예외) 진천 3장: 리셰이프(+20% 길쭉 대검) 후 붉은 손잡이 정중앙을 고정점으로 translation 재계산
+#   — 붉은 손잡이 중심 px(12.73, 113.19) → 모델 q(-6.41, -6.15) · T(s) = -R·(S·q) · R = Rx(0)·Ry(-90)·Rz(55)
+#   — 3인칭 s=1.42 → [0, 12.46, -1.93] · 1인칭 s=1.02 → [0, 8.95, -1.39] (좌손도 x=0 이라 동일 translation)
 # bow 12장: parent minecraft:item/bow · 바닐라 bow rotation/translation 그대로
 #   (1p [0, -90, 25] / [0, 90, -25] · translation [1.13, 3.2, 1.13], 3p [-80, 260, -40] / [-80, -280, 40] · translation [-1, -2, 2.5])
 # scale 은 세 축 모두 같은 값(균일)만 허용 — 길이(sx=sy)와 두께(sz)를 따로 늘리지 않는다(gui 오버라이드 없음).
@@ -139,6 +143,13 @@ V241_HANDHELD = {
     "firstperson_lefthand": {"rotation": [0, 90, -55], "translation": [1.13, 3.2, 1.13]},
     "thirdperson_righthand": {"rotation": [0, -90, 55], "translation": [0, 4.0, 0.5]},
     "thirdperson_lefthand": {"rotation": [0, 90, -55], "translation": [0, 4.0, 0.5]},
+}
+# v2.6.1 진천 전용 translation (손잡이 정중앙 고정 · 4개 컨텍스트 모두 x=0)
+JINCHEON_TRANSLATION = {
+    "firstperson_righthand": [0.0, 8.95, -1.39],
+    "firstperson_lefthand": [0.0, 8.95, -1.39],
+    "thirdperson_righthand": [0.0, 12.46, -1.93],
+    "thirdperson_lefthand": [0.0, 12.46, -1.93],
 }
 V241_BOW = {
     "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13]},
@@ -158,15 +169,15 @@ DISPLAY_GROUPS = {
     "frost_bow": ("minecraft:item/bow", V241_BOW, [
         "ego_frost_bow_01" + t + p for t in ("", "_t1", "_t2") for p in ("", "_pulling_0", "_pulling_1", "_pulling_2")]),
 }
-# v2.4.2 균일 스케일 표: (3인칭 s, 1인칭 s) → scale [s, s, s]
-#   갓이터를 살짝 줄이고(1.05→0.96 / 0.80→0.74) 4종을 그 비율에 맞춰 통일 —
-#   불투명(반투명 0%)으로 단단해진 4종이 종이처럼 얇아 보이지 않도록 크기·존재감 균형을 맞춘 값.
+# v2.6.1 균일 스케일 표: (3인칭 s, 1인칭 s) → scale [s, s, s]
+#   사용자 피드백 반영 — 적염도·갓이터는 장검 느낌(1.10/0.84) · 천뢰부는 확 키워 세 보이게(1.28/0.94) ·
+#   빙월궁(1.22/0.90) · 진천 대검(1.42/1.02, + 길쭉 리셰이프 20%).
 SCALE_SPEC = {
-    "sword": (0.96, 0.74),        # 적염도
-    "thunder_axe": (1.02, 0.78),  # 천뢰부
-    "jincheon": (1.24, 0.88),     # 진천
-    "god_eater": (0.96, 0.74),    # 갓이터
-    "frost_bow": (1.06, 0.80),    # 빙월궁 (12장 동일)
+    "sword": (1.10, 0.84),        # 적염도
+    "thunder_axe": (1.28, 0.94),  # 천뢰부
+    "jincheon": (1.42, 1.02),     # 진천
+    "god_eater": (1.10, 0.84),    # 갓이터
+    "frost_bow": (1.22, 0.90),    # 빙월궁 (12장 동일)
 }
 DISPLAY_CTX = ("firstperson_righthand", "firstperson_lefthand", "thirdperson_righthand", "thirdperson_lefthand")
 
@@ -476,9 +487,10 @@ def check_json_refs(r, pack_root):
 
 
 def check_display(r, pack_root):
-    """에고 무기 5종 display(v2.4.2) 검증 — v2.4.1 바닐라 회전·이동 그대로 + scale 만 5종 통일 표.
+    """에고 무기 5종 display(v2.6.1) 검증 — rotation 은 v2.4.1 바닐라 그대로 + scale 5종 확대 표.
     - parent: handheld 4종 minecraft:item/handheld · 빙월궁 12장 minecraft:item/bow
-    - rotation · translation: 컨텍스트별 바닐라 표(V241_HANDHELD / V241_BOW)와 정확히 일치
+    - rotation: 컨텍스트별 바닐라 표(V241_HANDHELD / V241_BOW)와 정확히 일치
+    - translation: 바닐라 표 그대로 — 단 진천(3장)은 리셰이프 손잡이 고정 translation(JINCHEON_TRANSLATION) 예외
     - scale: 세 축 균일 [s, s, s] (SCALE_SPEC: 3인칭 s3, 1인칭 s1) · 클램프(±4) 이내
     - translation 클램프(±80) 이내 · gui 오버라이드 없음
     - 같은 무기의 t0/t1/t2(빙월궁은 pulling 9장 포함 12장)은 완전히 동일한 display"""
@@ -510,7 +522,7 @@ def check_display(r, pack_root):
                 if d.get("rotation") != ref[ctx]["rotation"]:
                     problems.append(f"{n}.{ctx}.rotation={d.get('rotation')} != {ref[ctx]['rotation']}")
                 tr = [float(x) for x in d.get("translation", [0, 0, 0])]
-                want_tr = ref[ctx]["translation"]
+                want_tr = JINCHEON_TRANSLATION[ctx] if fam == "jincheon" else ref[ctx]["translation"]
                 if any(abs(tr[i] - want_tr[i]) > 1e-6 for i in range(3)):
                     problems.append(f"{n}.{ctx}.translation={tr} != {want_tr}")
                 if any(abs(x) > 80.0 for x in tr):
@@ -525,9 +537,12 @@ def check_display(r, pack_root):
         if problems:
             r.add("FAIL", "display:" + fam, "; ".join(problems[:6]) + (" …" if len(problems) > 6 else ""))
         else:
+            tr_note = ("translation = 진천 손잡이 고정 " + str(JINCHEON_TRANSLATION["thirdperson_righthand"])
+                       + " / " + str(JINCHEON_TRANSLATION["firstperson_righthand"])) if fam == "jincheon" \
+                else "rotation·translation = 바닐라 v2.0.0 원본"
             r.add("PASS", "display:" + fam,
                   f"{len(files)}개 모델 동일 display · parent {parent} · 3p scale {s3} / 1p scale {s1} (3축 균일) · "
-                  f"rotation·translation = 바닐라 v2.0.0 원본 · gui 없음")
+                  f"{tr_note} · gui 없음")
 
 
 def check_boss_gear_models(r, pack_root):

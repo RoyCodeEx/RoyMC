@@ -730,9 +730,9 @@ public final class RpgConfig {
         return getBoolean("special.elite.visual.enabled", true);
     }
 
-    /** 정예 GOLD 발광 윤곽선 ON/OFF (special.elite.visual.glowing, 기본 true). */
+    /** 정예 GOLD 발광 윤곽선 ON/OFF (special.elite.visual.glowing, 기본 false — 0.15.1 부터 OFF, 켜면 기존 GOLD 발광). */
     public boolean specialEliteVisualGlowing() {
-        return getBoolean("special.elite.visual.glowing", true);
+        return getBoolean("special.elite.visual.glowing", false);
     }
 
     /** 정예 발광 색 이름 (special.elite.visual.glow-color, 기본 GOLD · NamedTextColor 이름). */

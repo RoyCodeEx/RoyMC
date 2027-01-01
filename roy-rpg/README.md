@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.15.0 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.15.1 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.7.2**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -12,8 +12,9 @@
 
 버전별 상세 패치 요약·config 변경 키·마이그레이션·자동 검증 결과는 [`roy-rpg/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다. (`config.yml` 변경 키 이력도 그곳 부록에 있습니다.)
 
-- **현재 버전**: `0.15.0` — **전설 방어구 4세트(염화·거신·뇌신·설원 × 투구·흉갑·레깅스·부츠 = 16종)** · 단일 부위 스펙 네더라이트와 동일(방어력 3/8/6/3 · 강인함 3.0) · 바닐라 공식 `equippable` 컴포넌트(`asset_id roymc:{set}`) · PDC `roymc:armor_set`/`armor_slot` · 다이아 방어구 인챈트 100% 승계 제작(파편 4 + 보스 재료 1 · `/royrpg armor` · 대장장이 NPC 47 · OP 테스트 46) · 2/3/4세트 효과(flame 화염 저항/체력+2/적염도 화염 스킬 피해 +15% · earth 넉백 저항+0.4/체력+4/진천 충격파 범위·피해 +20% · storm 낙뢰 면역+이동속도+5%/체력+2/천뢰부 연쇄 번개 +1타 · frost 동상·둔화 면역/체력+2/빙월궁 결빙·서리 지속 +50%) · 4세트 풀셋 전용 오라 파티클 · `EgoRewardApi.createLegendaryArmor` · `config-version 24`.
-- **이전 버전**: `0.14.4` — 0.14.4 요약(① **낮 햇빛 화상 면역**: 웨이브 몹 `EntityCombustEvent` 취소 + `Zombie`/`AbstractSkeleton`/`Phantom` `setShouldBurnInDay(false)` ② **나팔 위치 이탈 회복(리쉬)**: `wave.leash.{enabled:true, max-distance:48.0, heal-percent-per-second:5.0}` — 시작 위치 48블록 이상 이탈 시 초당 최대 체력 5% 서서히 회복(지형 변경·텔레포트 없음) ③ **뿔피리 드랍 하향**: `elite-horn-chance 0.20→0.05` · `boss-horn-chance 1.0→0.30` ④ **웨이브 전용 파티 난이도 배율**: `wave.party-hp-multiplier`(1:1.0·2:1.5·3:2.0·4:2.5) · `wave.party-atk-multiplier`(1:1.0·2:1.1·3:1.2·4:1.3) — 참가자 수로 계산해 몹 체력·공격력에 적용 + 시작 메시지 `난이도 HP ×N / 공격 ×N` ⑤ **`/royrpg test` 보스 테스트 36칸** + RoyMob 0.3.0 **진(眞) 보스 4종 소환 버튼** ⑥ **`EgoRewardApi` 서비스 등록** — RoyMob 0.3.0 진 보스 확정 0강 에고 무기 · 일반 보스 각성석 생성 지원 · `config-version 23` · 0.14.3 config는 `config-v0.14.3.bak.yml` 백업)은 [`CHANGELOG.md`의 0.14.4 절](CHANGELOG.md)을 참고하세요.
+- **현재 버전**: `0.15.1` — **정예(ELITE) 발광 기본 OFF** (`special.elite.visual.glowing: true → false` — 지하·벽 뒤 정예가 벽을 뚫고 금색 발광하지 않게 · `elite_crest` 투구는 유지 · 기존 디스플레이 네임으로만 표시 · 켜면 기존 GOLD 발광+`royrpg_elite_gold` 팀 동작) · `config-version 25`(0.15.0 config는 `config-v0.15.0.bak.yml` 자동 백업).
+- **이전 버전**: `0.15.0` — 전설 방어구 4세트(염화·거신·뇌신·설원 × 투구·흉갑·레깅스·부츠 = 16종) · 단일 부위 스펙 네더라이트와 동일(방어력 3/8/6/3 · 강인함 3.0) · 바닐라 공식 `equippable` 컴포넌트(`asset_id roymc:{set}`) · PDC `roymc:armor_set`/`armor_slot` · 다이아 방어구 인챈트 100% 승계 제작(파편 4 + 보스 재료 1 · `/royrpg armor` · 대장장이 NPC 47 · OP 테스트 46) · 2/3/4세트 효과(4세트 풀셋 오라 파티클) · `EgoRewardApi.createLegendaryArmor` · `config-version 24`.
+- **더 이전 버전**: `0.14.4` — 0.14.4 요약(① **낮 햇빛 화상 면역**: 웨이브 몹 `EntityCombustEvent` 취소 + `Zombie`/`AbstractSkeleton`/`Phantom` `setShouldBurnInDay(false)` ② **나팔 위치 이탈 회복(리쉬)**: `wave.leash.{enabled:true, max-distance:48.0, heal-percent-per-second:5.0}` — 시작 위치 48블록 이상 이탈 시 초당 최대 체력 5% 서서히 회복(지형 변경·텔레포트 없음) ③ **뿔피리 드랍 하향**: `elite-horn-chance 0.20→0.05` · `boss-horn-chance 1.0→0.30` ④ **웨이브 전용 파티 난이도 배율**: `wave.party-hp-multiplier`(1:1.0·2:1.5·3:2.0·4:2.5) · `wave.party-atk-multiplier`(1:1.0·2:1.1·3:1.2·4:1.3) — 참가자 수로 계산해 몹 체력·공격력에 적용 + 시작 메시지 `난이도 HP ×N / 공격 ×N` ⑤ **`/royrpg test` 보스 테스트 36칸** + RoyMob 0.3.0 **진(眞) 보스 4종 소환 버튼** ⑥ **`EgoRewardApi` 서비스 등록** — RoyMob 0.3.0 진 보스 확정 0강 에고 무기 · 일반 보스 각성석 생성 지원 · `config-version 23` · 0.14.3 config는 `config-v0.14.3.bak.yml` 백업)은 [`CHANGELOG.md`의 0.14.4 절](CHANGELOG.md)을 참고하세요.
 - `0.14.3` — XP 보스바 ↔ RoyMob 보스바 충돌 해소 · 정예 ELITE 외형(`elite_crest` + GOLD 발광) · 정예 귀환 주문서 확률 드랍 0.15 · `config-version 22`.
 
 ---
@@ -87,11 +88,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.7.5.jar, roy-rpg/build/libs/RoyRPG-0.15.0.jar, roy-mob/build/libs/RoyMob-0.3.1.jar (0.15.0 softdepend)
+# 결과: roy-core/build/libs/RoyCore-1.7.6.jar, roy-rpg/build/libs/RoyRPG-0.15.1.jar, roy-mob/build/libs/RoyMob-0.3.1.jar (0.15.1 softdepend)
 ```
 
 - 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.7.2+` 동반 설치(`plugin.yml` `depend: [RoyCore]` · `softdepend: [RoyMob]`).
-- 서버 `plugins/`에 `RoyCore-1.7.5.jar` + `RoyRPG-0.15.0.jar`(+ 선택 `RoyMob-0.3.1.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
+- 서버 `plugins/`에 `RoyCore-1.7.6.jar` + `RoyRPG-0.15.1.jar`(+ 선택 `RoyMob-0.3.1.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 100`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -168,7 +169,7 @@
 | **`special.name-visible` / `name-format`** | `true` / `[{tier}] {element} {role} {mob}` | **0.7.0** 이름표 `[정예] 화염 돌격병 좀비` · `customNameVisible` |
 | **`special.max-total-hp-multiplier`** | `3.0` | **0.7.0** 등급 배율 × 동적 난이도 합산 총 HP 상한 |
 | **`special.elite.{scale,hp-multiplier,atk-multiplier,xp-multiplier,coin-min,coin-max}`** | 1.15 / 1.5 / 1.25 / 2.0 / 1 / 2 | **0.7.0** ELITE 등급 배율·처치 XP·출석 코인 |
-| **`special.elite.visual.enabled` / `glowing`** | `true` / `true` | **(0.14.3)** 정예 전용 투구(`elite_crest`) + GOLD 발광 ON/OFF |
+| **`special.elite.visual.enabled` / `glowing`** | `true` / **`false`** | **(0.14.3 · 0.15.1)** 정예 전용 투구(`elite_crest`) 유지 + GOLD 발광 ON/OFF(기본 OFF — 지하 정예가 벽을 뚫고 발광하지 않게 · `true`면 기존 GOLD 발광 팀 `royrpg_elite_gold`) |
 | **`special.elite.visual.glow-color` / `helm-model`** | `GOLD` / `roymc:elite_crest` | **(0.14.3)** 발광 색(NamedTextColor · 팀 이름 `royrpg_elite_<색 소문자>`) · 투구 item_model |
 | **`special.elite.return-scroll-chance`** | `0.15` | **(0.14.3)** 정예 처치 시 마을 귀환 주문서 확률 드랍(0 = 비활성 · RoyCore 주문서 재사용) |
 | **`xp-bossbar.hide-during-boss`** | `true` | **(0.14.3)** RoyMob 보스바가 보이는 동안 상단 경험치 보스바 숨김 · 사라지면 자동 복귀(RoyMob 미설치 시 무관) |
@@ -295,6 +296,13 @@
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.15.1 정예 발광 OFF · 에고 무기 클린 `t1/t2` · 진천 대검
+- [ ] 리소스팩 v2.6.1 적용 후 지하·벽 뒤의 정예(ELITE)가 **금색 발광으로 벽을 뚫고 보이지 않는지** (금빛 `elite_crest` 투구는 그대로 쓰고 있는지 · 이름표 `[정예] …`만 표시)
+- [ ] 정예를 처치했을 때 `elite_crest` 투구가 드랍되지 않고, 귀환 주문서는 그대로 확률 드랍되는지
+- [ ] `plugins/RoyRPG/config.yml`의 `special.elite.visual.glowing: true`로 바꾸고 `/royrpg reload`(또는 재시작) → 예전처럼 GOLD 발광(보스 RED와 색 구분)이 돌아오는지
+- [ ] 에고 무기 5종을 3강·5강으로 들었을 때 바깥 검은 덩어리/네모 박스 없이 **t0 실루엣 그대로 속성색 광택**만 보이는지 (적염도·갓이터 장검 · 천뢰부·빙월궁 확대 · 진천 대검)
+- [ ] 진천이 손잡이 정중앙을 잡고 대검답게 길쭉하게(칼날 +20%) 보이는지 · 5강 `t2`은 매끈한 은백 대검 광택인지
 
 ### 0.15.0 전설 방어구 4세트 · 🛡️ 전설 방어구 공방
 - [ ] 리소스팩 v2.6.0 적용 후 `/royrpg armor`(또는 대장장이 NPC 창 **47번 🛡️ 전설 방어구 공방**) → 4세트×4부위 아이콘이 세트 색·문양(염화=불꽃·주황 균열 · 거신=현무암+황금 균열 · 뇌신=남청+청백 번개 · 설원=빙청+얼음 결정)으로 보이는지

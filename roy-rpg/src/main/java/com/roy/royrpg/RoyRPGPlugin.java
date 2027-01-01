@@ -151,6 +151,7 @@ import org.bukkit.scheduler.BukkitTask;
  * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
  * 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · GUI 남은/한도 동적 표시 2/2 → 1/2 → 0/2) ·
  * config-version 21(0.14.1 → config-v0.14.1.bak.yml).
+ * 0.15.1 — 정예(ELITE) 발광 기본 OFF(special.elite.visual.glowing: true → false — 지하 정예가 벽을 뚫고 금색 발광하지 않게 · elite_crest 투구는 유지 · 켜면 기존 GOLD 발광 동작) · config-version 25(0.15.0 → config-v0.15.0.bak.yml).
  * 0.15.0 — 전설 방어구 4세트(염화·거신·뇌신·설원 x 4부위 = 16종 · 다이아 방어구 인챈트 100% 승계 제작 · 에고 파편 4 + 보스 재료 1 ·
  * 2/3/4 세트 효과 · 4세트 풀셋 전용 오라 파티클 · 🛡️ 전설 방어구 공방 GUI(/royrpg armor · 대장장이 NPC 버튼) · OP 테스트 패널 방어구 서브페이지 ·
  * EgoRewardApi.createLegendaryArmor 로 RoyMob 0.3.1 진 보스 확률 드랍 연결 · config-version 24(0.14.4 → config-v0.14.4.bak.yml)).
@@ -159,6 +160,7 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.15.1 config-version 25 (0.15.0의 config-version 24는 config-v0.15.0.bak.yml로 백업 후 교체 — special.elite.visual.glowing 기본값 true → false · DB 변경 없음).
      * 0.15.0 config-version 24 (0.14.4의 config-version 23은 config-v0.14.4.bak.yml로 백업 후 교체 — armor.* 신규 키 · armor-* 메시지 · DB 변경 없음).
      * 0.14.4 config-version 23 (0.14.3의 config-version 22는 config-v0.14.3.bak.yml로 백업 후 교체 — wave.leash.* · wave.party-hp-multiplier / party-atk-multiplier · wave.drops.elite-horn-chance 0.05 · boss-horn-chance 0.30 · wave-started 메시지 배율 표시 · DB 변경 없음).
      * 0.14.3 config-version 22 (0.14.2의 config-version 21은 config-v0.14.2.bak.yml로 백업 후 교체 — xp-bossbar.hide-during-boss · special.elite.visual.* · special.elite.return-scroll-chance · DB 변경 없음).
@@ -179,7 +181,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 24;
+    public static final int CURRENT_CONFIG_VERSION = 25;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -734,6 +736,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 21 ? "config-v0.14.2.bak.yml"
                 : version == 22 ? "config-v0.14.3.bak.yml"
                 : version == 23 ? "config-v0.14.4.bak.yml"
+                : version == 24 ? "config-v0.15.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {

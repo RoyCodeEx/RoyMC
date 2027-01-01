@@ -1,3 +1,17 @@
+## 0.15.1 패치 요약 (0.15.0 → 0.15.1 — 정예(ELITE) 발광 기본 OFF · `elite_crest` 투구 유지 · `config-version 25`)
+
+`RoyCore 1.7.5 · RoyVisual 0.2.1 · RoyMob 0.3.1 무변경 · DB 변경 없음` · 리소스팩 `resourcepack-v2.6.1` 동반 (에고 무기 5종 클린 `t1/t2` + 진천 대검 리셰이프 + `display` 확대).
+
+| 항목 | 내용 |
+|---|---|
+| 정예 발광 기본 OFF | `special.elite.visual.glowing` 기본값 **`true → false`** (`config.yml` + `RpgConfig.specialEliteVisualGlowing()` 기본값). 지하·벽 뒤에 있는 정예가 벽을 뚫고 GOLD 발광하던 문제를 없앱니다 — `EliteVisualService.apply`는 `glowing=false`이면 `applyGlow()`를 호출하지 않아 `setGlowing(false)` 유지·`royrpg_elite_gold` 팀 엔트리 등록 없음. 기존 `customNameVisible` 디스플레이 네임(`[정예] …`)으로만 표시. |
+| `elite_crest` 투구 유지 | 발광과 무관하게 전용 투구(`roymc:elite_crest` · PAPER + `item_model` · `attribute_modifiers` 비움 → 스탯 변동 0 · `setDropChance(HEAD, 0.0f)` + PDC `roymc:elite_equip` 사망 이중 제거 → 드랍 0%)는 그대로 장착됩니다. |
+| 게이트(켜면 기존 동작) | `special.elite.visual.glowing: true`로 바꾸고 리로드하면 기존 GOLD 발광(`royrpg_elite_gold` 팀 + `setGlowing(true)` · 사망/제거/종료 시 팀 엔트리 100% 제거)이 그대로 동작합니다. `enabled: false`면 투구·발광 모두 미적용(기존 유지). |
+| config | **`config-version 24 → 25`** — 0.15.0 config는 **`config-v0.15.0.bak.yml`**로 자동 백업 후 새 기본값(glowing `false`)으로 교체 · DB 유지 · 다른 키·메시지 변경 없음. |
+| 검증 | `./gradlew clean build --offline` 성공(`RoyRPG-0.15.1.jar` · 경고·에러 0) · Paper 26.3 build 278 **`T026Test` 25/25 PASS · 예외 0**(버전·config-version 25 · glowing 기본 false · 정예 `isGlowing()==false`·팀 엔트리 없음·`trackedGlowCount()==0` · `elite_crest` PAPER+`item_model`+PDC+드랍 0.0f+attribute_modifiers 비움 유지 · 사망 드랍 제거 · `glowing=true` 토글 시 `setGlowing(true)`+`royrpg_elite_gold`(GOLD)+추적 1·사망 정리 · 되돌린 뒤 다시 OFF) · **`T026OldCfg` 7/7 PASS**(0.15.0 config SHA-256 동일 백업 `config-v0.15.0.bak.yml` + config-version 25 + glowing false + 기존 0.15.0 설정 보존). |
+
+---
+
 ## 0.15.0 패치 요약 (0.14.4 → 0.15.0 — 전설 방어구 4세트: 염화·거신·뇌신·설원 × 4부위 = 16종 · 제작 공방 · 2/3/4세트 효과 · 4세트 풀셋 오라 · `config-version 24`)
 
 - **아이템 16종** (`com.roy.royrpg.armor`): `LegendaryArmorSet`(flame 염화의 갑옷 · earth 거신의 갑옷 · storm 뇌신의 갑옷 · frost 설원의 갑옷) × `ArmorSlot`(helmet · chestplate · leggings · boots). 단일 부위 스펙은 **네더라이트와 동일**(방어력 투구 3 / 흉갑 8 / 레깅스 6 / 부츠 3 · 강인함 3.0) — 1~2부위만 섞어 입어도 바닐라 밸런스 유지. PDC `roymc:armor_set` · `roymc:armor_slot` · `roymc:armor_uid` · `roymc:armor_item = legendary` · `item_model roymc:{set}_{slot}` · **바닐라 공식 `equippable` 컴포넌트**(slot HEAD/CHEST/LEGS/FEET · `asset_id roymc:{set}` · equip_sound netherite · damageOnHurt/dispensable/swappable) · property `attribute_modifiers` 명시(네더라이트 기본값 제거 후 동일값) · 로어에 2/3/4세트 효과 · 짝꿍 에고 무기 · 제작식.

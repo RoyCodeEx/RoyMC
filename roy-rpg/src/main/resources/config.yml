@@ -1,5 +1,9 @@
 # ============================================================
-#  RoyRPG 0.15.0 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.15.1 설정 (Paper 26.3 / Java 25)
+#  - 0.15.1 변경(기본값): 정예(ELITE) 발광 OFF — special.elite.visual.glowing: true → false
+#      · 지하·벽 뒤에 있는 정예가 벽을 뚫고 GOLD 발광하던 문제 해소 (기존 디스플레이 네임으로만 표시 · elite_crest 투구는 그대로 유지)
+#      · 끄고 싶지 않으면 special.elite.visual.glowing: true 로 되돌리면 기존 GOLD 발광+팀(royrpg_elite_gold) 동작 그대로
+#      · config-version 24 → 25 (0.15.0 config는 config-v0.15.0.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.15.0 변경(기본값): 전설 방어구 4세트 (염화·거신·뇌신·설원 x 4부위 = 16종)
 #      · armor.enabled(true) · armor.set-check.interval-ticks(10) · armor.aura.{enabled: true, interval-ticks: 12}
 #      · armor.craft.{fragment-cost: 4, material-cost: 1} — 다이아 방어구 1개(인챈트 100% 승계) + 에고 파편 + 해당 보스 전용 재료
@@ -174,7 +178,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 24
+config-version: 25
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -797,10 +801,11 @@ special:
     coin-max: 2
     # 0.14.3: 정예 처치 시 마을 귀환 주문서 확률 드랍 (0.15 = 15% · 0이면 비활성 · RoyCore 주문서 재사용)
     return-scroll-chance: 0.15
-    # 0.14.3: 정예(ELITE) 외형 — 전용 투구(elite_crest) + GOLD 발광 (보스 RED 발광과 색으로 구분)
+    # 0.15.1: 정예(ELITE) 외형 — 전용 투구(elite_crest) 유지 + GOLD 발광은 기본 OFF
+    #   (지하에 있는 정예가 벽을 뚫고 금색 발광하지 않게 glowing: false — 켜면 보스 RED 발광과 색으로 구분)
     visual:
       enabled: true
-      glowing: true
+      glowing: false
       # 발광 색 — NamedTextColor 이름(GOLD · YELLOW · AQUA · WHITE … · 알 수 없으면 GOLD)
       #   팀 이름 = royrpg_elite_<색 소문자> (예: GOLD → royrpg_elite_gold)
       glow-color: GOLD
