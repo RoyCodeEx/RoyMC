@@ -1,10 +1,10 @@
 # ============================================================
-#  RoyCore 1.7.5 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.7.6 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 13 (구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 14 (구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
@@ -12,8 +12,15 @@
 #    · 1.4.2(config-version 9) → config-v1.4.2.bak.yml / 1.5.0(config-version 10) → config-v1.5.0.bak.yml
 #    · 1.6.0(config-version 11) → config-v1.6.0.bak.yml (1.7.0에서 12로 올림)
 #    · 1.7.4(config-version 12) → config-v1.7.4.bak.yml (1.7.5에서 13으로 올림)
+#    · 1.7.5(config-version 13) → config-v1.7.5.bak.yml (1.7.6에서 14로 올림)
+#  - 1.7.6 변경: 출석 상점 9×5(45칸) 레이아웃 개편 + '오늘의 식량 (일일 무료)' 추가
+#    · 2줄(10~16) 기존 유료 7종 유지 · 17번 무료 귀환주문서 제거(빈 칸) · 4줄 29번 무료 귀환주문서 이동 · 4줄 33번 오늘의 식량
+#    · attendance.shop.rows 3 → 5 · 하단 뒤로가기 버튼 18 → 36번(5줄 첫 칸)
+#    · shop.free-random-food.enabled/daily-limit(1)/amount(10)/pool(음식 7종 랜덤 1종 × amount개)
+#    · DB roycore_daily_free_claims(item_key = free_random_food) 재사용 · 05:00 KST 초기화 · OP도 동일 한도
+#    · 새 메시지 attendance-shop-free-food-bought · config-version 13 → 14
 #  - 1.7.5 변경: 마을 출석 상점 '귀환주문서 (일일 무료)' — 하루 기본 2회(shop.free-return-scroll.*) 0코인 무료 구매
-#    · attendance.shop.items.free_scroll (slot 17 · cost 0 · action free_return_scroll · 기존 10~16 칸 유지)
+#    · attendance.shop.items.free_scroll (1.7.6부터 slot 29 · cost 0 · action free_return_scroll · 기존 10~16 칸 유지)
 #    · 05:00 KST 일일 초기화 · DB roycore_daily_free_claims(player_uuid, item_key, day_key, count) 영구 기록 (재접속·재시작 유지)
 #    · 로어: 오늘 남은 횟수 {remaining}/{limit} → 소진 시 '오늘 무료 수령 완료 (0/2)' · 인벤 가득 참 → 기존 대기 보관함(grantItemsSafely)으로 분실 없음
 #    · 새 메시지 attendance-shop-free-bought · attendance-shop-free-limit · config-version 12 → 13
@@ -52,7 +59,7 @@
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 13
+config-version: 14
 
 # ------------------------------------------------------------
 # 디버그 로그 (1.5.2)
@@ -462,11 +469,13 @@ attendance:
   #   그 외 문자열  : RoyRPG/RoyVisual 등이 shop.registerHandler("royrpg:...", ...)로 등록
   shop:
     title: "<dark_aqua><bold>출석 상점</bold></dark_aqua>"
-    rows: 3
+    # 1.7.6: 9×5 = 45칸 (2줄 10~16 유료 7종 · 4줄 27~35 일일 무료 2종은 29·33번 · 5줄 36번 뒤로가기)
+    rows: 5
     filler-material: "GRAY_STAINED_GLASS_PANE"
     # 1.5.0: 아이템 슬롯 7개를 9칸 한 줄의 가운데 열(슬롯 % 9 == 4, 13번) 기준 대칭으로 정렬합니다 — 10~16 연속.
     #   · 가운데 13 = wave_horn(유지) · 양끝 10 town_portal(유지) / 16 skill_book_example(유지)
     #   · scroll 12→11 · golden_apple 14→15 · 새로 12 tower_ticket(30) · 14 tower_revive_ticket(20)
+    # 1.7.6: 4줄(27~35)에 일일 무료 2종 — 29번 무료 귀환주문서(11번 바로 아래) · 33번 오늘의 식량(15번 바로 아래). 17번은 빈 칸(테두리).
     items:
       town_portal:
         enabled: true
@@ -581,11 +590,11 @@ attendance:
       #  - 05:00 KST 일일 초기화 · DB roycore_daily_free_claims 영구 저장 (재접속·재시작 유지)
       #  - action free_return_scroll 처리기가 일일 횟수를 원자적으로 차감하고 기존 귀환 주문서를 안전 지급
       #    (인벤토리 가득 참 → 대기 보관함 보관 · 지급 실패 시 차감 1회 되돌리기)
-      #  - slot 17 = 기존 10~16 칸을 건드리지 않는 빈 칸 (뒤로가기 18번과 겹치지 않음)
+      #  - 1.7.6: slot 17 → 29 (4줄(27~35) · 2줄 11번 귀환주문서 바로 아래 · 17번은 빈 칸으로 복원 · 뒤로가기 36번과 겹치지 않음)
       #  - 로어 {free-status} = '오늘 남은 횟수: 2/2' → '1/2' → '오늘 무료 수령 완료 (0/2)'
       free_scroll:
         enabled: true
-        slot: 17
+        slot: 29
         cost: 0
         action: "free_return_scroll"
         amount: 1
@@ -594,6 +603,28 @@ attendance:
         lore:
           - "<gray>우클릭으로 집중하면 마을로 귀환합니다.</gray>"
           - "<dark_gray>사용하면 1장이 소모됩니다.</dark_gray>"
+          - "<yellow>가격: 무료 (0 코인 · 하루 {limit}회)</yellow>"
+          - "{free-status}"
+        glow: true
+        custom-model-data: -1
+
+      # 1.7.6: 오늘의 식량 (일일 무료) — 하루 1회 0코인 · 무작위 음식 1종 × amount개 (shop.free-random-food.*)
+      #  - 05:00 KST 일일 초기화 · DB roycore_daily_free_claims(item_key = free_random_food) · OP도 동일 한도
+      #  - action free_random_food 처리기가 일일 횟수를 원자적으로 차감하고 음식 1종을 amount개 지급
+      #    (인벤토리 가득 참 → 대기 보관함 보관 · 지급 실패 시 차감 1회 되돌리기)
+      #  - slot 33 = 4줄(27~35) · 2줄 15번 황금사과 바로 아래
+      #  - 로어 {foods} = 음식 풀 이름 목록 · {amount} = 지급 개수 · {free-status} = '오늘 남은 횟수: 1/1' → '오늘 무료 수령 완료 (0/1)'
+      free_random_food:
+        enabled: true
+        slot: 33
+        cost: 0
+        action: "free_random_food"
+        amount: 1
+        material: "COOKED_BEEF"
+        display-name: "<gradient:#f59e0b:#84cc16><bold>오늘의 식량 (일일 무료)</bold></gradient>"
+        lore:
+          - "<gray>무작위 음식 1종을 <white>{amount}개</white> 드립니다.</gray>"
+          - "<dark_gray>{foods}</dark_gray>"
           - "<yellow>가격: 무료 (0 코인 · 하루 {limit}회)</yellow>"
           - "{free-status}"
         glow: true
@@ -628,11 +659,29 @@ attendance:
 shop:
   # 1.7.5: 마을 출석 상점 '귀환주문서 (일일 무료)' — 하루 daily-limit 회 0코인 무료 구매 (05:00 KST 초기화)
   #  - enabled: false 이거나 daily-limit: 0 이면 상점 목록에서 free_scroll 품목이 숨겨집니다.
-  #  - 상점 품목 정의는 attendance.shop.items.free_scroll (action: free_return_scroll · cost: 0 · slot 17)
+  #  - 상점 품목 정의는 attendance.shop.items.free_scroll (action: free_return_scroll · cost: 0 · slot 29)
   #  - 하루 수령 횟수는 DB roycore_daily_free_claims 에 영구 저장 (재접속·재시작에도 유지)
   free-return-scroll:
     enabled: true
     daily-limit: 2
+  # 1.7.6: 마을 출석 상점 '오늘의 식량 (일일 무료)' — 하루 daily-limit 회 0코인 · 무작위 음식 1종 × amount개 (05:00 KST 초기화)
+  #  - enabled: false 이거나 daily-limit: 0 이면 상점 목록에서 free_random_food 품목이 숨겨집니다. (pool 이 비었거나 잘못된 재질뿐이면 기본 7종으로 폴백)
+  #  - daily-limit 0~10 (코드에서 0~10으로 고정) · amount 1~64 · OP도 같은 하루 한도가 적용됩니다.
+  #  - 상점 품목 정의는 attendance.shop.items.free_random_food (action: free_random_food · cost: 0 · slot 33)
+  #  - pool: 무작위로 1종을 골라 amount개 지급하는 음식 목록 (기본 7종 · 적은 목록으로 바꿔도 됩니다)
+  #  - 하루 수령 횟수는 DB roycore_daily_free_claims(item_key = free_random_food) 에 영구 저장 (재접속·재시작에도 유지)
+  free-random-food:
+    enabled: true
+    daily-limit: 1
+    amount: 10
+    pool:
+      - "COOKED_BEEF"       # 익힌 소고기
+      - "COOKED_PORKCHOP"   # 익힌 돼지고기
+      - "COOKED_RABBIT"     # 익힌 토끼고기
+      - "COOKED_CHICKEN"    # 익힌 닭고기
+      - "COOKED_SALMON"     # 익힌 연어
+      - "COOKED_COD"        # 익힌 대구
+      - "COOKED_MUTTON"     # 익힌 양고기
   npc:
     enabled: true
     # Citizens 없이 RoyCore가 직접 소환하는 고정 NPC 타입 (기본 VILLAGER)
@@ -1057,6 +1106,8 @@ messages:
   # ---- 1.7.5 일일 무료 귀환주문서 (출석 상점) ----
   attendance-shop-free-bought: "<green>{item} 무료 수령 완료!</green> <gray>(오늘 남은 횟수 {remaining}/{limit})</gray>"
   attendance-shop-free-limit: "<red>오늘의 무료 수령 횟수({limit}회)를 모두 사용했습니다.</red> <dark_gray>내일 05:00 KST에 다시 채워집니다.</dark_gray>"
+  # 1.7.6: 오늘의 식량 (일일 무료) — 실제 지급된 음식 이름 {item} · 개수 {amount} · 남은 횟수 {remaining}/{limit}
+  attendance-shop-free-food-bought: "<green>🍗 {item} {amount}개 무료 수령 완료!</green> <gray>(오늘 남은 횟수 {remaining}/{limit})</gray>"
   attendance-give-success: "<green>{player}에게 출석 코인 {amount}개를 지급했습니다.</green>"
   attendance-give-received: "<gold>출석 코인 {amount}개를 받았습니다.</gold>"
   attendance-give-usage: "<yellow>/attendance give [플레이어] [수량]</yellow>"

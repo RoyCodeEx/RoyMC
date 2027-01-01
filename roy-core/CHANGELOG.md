@@ -6,6 +6,33 @@
 
 ---
 
+## 1.7.6 변경 요약 (1.7.5 → 1.7.6 — 출석 상점 `9×5(45칸)` 개편 · 일일 무료 귀환주문서 29번 이동 · `오늘의 식량 (일일 무료)` 무료 음식 7종 랜덤 × 10개 · `config-version 14`)
+
+`config-version: 13 → 14` — 1.7.5 `config.yml`은 **`config-v1.7.5.bak.yml`**로 자동 백업 후 1.7.6 기본 파일로 교체됩니다(DB 유지 · `roycore_daily_free_claims` 스키마 변경 없음 · 기존 `free_return_scroll` 수령 기록 그대로 유효). 새 테이블 없음. `roy-rpg/` · `roy-visual/` · `roy-mob/` · `resourcepack/` 무변경(RoyRPG 0.15.0 · RoyVisual 0.2.1 · RoyMob 0.3.1 그대로).
+
+| 항목 | 내용 |
+|---|---|
+| 출석 상점 9×5 (45칸) | `attendance.shop.rows: 3 → 5`. `AttendanceShop.open`이 45칸(0~44)을 만들고 빈 칸은 기존 `filler-material`(GRAY_STAINED_GLASS_PANE)로 채웁니다. 코드 기본값도 5로 변경(키가 없을 때). |
+| 2줄(10~16) 유료 7종 유지 | `10` 마을 포탈 · `11` 귀환 주문서 · `12` 무한의 탑 입장권 · `13` 도전장의 뿔피리 · `14` 무한의 탑 부활 티켓 · `15` 황금 사과 · `16` 특수 인챈트 북 — 슬롯·가격·아이콘·로어 변동 없음. |
+| 17번 비움 | 1.7.5의 무료 귀환주문서가 17번에서 빠져 빈 칸(테두리)으로 복원. |
+| 4줄 29번 귀환주문서 (일일 무료) | 기존 `free_scroll` 기능 그대로 이동 (`slot: 29` · 2줄 11번 귀환주문서 바로 아래 · `cost: 0` · `action: free_return_scroll` · 하루 2회 · 05:00 KST · OP 동일 한도 · `shop.free-return-scroll.daily-limit: 2`). `AttendanceShop.FREE_RETURN_SCROLL_SLOT = 29`. |
+| 4줄 33번 오늘의 식량 (일일 무료) | `attendance.shop.items.free_random_food` (`slot: 33` · 2줄 15번 황금사과 바로 아래 · `cost: 0` · `action: free_random_food` · `material: COOKED_BEEF`). `shop.free-random-food.enabled: true` · `daily-limit: 1`(0~10) · `amount: 10`(1~64) · `pool` 7종(`COOKED_BEEF` `COOKED_PORKCHOP` `COOKED_RABBIT` `COOKED_CHICKEN` `COOKED_SALMON` `COOKED_COD` `COOKED_MUTTON`) 중 무작위 1종 × 10개 지급, 하루 1회, 05:00 KST 초기화, OP 동일 한도. |
+| 무료 음식 차감·지급 | 기존 `DailyFreeClaimService` 재사용(`item_key = "free_random_food"` · `roycore_daily_free_claims` 원자적 upsert `count < limit`) → `AttendanceService.grantItemSafely`(인벤 가득 참 → `roycore_pending_rewards` 대기 보관함 `/attendance claim` 폴백) → 실패 시 `rollback`으로 차감 1회 되돌리기. |
+| 로어·채팅 | 로어 `{free-status}` = `오늘 남은 횟수: 1/1` → `오늘 무료 수령 완료 (0/1)` (스크롤과 같은 형식) · `{foods}` = 음식 7종 한글 이름 목록 · `{amount}` = 지급 개수 · `{food-count}` = 풀 개수. 지급 시 `attendance-shop-free-food-bought` = `🍗 {item} {amount}개 무료 수령 완료! (오늘 남은 횟수 {remaining}/{limit})` (실제로 받은 음식 이름·개수). 소진 후 클릭은 기존 `attendance-shop-free-limit`. |
+| 5줄 36번 뒤로가기 | `resolveBackSlot`이 마지막 줄(36~44) 첫 빈 칸을 고르므로 `/roy` 허브 등 `onBack`이 있을 때만 36번에 `← 돌아가기`(ARROW)가 놓입니다. `onBack` 없는 `/attendance shop` 직접 열기에는 버튼 없음(45칸 전체 테두리). |
+| 숨김 게이트 | `shop.free-random-food.enabled: false` · `daily-limit: 0`이면 `free_random_food` 품목이 상점 목록에서 빠지고 그 칸은 테두리로 채워집니다. `shop.free-return-scroll.enabled: false` · `daily-limit: 0`도 동일. |
+| 새 코드 | `AttendanceShop.FREE_RANDOM_FOOD_ACTION`/`FREE_RANDOM_FOOD_SLOT`(33) · `DEFAULT_FREE_RANDOM_FOOD_POOL` · `freeRandomFoodEnabled()`/`freeRandomFoodDailyLimit()`/`freeRandomFoodAmount()`/`freeRandomFoodPool()`/`freeRandomFoodRemaining(player)`/`foodName(material)` · `DailyFreeClaimService.ITEM_FREE_RANDOM_FOOD` · 기동 로그 `무료 음식=ON(하루 1회 · 7종 랜덤 × 10개)`. |
+| 새 메시지 | `attendance-shop-free-food-bought` (ConfigManager `DEFAULT_MESSAGES` + config.yml). |
+| 자동 검증 | Paper 26.3 build 278 · 4모듈 동시(RoyCore 1.7.6 · RoyRPG 0.15.0 · RoyVisual 0.2.1 · RoyMob 0.3.1) **`T025Test` 139/139 PASS** — 45칸 · 2줄 10~16 유지·17번 빈 칸 · 29번/33번 아이콘·로어 · 36번 뒤로가기 콜백 · 29번 2회→3회차 차단 · 33번 랜덤 1종×10개→2회차 차단(30명 분포로 랜덤성 확인) · 인벤 가득 참 → 대기 보관함 1건 → `/attendance claim` 수령 · OP 동일 한도 · 05:00 KST 경계(04:59/05:00 dayKey · 날짜 키 이동으로 리셋) · enabled/daily-limit 게이트 · 유료 황금사과 회귀. 1.7.5 → 1.7.6 config 승계 **`T025OldCfgTest` 13/13 PASS**(`config-v1.7.5.bak.yml` 원본 SHA-256 일치 · DB 수령 기록 보존). 이전 `T024Test` 104건 중 버전 문자열 1건만 예외로 **103/103 PASS**. 빌드 `./gradlew clean build --offline` 경고·에러 0. |
+
+> **업그레이드 참고 (1.7.5 → 1.7.6)**
+> - jar만 교체하면 `plugins/RoyCore/config.yml`(config-version 13)은 **`config-v1.7.5.bak.yml`**로 자동 백업되고 1.7.6 기본 config(config-version 14 · `attendance.shop.rows: 5` · `free_scroll` slot 29 · `free_random_food` slot 33 · `shop.free-random-food.*` · 새 메시지)가 생성됩니다. 직접 바꾼 값이 있으면 백업에서 옮겨 주세요. DB(출석·무료 수령 기록·구역·금고·포탈 등)는 그대로입니다.
+> - 상점을 45칸보다 작게 쓰고 싶다면 `attendance.shop.rows`(1~6)를 낮추면 되지만, 33번(오늘의 식량)이 들어가려면 최소 4줄, 뒤로가기(36번)까지 보이려면 5줄이 필요합니다.
+> - 무료 음식 설정은 `shop.free-random-food.enabled` · `daily-limit`(0~10) · `amount`(1~64) · `pool`만 바꾸고 `/roycore reload` 또는 재시작하면 됩니다.
+
+---
+
+
 ## 1.7.5 변경 요약 (1.7.4 → 1.7.5 — 마을 출석 상점 `귀환주문서 (일일 무료)` · 하루 기본 2회 0코인 · `config-version 13`)
 
 `config-version: 12 → 13` — 1.7.4 `config.yml`은 **`config-v1.7.4.bak.yml`**로 자동 백업 후 1.7.5 기본 파일로 교체됩니다(DB 유지). DB: **`roycore_daily_free_claims (player_uuid, item_key, day_key, count, updated_at)`** 테이블 추가(`CREATE TABLE IF NOT EXISTS` · 기존 데이터 유지). 이 모듈 변경 외에 같은 배포에 **RoyMob 0.2.1**(보스 위치 표시) · **RoyRPG 0.14.2**(일일 퀘스트 리롤 2회)가 포함되며 리소스팩(`v2.4.2`)·RoyVisual(0.2.1) 변경은 없습니다.

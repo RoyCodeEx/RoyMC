@@ -11,7 +11,8 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * RoyCore 1.7.5 — 마을 출석 상점 '일일 무료' 품목의 하루 수령 횟수를 SQLite에 영구 기록합니다.
+ * RoyCore 1.7.5~1.7.6 — 마을 출석 상점 '일일 무료' 품목(귀환주문서 free_return_scroll · 오늘의 식량 free_random_food)의
+ * 하루 수령 횟수를 SQLite에 영구 기록합니다.
  *
  * <ul>
  *   <li>테이블 {@code roycore_daily_free_claims (player_uuid, item_key, day_key, count, updated_at)} —
@@ -27,6 +28,8 @@ public final class DailyFreeClaimService {
     public static final int RESET_HOUR = 5;
     /** '귀환주문서 (일일 무료)' 품목의 영구 키 (DB item_key). */
     public static final String ITEM_FREE_RETURN_SCROLL = "free_return_scroll";
+    /** 1.7.6: '오늘의 식량 (일일 무료)' 품목의 영구 키 (DB item_key). */
+    public static final String ITEM_FREE_RANDOM_FOOD = "free_random_food";
 
     /** tryClaim 결과 — 성공 여부와 차감 후 사용 횟수. */
     public record ClaimResult(boolean success, int used, int limit) {

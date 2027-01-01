@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호(+방명록) 코어 플러그인 (v1.7.5)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호(+방명록) 코어 플러그인 (v1.7.6)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -11,7 +11,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 버전별 상세 변경 요약·업그레이드 참고·자동 검증 결과는 [`roy-core/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다.
 
-- **현재 버전**: `1.7.5` — 1.7.5 요약은 [`CHANGELOG.md`의 1.7.5 절](CHANGELOG.md)을 참고하세요. (1.7.5 = 마을 출석 상점 **`귀환주문서 (일일 무료)`** — 하루 기본 2회 0코인 무료 구매 · 05:00 KST 초기화 · `roycore_daily_free_claims` 영구 기록 · `config-version 13`)
+- **현재 버전**: `1.7.6` — 1.7.6 요약은 [`CHANGELOG.md`의 1.7.6 절](CHANGELOG.md)을 참고하세요. (1.7.6 = 출석 상점 **9×5(45칸)** 레이아웃 개편 — 2줄 10~16 유료 7종 유지 · 17번 빈 칸 · 4줄 29번 `귀환주문서 (일일 무료)` 이동 · 4줄 33번 **`오늘의 식량 (일일 무료)`**(무료 음식 7종 랜덤 1종 × 10개 · 하루 1회) · 5줄 36번 뒤로가기 · `config-version 14`)
 
 ---
 
@@ -30,7 +30,7 @@ depend: [RoyCore]
 api-version: '26.3'
 ```
 
-각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.7.5.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md`의 ‘빠른 시작’을 참고하세요.
+각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.7.6.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md`의 ‘빠른 시작’을 참고하세요.
 
 ---
 
@@ -42,7 +42,7 @@ api-version: '26.3'
 - 공통 저장소(mavenCentral·PaperMC)와 Java 25 툴체인·UTF-8 인코딩은 루트 `build.gradle.kts`의 `subprojects` 블록에서 상속됩니다.
 
 ### Windows에서 한 번에 빌드
-저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.7.5.jar`.
+저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.7.6.jar`.
 
 ### 명령줄에서 빌드 (저장소 루트에서 실행)
 ```bat
@@ -57,7 +57,7 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build       # 이 모듈만 빌드
 ./gradlew clean build           # settings.gradle.kts에 include된 모든 모듈을 clean 후 빌드
 ```
-성공하면 **`roy-core/build/libs/RoyCore-1.7.5.jar`** 가 생성됩니다.
+성공하면 **`roy-core/build/libs/RoyCore-1.7.6.jar`** 가 생성됩니다.
 
 > 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외).
 
@@ -67,7 +67,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 4. 서버 적용 & 첫 설정
 
-1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.7.5.jar`를 복사하고 서버를 재시작합니다.
+1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.7.6.jar`를 복사하고 서버를 재시작합니다.
 2. `plugins/RoyCore/config.yml`과 `roycore.db`가 자동 생성됩니다.
    - 1.2.1에서 올라오면 기존 `config.yml`은 `config-v1.2.1.bak.yml`로 백업되고 새 1.2.2 기본 설정이 생성됩니다. (DB 유지)
    - 1.1.0에서 올라오면 `config-v1.1.0.bak.yml`, 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
@@ -110,7 +110,9 @@ export JAVA_HOME=/path/to/jdk-25
 - **블록 설치 없음** — 우클릭해도 블록을 설치/파괴하지 않습니다.
 - 조합법(기본): `PEP / EOE / PEP` (P=엔더 진주, E=자수정 조각, O=엔더의 눈) → config `portal.scroll.recipe.*`에서 변경/비활성화 가능.
 - 출석 상점에서 `10 코인`으로 구매 가능 (`attendance.shop.items.scroll`).
-- **(1.7.5) 일일 무료 귀환주문서**: 출석 상점의 `free_scroll`(슬롯 17 · `action: free_return_scroll` · `cost: 0`) — 하루 기본 **2회** 무료, **05:00 KST** 초기화(`shop.free-return-scroll.enabled: true`, `daily-limit: 2`). 수령 횟수는 DB `roycore_daily_free_claims(player_uuid, item_key, day_key, count)`에 영구 저장(재접속·재시작 유지). 로어 `오늘 남은 횟수: 2/2` → `1/2` → `오늘 무료 수령 완료 (0/2)`, 소진 후 클릭은 안내 메시지로 차단. 인벤토리가 가득 차면 기존 `grantItemsSafely` 대기 보관함으로 넘겨 분실 없이 지급하며, 지급 실패 시 차감한 1회를 되돌립니다. OP도 같은 일일 한도를 따릅니다(코인 0).
+- **(1.7.5~1.7.6) 일일 무료 귀환주문서**: 출석 상점의 `free_scroll`(1.7.6부터 **4줄 29번** · 2줄 11번 귀환주문서 바로 아래 · `action: free_return_scroll` · `cost: 0`) — 하루 기본 **2회** 무료, **05:00 KST** 초기화(`shop.free-return-scroll.enabled: true`, `daily-limit: 2`). 수령 횟수는 DB `roycore_daily_free_claims(player_uuid, item_key, day_key, count)`에 영구 저장(재접속·재시작 유지). 로어 `오늘 남은 횟수: 2/2` → `1/2` → `오늘 무료 수령 완료 (0/2)`, 소진 후 클릭은 안내 메시지로 차단. 인벤토리가 가득 차면 기존 `grantItemsSafely` 대기 보관함으로 넘겨 분실 없이 지급하며, 지급 실패 시 차감한 1회를 되돌립니다. OP도 같은 일일 한도를 따릅니다(코인 0).
+- **(1.7.6) 오늘의 식량 (일일 무료)**: 출석 상점 **4줄 33번**(2줄 15번 황금사과 바로 아래)의 `free_random_food`(`action: free_random_food` · `cost: 0`) — **하루 1회** 0코인, `shop.free-random-food.pool` **7종**(익힌 소고기·익힌 돼지고기·익힌 토끼고기·익힌 닭고기·익힌 연어·익힌 대구·익힌 양고기) 중 **무작위 1종 × `amount`(기본 10)개** 지급, **05:00 KST** 초기화. 기존 `DailyFreeClaimService`를 `item_key = free_random_food`로 재사용(원자적 차감 · 인벤 가득 참 → 대기 보관함 `/attendance claim` · 지급 실패 시 차감 되돌리기). 로어 `{free-status}` `오늘 남은 횟수: 1/1` → `오늘 무료 수령 완료 (0/1)` · 지급 시 채팅 `🍗 {item} {amount}개 무료 수령 완료! (오늘 남은 횟수 {remaining}/{limit})`. OP도 같은 한도.
+- **(1.7.6) 출석 상점 9×5(45칸) 레이아웃**: `attendance.shop.rows: 5`. 1줄(0~8) 테두리 · **2줄(10~16) 기존 유료 7종 그대로** · 3줄(18~26) 여백 · **4줄(27~35) 일일 무료 2종**(29 무료 귀환주문서 · 33 오늘의 식량) · **5줄 36번 뒤로가기**(`/roy` 허브 등 `onBack`이 있을 때만 표시 · 기존 18번에서 이동)
 
 ### 5.2 마을 포탈 (디아블로식 양방향 포탈)
 
@@ -203,7 +205,7 @@ export JAVA_HOME=/path/to/jdk-25
 |---|---|---|
 | `/attendance` · `/attendance calendar` | **출석 달력 GUI 열기** (1.2.0부터 기본) | `roycore.attendance.use` |
 | `/attendance status` (`info`) | 시즌/일차·오늘 수령 여부·연속·최고·누적·잔액 출력 | `roycore.attendance.use` |
-| `/attendance shop` | 출석 상점 GUI (귀환 주문서 · **귀환 주문서 (일일 무료) 1.7.5** · 마을 포탈 · 무한의 탑 입장권/부활 티켓 · 도전장의 뿔피리 · 황금 사과 · 특수 인챈트 북) | `roycore.attendance.shop` |
+| `/attendance shop` | 출석 상점 GUI (**9×5 = 45칸** · 2줄: 마을 포탈 · 귀환 주문서 · 무한의 탑 입장권 · 도전장의 뿔피리 · 무한의 탑 부활 티켓 · 황금 사과 · 특수 인챈트 북 / 4줄: **귀환 주문서 (일일 무료) 1.7.5** · **오늘의 식량 (일일 무료) 1.7.6**) | `roycore.attendance.shop` |
 | `/attendance withdraw <수량>` | 잔액을 실물 출석 코인으로 출금 | `roycore.attendance.use` |
 | `/attendance claim` | 대기 보관함 수령 | `roycore.attendance.use` |
 | `/attendance give <플레이어> <수량>` | (관리자) 출석 코인 잔액 지급 | `roycore.attendance.admin` |
@@ -246,9 +248,12 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **13** (1.7.5에서 13으로 올림) — 13 미만의 구버전 파일은 자동 백업 후 교체됩니다(12=`config-v1.7.4.bak.yml`, 11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
+- `config-version`: **14** (1.7.6에서 14로 올림) — 14 미만의 구버전 파일은 자동 백업 후 교체됩니다(13=`config-v1.7.5.bak.yml`, 12=`config-v1.7.4.bak.yml`, 11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
+- **`shop.free-random-food.*` (1.7.6 신규)**: `enabled: true`(false · `daily-limit: 0`이면 상점에서 `free_random_food` 품목이 숨겨짐) · `daily-limit: 1`(0~10 · 하루 무료 수령 횟수 · 05:00 KST 초기화) · `amount: 10`(1~64 · 한 번에 지급하는 음식 개수) · `pool`(기본 7종 — `COOKED_BEEF` `COOKED_PORKCHOP` `COOKED_RABBIT` `COOKED_CHICKEN` `COOKED_SALMON` `COOKED_COD` `COOKED_MUTTON`, 잘못된 재질은 건너뛰고 비면 기본 7종)
 - **`shop.free-return-scroll.*` (1.7.5 신규)**: `enabled: true`(false 또는 `daily-limit: 0`이면 상점에서 `free_scroll` 품목이 숨겨짐) · `daily-limit: 2`(0~10 · 하루 무료 수령 횟수 · 05:00 KST 초기화)
-- **`attendance.shop.items.free_scroll` (1.7.5 신규)**: `slot: 17`(기존 10~16 칸·뒤로가기 18번과 겹치지 않는 빈 칸) · `cost: 0` · `action: free_return_scroll` · `material: FILLED_MAP`(귀환 주문서 그림) · 로어 `{free-status}`(오늘 남은 횟수/한도 동적) · `{limit}`
+- **`attendance.shop.items.free_scroll` (1.7.5 · 1.7.6 슬롯 이동)**: `slot: 29`(4줄 27~35 · 2줄 11번 귀환주문서 바로 아래 · 17번은 빈 칸으로 복원) · `cost: 0` · `action: free_return_scroll` · `material: FILLED_MAP`(귀환 주문서 그림) · 로어 `{free-status}`(오늘 남은 횟수/한도 동적) · `{limit}`
+- **`attendance.shop.items.free_random_food` (1.7.6 신규)**: `slot: 33`(4줄 27~35 · 2줄 15번 황금사과 바로 아래) · `cost: 0` · `action: free_random_food` · `material: COOKED_BEEF` · 로어 `{foods}`(음식 풀 이름 목록) · `{amount}`(지급 개수 · `shop.free-random-food.amount`) · `{free-status}` · `{food-count}`
+- **`attendance.shop.rows`**: 1.7.6부터 **5** — 9×5 = 45칸 (기존 3 → 5, 슬롯이 더 큰 값이면 코드가 최대 6줄까지 자동 확장)
 - `zones.*` **(1.7.0 신규)**: `worlds: [Homestead, Frontier]`, `spawn-protect-radius: 24`, `per-world-limit: 1`, `base-size: 16`, `expand-step: 4`, `expand-cost: 10`, `max-size: 64`, `ticket-daily-limit: 5`, `ticket-duration-minutes: 60`, `ticket-trapdoor-allowed: true`, `protect-explosions: true`, `worldguard-check: true`, `teleport-cooldown-ms: 1000`, `message-cooldown-ms: 2000`, `expire-check-period-ticks: 100`, `preview.height: 10`, `preview.step: 2`, **`boundary.half-height: 4` · `boundary.pillar-top: 8` · `boundary.step: 2` · `boundary.cooldown-ms: 2000` (1.7.3)** — 단, OP GUI(`/roycore zone admin`)로 바꾼 값은 `roycore_zone_settings` 테이블에 저장되어 이 config 값보다 우선합니다. `zones.boundary.*`는 코드 기본값이 같아 기존 config.yml에 없어도 동작합니다. **1.7.4**: `zones.guestbook.*` — `cooldown-seconds: 30`, `max-per-zone: 50`, `banned-words: [...]`(금칙어 20개 기본 · 대소문자·공백·특수문자 무시) 역시 코드 기본값이 같아 기존 `config.yml`(config-version 12)에 없어도 동작합니다.
 - `vault.*` **(1.6.0 신규)**: `inventory-title`, `display.height`(1.35), `display.line1`, `display.line2` — 선택 키(없어도 기본값 동작) · 1.7.1 금고 3D 모델(`roymc:personal_vault_01`, FIXED, 변환 스케일 2.02, 블록 중앙)은 config 키 없이 코드 상수
 - `shop.npc.*` **(1.5.1 / 1.6.0)**: `enabled`, `type`, `name`, **`require-sneak: true`**(1.6.0 — Shift 없이 우클릭 시 미오픈 + `skipped=no_sneak` + 액션바 힌트 1.5초 쿨다운)
@@ -277,7 +282,7 @@ export JAVA_HOME=/path/to/jdk-25
   - `info` / `shop-button` / `season-info` — 하단 줄 3개 아이템 (`slot` 기본 45/49/53, `material`, `glow`, `name`, `lore`, `custom-model-data`)
   - 자리표시자: `{day}` `{date}` `{cycle}` `{cycleStart}` `{cycleEnd}` `{today}` `{balance}` `{streak}` `{best}` `{total}` `{claimed}` `{missed}` `{progress}` `{dailyCoins}` `{milestoneBonus}` `{player}`
 - `attendance.login-title.*`: `enabled`, `delay-ticks`(**60** — 수령 클릭 후 지연), `title`, `subtitle`(`{totalCoins}`, `{day}`, `{streak}`), `milestone-suffix`(`{day}`, `{bonusCoins}`), `fade-in-ms`/`stay-ms`/`fade-out-ms`, `sound`, `milestone-sound`, `volume`, `pitch`
-- `attendance.withdraw.*`, `attendance.coin.*`, `attendance.milestones.*`(7일·30일 — 이제 **시즌 일차 기준**), `attendance.auto-convert.*`, `attendance.shop.*` (상품 `town_portal`, `scroll`, `free_scroll`(1.7.5), `golden_apple`, `skill_book_example` …) — 1.7.5 새 메시지 `attendance-shop-free-bought` · `attendance-shop-free-limit`
+- `attendance.withdraw.*`, `attendance.coin.*`, `attendance.milestones.*`(7일·30일 — 이제 **시즌 일차 기준**), `attendance.auto-convert.*`, `attendance.shop.*` (상품 `town_portal`, `scroll`, `tower_ticket`, `wave_horn`, `tower_revive_ticket`, `golden_apple`, `free_scroll`(1.7.5), `free_random_food`(1.7.6), `skill_book_example` …) — 1.7.5 새 메시지 `attendance-shop-free-bought` · `attendance-shop-free-limit` · 1.7.6 새 메시지 `attendance-shop-free-food-bought`(`🍗 {item} {amount}개 무료 수령 완료! (오늘 남은 횟수 {remaining}/{limit})`)
 - `messages.*`: 모든 안내 메시지 (MiniMessage) — 1.2.0 추가: `attendance-claimed`. 변경: `attendance-info`, `attendance-command-usage`
 
 > 텍스트는 모두 MiniMessage 문법입니다. 예: `<gold>가격: {cost} 코인</gold>`
@@ -292,7 +297,7 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 |---|---|
 | `roycore_attendance` | 플레이어별 마지막 출석일(KST), 연속/최고/누적 일수, 코인 잔액 (기존 데이터 유지) |
 | `roycore_pending_rewards` | 인벤토리 부족으로 보류된 아이템(직렬화 바이트) |
-| `roycore_daily_free_claims` | **(1.7.5 신규)** 출석 상점 `일일 무료` 품목 수령 횟수 — `(player_uuid, item_key, day_key)` PK, `count`, `updated_at`. `item_key = free_return_scroll` · `day_key = (KST-5h) 날짜`(05:00 KST 경계) · 재접속·재시작 유지 |
+| `roycore_daily_free_claims` | **(1.7.5 신규 · 1.7.6 재사용)** 출석 상점 `일일 무료` 품목 수령 횟수 — `(player_uuid, item_key, day_key)` PK, `count`, `updated_at`. `item_key = free_return_scroll`(1.7.5) · `free_random_food`(1.7.6) · `day_key = (KST-5h) 날짜`(05:00 KST 경계) · 재접속·재시작 유지 |
 | `roycore_attendance_calendar_state` | **(1.2.0 신규)** 플레이어별 첫 접속일(`first_join_date`, KST 날짜) — 달력 1시즌 1일차 기준 |
 | `roycore_attendance_calendar` | **(1.2.0 신규)** 시즌별 일차 수령 기록 — `(player_uuid, cycle_start_date, day_num)` PK, `status` ∈ `CLAIMED`/`MISSED`, `claimed_at`. `day_num`은 1~30 CHECK |
 | `roycore_portal_returns` | 플레이어별·출발 월드별 복귀 좌표 (귀환 주문서가 저장) |
@@ -539,7 +544,7 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 ├─ build.bat / build.sh
 ├─ README.md · CHANGELOG.md
 ├─ roy-core/                           ← 이 모듈
-│  ├─ build.gradle.kts (group com.roy.roycore, version 1.7.5, archivesName RoyCore)
+│  ├─ build.gradle.kts (group com.roy.roycore, version 1.7.6, archivesName RoyCore)
 │  ├─ README.md (이 문서)
 │  └─ src/main/
 │     ├─ resources/

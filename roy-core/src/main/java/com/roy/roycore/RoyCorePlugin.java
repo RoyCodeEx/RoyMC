@@ -109,7 +109,7 @@ public final class RoyCorePlugin extends JavaPlugin {
         attendanceService.load();
         attendanceService.reloadSettings();
 
-        // 1.7.5: 출석 상점 '귀환주문서 (일일 무료)' 하루 수령 횟수 (roycore_daily_free_claims · 05:00 KST 초기화)
+        // 1.7.5~1.7.6: 출석 상점 '일일 무료' 하루 수령 횟수 (roycore_daily_free_claims · 05:00 KST 초기화 · free_return_scroll / free_random_food)
         dailyFreeClaims = new DailyFreeClaimService(this, databaseManager);
 
         attendanceShop = new AttendanceShop(this, attendanceService, portalItemFactory, dailyFreeClaims);
@@ -180,6 +180,9 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + "), 활성 마을 포탈 "
                 + portalService.getTownPortalService().activeCount() + "개, 상점 상품 " + attendanceShop.getItems().size() + "개, 무료 귀환주문서="
                 + (attendanceShop.freeReturnScrollEnabled() ? "ON(하루 " + attendanceShop.freeReturnScrollDailyLimit() + "회)" : "OFF")
+                + ", 무료 음식=" + (attendanceShop.freeRandomFoodEnabled()
+                ? "ON(하루 " + attendanceShop.freeRandomFoodDailyLimit() + "회 · " + attendanceShop.freeRandomFoodPool().size()
+                + "종 랜덤 × " + attendanceShop.freeRandomFoodAmount() + "개)" : "OFF")
                 + ", 출석 달력 자동오픈="
                 + attendanceAutoOpen.mode() + ", 마을=" + (townService.isRegistered() ? "등록됨" : "미등록")
                 + ", 탑 게시판=" + (towerService.isRegistered() ? "등록됨" : "미등록")
@@ -310,7 +313,7 @@ public final class RoyCorePlugin extends JavaPlugin {
         return attendanceService;
     }
 
-    /** 1.7.5: 일일 무료 수령 횟수 서비스 (출석 상점 '귀환주문서 (일일 무료)' · roycore_daily_free_claims). */
+    /** 1.7.5~1.7.6: 일일 무료 수령 횟수 서비스 (출석 상점 '귀환주문서 (일일 무료)'·'오늘의 식량 (일일 무료)' · roycore_daily_free_claims). */
     public DailyFreeClaimService getDailyFreeClaimService() {
         return dailyFreeClaims;
     }

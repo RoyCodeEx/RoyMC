@@ -9,7 +9,7 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기반 RoyMC 서버 플러�
 
 | 구성 | 모듈 폴더 | 플러그인 / 산출물 | 현재 버전 | 담당 |
 |---|---|---|---|---|
-| 1차 코어 | `roy-core` | **RoyCore** (`RoyCore-1.7.5.jar`) | **1.7.5** | 공통 PDC·SQLite API, 출석 달력·상점(**일일 무료 귀환주문서 1.7.5** — 하루 2회 0코인 · 05:00 KST 초기화 · `roycore_daily_free_claims`), 포탈, 마을·탑 게시판, 개인 금고, 개인 구역 보호(+경계 미리보기 · 방문 알림 · 간단 방명록), 장식 NPC·아무 블록 상점 |
+| 1차 코어 | `roy-core` | **RoyCore** (`RoyCore-1.7.6.jar`) | **1.7.6** | 공통 PDC·SQLite API, 출석 달력·상점(**9×5 45칸** · **일일 무료 귀환주문서 1.7.5**(29번) · **오늘의 식량 1.7.6**(33번 — 무료 음식 7종 랜덤 1종 × 10개 · 하루 1회) · 05:00 KST 초기화 · `roycore_daily_free_claims`), 포탈, 마을·탑 게시판, 개인 금고, 개인 구역 보호(+경계 미리보기 · 방문 알림 · 간단 방명록), 장식 NPC·아무 블록 상점 |
 | 2차 RPG | `roy-rpg` | **RoyRPG** (`RoyRPG-0.15.0.jar`) | **0.15.0** | 무기 스킬·특수 인챈트 20종, 보조직업 5종, `/roy` 허브, 일일 퀘스트, 파티, Frontier 난이도·정예·현상수배, Wave, 무한의 탑, 에고 무기 5종(+에고 도감 · OP 테스트 패널 · **에고 무기 선택 교환권**), **RoyMob 연동(무한의 탑 5/10층 보스) · 강화 재료 역할 분리(1~3강 각성석 전용 · 4~5강 보스 전용 재료 전용) · 일일 퀘스트 리롤 하루 2회(0.14.2 · `quests.daily.reroll-limit: 2`) · XP 보스바 ↔ RoyMob 보스바 충돌 해소(보스바 동안 XP 보스바 숨김·복귀) · 정예(ELITE) 외형(`elite_crest` 투구 + GOLD 발광 `royrpg_elite_gold`) · 정예 처치 마을 귀환 주문서 확률 드랍 0.15(0.14.3) · **웨이브 4종 개선(0.14.4: 낮 햇빛 화상 면역 · 나팔 위치 48m 이탈 초당 5% 회복 · 뿔피리 0.05/0.30 · 파티 난이도 배율 HP 1.0/1.5/2.0/2.5·공격 1.0/1.1/1.2/1.3 · `/royrpg test` 진(眞) 보스 버튼 · `EgoRewardApi` 서비스) · **전설 방어구 4세트(0.15.0: 염화·거신·뇌신·설원 × 투구·흉갑·레깅스·부츠 = 16종 · 네더라이트 동일 스탯 3/8/6/3 · 강인함 3.0 · 바닐라 `equippable` 컴포넌트(`asset_id roymc:{set}`) · 다이아 방어구 인챈트 100% 승계 제작(파편 4 + 보스 재료 1) · 2/3/4세트 효과 · 4세트 풀셋 오라 파티클 · 🛡️ 전설 방어구 공방 `/royrpg armor`·대장장이 NPC 47번 버튼 · OP 테스트 패널 🛡️ 전설 방어구 테스트 46번 · `EgoRewardApi.createLegendaryArmor`)** |
 | 3차 연출 | `roy-visual` | **RoyVisual** (`RoyVisual-0.2.1.jar`) | **0.2.1** | 계절 파티클, Wave·Tower 연출, 에고 5종 고유 스킬·강화 연출, 개인 토글(`on|low|off`) |
 | 4차 보스 | `roy-mob` | **RoyMob** (`RoyMob-0.3.1.jar`) | **0.3.1** | 필드 보스 4종(**염화의 군주 이그니스** · **대지의 거신 기간토스** · **뇌신 라그나르** · **설원의 여왕 니베아**) — 동급 기본 스펙 · 패턴 3종 + 최종 페이즈(HP ≤ 30%) · **지형 영구 파괴/변경/화재 OFF** · Frontier 바이옴 가중치 필드 스폰(Homestead 절대 금지) · 전용 강화재료 4종(`ember_core`·`colossus_heart`·`storm_essence`·`frost_crystal`) · **보스 외형 1단계(전용 왕관/투구·염색 가죽 갑옷·전용 무기 자동 장착 · 드랍 확률 0.0f · 상시 오라 파티클 · gigantos 투구 ItemDisplay 추적 · **보스 위치 표시 0.2.1: 빨간 발광 윤곽선(`roymob_boss_red`) · 붉은 수직 빛기둥 · 보스바 거리 `[42m]`** · **보스 리쉬 0.2.2: 48블록 이탈/15초 비전투 시 초당 최대 체력 5% 서서히 회복(1회 안내·액션바·탑 보스 제외) · 처치 보상 채팅 안내(`drop.mode: inventory|ground` · 대기 보관함 폴백 · killer==null 마지막 공격자/바닥 드롭 · PDC 복원으로 유실 0) · 밸런스(패턴 주기 70→46틱 · 패턴 피해 +25~33%) · `config-version 4`** · `RoyMobApi` 서비스(`isBossBarVisibleTo`·`hasActiveBossBarFor`) · **진(眞) 보스 0.3.0: `tier=true` 4종(HP 1024·공격 24·방어 14·SCALE 3.0·패턴 34틱·피해 ×1.35·`DARK_PURPLE` 발광 `roymob_boss_dpur`·보라 보스바·보라 빛기둥 `#9B30FF`·2배 오라) · 확정 0강 에고 무기(적염도·진천·천뢰부·빙월궁) · 필드 15% 승격 + 서버 전체 경고 · 일반 보스 25% 각성석 · `/roymob spawn <id> [배율] [true|normal]` · GUI 진 보스 버튼 · `config-version 5` · **진 보스 전설 방어구 확률 드랍 0.3.1(`true-boss.legendary-armor-drop-chance: 0.35` → 해당 보스 테마 전설 방어구 1부위 랜덤 지급 + 별도 획득 알림 `true-boss-armor-*` · `config-version 6`)** |
@@ -36,11 +36,11 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build           # 특정 모듈만
 ./gradlew clean build --offline     # 캐시 사용(오프라인) 빌드
 ```
-- 결과물: `roy-core/build/libs/RoyCore-1.7.5.jar`, `roy-rpg/build/libs/RoyRPG-0.15.0.jar`, `roy-visual/build/libs/RoyVisual-0.2.1.jar`, `roy-mob/build/libs/RoyMob-0.3.1.jar` (`build.bat`은 `dist\`에도 복사)
+- 결과물: `roy-core/build/libs/RoyCore-1.7.6.jar`, `roy-rpg/build/libs/RoyRPG-0.15.0.jar`, `roy-visual/build/libs/RoyVisual-0.2.1.jar`, `roy-mob/build/libs/RoyMob-0.3.1.jar` (`build.bat`은 `dist\`에도 복사)
 - jar는 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — `gradle/wrapper/gradle-wrapper.jar`만 예외). 모듈 jar는 합쳐지지 않습니다.
 
 ### 서버 설치
-1. Paper 26.3 서버의 `plugins/`에 네 jar(`RoyCore-1.7.5.jar` · `RoyRPG-0.15.0.jar` · `RoyVisual-0.2.1.jar` · `RoyMob-0.3.1.jar`)를 함께 넣습니다. (`RoyMob`은 `RoyRPG`의 `softdepend` — 미설치 시 `RoyRPG`는 기존 바닐라 보스로 안전 폴백합니다. 구버전 config 는 자동 백업 후 교체됩니다 — RoyRPG `config-v0.14.4.bak.yml` · RoyMob `config-v0.3.0.bak.yml`.)
+1. Paper 26.3 서버의 `plugins/`에 네 jar(`RoyCore-1.7.6.jar` · `RoyRPG-0.15.0.jar` · `RoyVisual-0.2.1.jar` · `RoyMob-0.3.1.jar`)를 함께 넣습니다. (`RoyMob`은 `RoyRPG`의 `softdepend` — 미설치 시 `RoyRPG`는 기존 바닐라 보스로 안전 폴백합니다. 구버전 config 는 자동 백업 후 교체됩니다 — RoyRPG `config-v0.14.4.bak.yml` · RoyMob `config-v0.3.0.bak.yml`.)
 2. 리소스팩을 서버/클라이언트에 적용합니다(`resourcepack/` → `resourcepack-v2.6.0`).
 3. 서버를 재시작합니다. 첫 실행 후 `plugins/RoyCore/config.yml` · `plugins/RoyRPG/config.yml` · `plugins/RoyVisual/config.yml` · `plugins/RoyMob/config.yml`이 생성됩니다.
 4. RoyCore 마을 포탈 목적지 등 초기 좌표는 서버에서 `/roycore portal setdest` 등으로 지정합니다.
@@ -58,7 +58,7 @@ RoyMC/
 ├─ README.md                  # 이 문서 (현재 버전·빠른 시작·명령어 요약)
 ├─ CHANGELOG.md               # 전체 버전별 변경 이력 (최신순)
 ├─ resourcepack/              # 리소스팩 소스 (v2.6.0 · tools/check_textures.py · tools/binarize_ego_alpha.py · tools/gen_boss_crowns.py · tools/gen_mob_materials.py · tools/gen_elite_crest.py · tools/gen_legendary_armor.py)
-├─ roy-core/                  # RoyCore 1.7.5 — 상세: roy-core/README.md · roy-core/CHANGELOG.md
+├─ roy-core/                  # RoyCore 1.7.6 — 상세: roy-core/README.md · roy-core/CHANGELOG.md
 ├─ roy-rpg/                   # RoyRPG 0.15.0 — 상세: roy-rpg/README.md · roy-rpg/CHANGELOG.md
 ├─ roy-visual/                # RoyVisual 0.2.1 — 상세: roy-visual/README.md · roy-visual/CHANGELOG.md
 └─ roy-mob/                   # RoyMob 0.3.1 — 상세: roy-mob/README.md · roy-mob/CHANGELOG.md
@@ -83,7 +83,7 @@ RoyMC/
 ## 문서
 
 - **전체 변경 이력(최신순)**: [`CHANGELOG.md`](CHANGELOG.md)
-- **RoyCore (1.7.5)**: [`roy-core/README.md`](roy-core/README.md) · 상세 이력 [`roy-core/CHANGELOG.md`](roy-core/CHANGELOG.md)
+- **RoyCore (1.7.6)**: [`roy-core/README.md`](roy-core/README.md) · 상세 이력 [`roy-core/CHANGELOG.md`](roy-core/CHANGELOG.md)
 - **RoyRPG (0.15.0)**: [`roy-rpg/README.md`](roy-rpg/README.md) · 상세 이력 [`roy-rpg/CHANGELOG.md`](roy-rpg/CHANGELOG.md)
 - **RoyVisual (0.2.1)**: [`roy-visual/README.md`](roy-visual/README.md) · 상세 이력 [`roy-visual/CHANGELOG.md`](roy-visual/CHANGELOG.md)
 - **RoyMob (0.3.1)**: [`roy-mob/README.md`](roy-mob/README.md) · 상세 이력 [`roy-mob/CHANGELOG.md`](roy-mob/CHANGELOG.md)

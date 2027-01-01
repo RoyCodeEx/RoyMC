@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiPredicate;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
@@ -34,8 +37,30 @@ import org.bukkit.map.MapView;
 public final class AttendanceShop implements Listener {
     /** 1.7.5: 마을 상점 '일일 무료 귀환주문서' — 하루 N회 0코인 무료 구매 (기본 2회 · shop.free-return-scroll.* · 05:00 KST 초기화). */
     public static final String FREE_RETURN_SCROLL_ACTION = "free_return_scroll";
-    /** 1.7.5: 일반 상점 품목 기본값 대비 마지막 칸 다음 빈 슬롯 (기존 10~16·뒤로가기 18번과 겹치지 않음). */
-    public static final int FREE_RETURN_SCROLL_SLOT = 17;
+    /** 1.7.6: '귀환주문서 (일일 무료)' 슬롯 — 9×5 상점 4줄(27~35)의 29번 (2줄 11번 귀환주문서 바로 아래). */
+    public static final int FREE_RETURN_SCROLL_SLOT = 29;
+    /** 1.7.6: 마을 상점 '오늘의 식량 (일일 무료)' — 하루 N회 0코인 · 무작위 음식 1종 × amount개 (shop.free-random-food.* · 05:00 KST 초기화). */
+    public static final String FREE_RANDOM_FOOD_ACTION = "free_random_food";
+    /** 1.7.6: '오늘의 식량 (일일 무료)' 슬롯 — 9×5 상점 4줄(27~35)의 33번 (2줄 15번 황금사과 바로 아래). */
+    public static final int FREE_RANDOM_FOOD_SLOT = 33;
+    /** 1.7.6: 무료 음식 풀 기본값 7종 — shop.free-random-food.pool 이 없거나 비어 있을 때 사용. */
+    public static final List<Material> DEFAULT_FREE_RANDOM_FOOD_POOL = List.of(
+            Material.COOKED_BEEF,
+            Material.COOKED_PORKCHOP,
+            Material.COOKED_RABBIT,
+            Material.COOKED_CHICKEN,
+            Material.COOKED_SALMON,
+            Material.COOKED_COD,
+            Material.COOKED_MUTTON);
+    /** 1.7.6: 무료 음식 7종의 한글 이름 (채팅 안내·로어 {foods} 표시용). */
+    private static final Map<Material, String> FREE_FOOD_NAMES = Map.of(
+            Material.COOKED_BEEF, "익힌 소고기",
+            Material.COOKED_PORKCHOP, "익힌 돼지고기",
+            Material.COOKED_RABBIT, "익힌 토끼고기",
+            Material.COOKED_CHICKEN, "익힌 닭고기",
+            Material.COOKED_SALMON, "익힌 연어",
+            Material.COOKED_COD, "익힌 대구",
+            Material.COOKED_MUTTON, "익힌 양고기");
 
     private final RoyCorePlugin plugin;
     private final AttendanceService attendanceService;
@@ -52,6 +77,12 @@ public final class AttendanceShop implements Listener {
     private List<ShopItem> items = List.of();
     private boolean freeReturnScrollEnabled = true;
     private int freeReturnScrollDailyLimit = 2;
+    private boolean freeRandomFoodEnabled = true;
+    private int freeRandomFoodDailyLimit = 1;
+    private int freeRandomFoodAmount = 10;
+    private List<Material> freeRandomFoodPool = List.copyOf(DEFAULT_FREE_RANDOM_FOOD_POOL);
+    /** 1.7.6: 직전에 지급한 무료 음식 이름 (채팅 안내 {item} 치환용 · 지급 직후 1회만 사용). */
+    private final Map<UUID, String> lastFreeFoodName = new ConcurrentHashMap<>();
 
     public AttendanceShop(
             RoyCorePlugin plugin,
@@ -83,6 +114,43 @@ public final class AttendanceShop implements Listener {
         }
         return freeClaims.remaining(player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL,
                 DailyFreeClaimService.currentDayKey(), freeReturnScrollDailyLimit);
+    }
+
+    /** 1.7.6: '오늘의 식량 (일일 무료)' 기능 ON/OFF (shop.free-random-food.enabled · 한도 > 0 · 음식 풀 1종 이상). */
+    public boolean freeRandomFoodEnabled() {
+        return freeRandomFoodEnabled && freeRandomFoodDailyLimit > 0 && !freeRandomFoodPool.isEmpty();
+    }
+
+    /** 1.7.6: '오늘의 식량 (일일 무료)' 하루 한도 (shop.free-random-food.daily-limit · 기본 1 · 0~10). */
+    public int freeRandomFoodDailyLimit() {
+        return freeRandomFoodDailyLimit;
+    }
+
+    /** 1.7.6: 한 번 받을 때 지급하는 음식 개수 (shop.free-random-food.amount · 기본 10 · 1~64). */
+    public int freeRandomFoodAmount() {
+        return Math.max(1, Math.min(64, freeRandomFoodAmount));
+    }
+
+    /** 1.7.6: 무작위 지급 음식 풀 (shop.free-random-food.pool · Material 목록). */
+    public List<Material> freeRandomFoodPool() {
+        return freeRandomFoodPool;
+    }
+
+    /** 1.7.6: 이 플레이어의 오늘 남은 무료 음식 횟수 (05:00 KST 기준 · 없으면 0). */
+    public int freeRandomFoodRemaining(Player player) {
+        if (player == null || freeClaims == null) {
+            return 0;
+        }
+        return freeClaims.remaining(player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RANDOM_FOOD,
+                DailyFreeClaimService.currentDayKey(), freeRandomFoodDailyLimit);
+    }
+
+    /** 1.7.6: 무료 음식 재질의 한글 이름 (모르는 재질은 소문자 이름으로 대체). */
+    public static String foodName(Material material) {
+        if (material == null) {
+            return "";
+        }
+        return FREE_FOOD_NAMES.getOrDefault(material, material.name().toLowerCase(Locale.ROOT).replace('_', ' '));
     }
 
     private void registerBuiltInHandlers() {
@@ -169,6 +237,46 @@ public final class AttendanceShop implements Listener {
             }
             return true;
         });
+        // 1.7.6: 오늘의 식량 (일일 무료) — 0 코인 · 하루 N회(기본 1회, 05:00 KST 초기화) · 무작위 음식 1종 × amount개.
+        //   DailyFreeClaimService(item_key = free_random_food) 재사용: 원자적 차감 → 지급 → 실패 시 차감 되돌리기.
+        registerGuard(FREE_RANDOM_FOOD_ACTION, (player, item) -> {
+            int limit = Math.max(0, freeRandomFoodDailyLimit);
+            if (!freeRandomFoodEnabled || limit <= 0 || freeRandomFoodPool.isEmpty()) {
+                plugin.configManager().send(player, "attendance-shop-unavailable", Map.of());
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+                return false;
+            }
+            int used = freeClaims == null ? limit : freeClaims.used(player.getUniqueId(),
+                    DailyFreeClaimService.ITEM_FREE_RANDOM_FOOD, DailyFreeClaimService.currentDayKey());
+            if (used >= limit) {
+                plugin.configManager().send(player, "attendance-shop-free-limit", Map.of("limit", String.valueOf(limit)));
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.8F);
+                return false;
+            }
+            return true;
+        });
+        registerHandler(FREE_RANDOM_FOOD_ACTION, (player, item) -> {
+            int limit = Math.max(0, freeRandomFoodDailyLimit);
+            if (!freeRandomFoodEnabled || limit <= 0 || freeRandomFoodPool.isEmpty() || freeClaims == null) {
+                return false;
+            }
+            String dayKey = DailyFreeClaimService.currentDayKey();
+            DailyFreeClaimService.ClaimResult claim = freeClaims.tryClaim(
+                    player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RANDOM_FOOD, dayKey, limit);
+            if (!claim.success()) {
+                return false; // 동시 클릭 등으로 먼저 소진된 경우 — 지급 없음
+            }
+            Material picked = freeRandomFoodPool.get(ThreadLocalRandom.current().nextInt(freeRandomFoodPool.size()));
+            ItemStack food = new ItemStack(picked, freeRandomFoodAmount());
+            boolean granted = attendanceService.grantItemSafely(player, food, "shop:" + item.id());
+            if (!granted) {
+                // 지급 실패(대기 보관함 저장 오류) — 소모한 횟수 1회를 되돌려 분실·중복 차감 없음
+                freeClaims.rollback(player.getUniqueId(), DailyFreeClaimService.ITEM_FREE_RANDOM_FOOD, dayKey);
+                return false;
+            }
+            lastFreeFoodName.put(player.getUniqueId(), foodName(picked));
+            return true;
+        });
     }
 
     /**
@@ -207,12 +315,18 @@ public final class AttendanceShop implements Listener {
         var cfg = plugin.configManager();
         var raw = cfg.raw();
         title = raw.getString("attendance.shop.title", "<dark_aqua><bold>출석 상점</bold></dark_aqua>");
-        rows = Math.max(1, Math.min(6, raw.getInt("attendance.shop.rows", 3)));
+        // 1.7.6: 기본 9×5 = 45칸 (2줄 유료 7종 10~16 · 4줄 일일 무료 29·33 · 5줄 36번 뒤로가기)
+        rows = Math.max(1, Math.min(6, raw.getInt("attendance.shop.rows", 5)));
         Material filler = cfg.getMaterial("attendance.shop.filler-material", Material.GRAY_STAINED_GLASS_PANE);
         fillerMaterial = filler.isItem() && !filler.isAir() ? filler : Material.GRAY_STAINED_GLASS_PANE;
         // 1.7.5: '귀환주문서 (일일 무료)' — shop.free-return-scroll.enabled / daily-limit (기본 true / 2)
         freeReturnScrollEnabled = raw.getBoolean("shop.free-return-scroll.enabled", true);
         freeReturnScrollDailyLimit = Math.max(0, Math.min(10, raw.getInt("shop.free-return-scroll.daily-limit", 2)));
+        // 1.7.6: '오늘의 식량 (일일 무료)' — shop.free-random-food.enabled / daily-limit(0~10) / amount(1~64) / pool(기본 7종)
+        freeRandomFoodEnabled = raw.getBoolean("shop.free-random-food.enabled", true);
+        freeRandomFoodDailyLimit = Math.max(0, Math.min(10, raw.getInt("shop.free-random-food.daily-limit", 1)));
+        freeRandomFoodAmount = Math.max(1, Math.min(64, raw.getInt("shop.free-random-food.amount", 10)));
+        freeRandomFoodPool = parseFreeFoodPool(raw.getStringList("shop.free-random-food.pool"));
 
         Map<Integer, ShopItem> bySlot = new LinkedHashMap<>();
         Map<String, ShopItem> byId = new LinkedHashMap<>();
@@ -226,6 +340,10 @@ public final class AttendanceShop implements Listener {
                 String rawAction = sec.getString("action", "vanilla_item").trim().toLowerCase(Locale.ROOT);
                 // 1.7.5: 무료 귀환주문서 기능이 꺼져 있으면(enabled: false 또는 daily-limit: 0) 상점에서 숨깁니다.
                 if (FREE_RETURN_SCROLL_ACTION.equals(rawAction) && (!freeReturnScrollEnabled || freeReturnScrollDailyLimit <= 0)) {
+                    continue;
+                }
+                // 1.7.6: 무료 음식 기능이 꺼져 있으면(enabled: false · daily-limit: 0 · 음식 풀 없음) 상점에서 숨깁니다.
+                if (FREE_RANDOM_FOOD_ACTION.equals(rawAction) && !freeRandomFoodEnabled()) {
                     continue;
                 }
                 int slot = sec.getInt("slot", -1);
@@ -406,20 +524,72 @@ public final class AttendanceShop implements Listener {
         placeholders.put("amount", String.valueOf(item.rewardAmount()));
         placeholders.put("balance", String.valueOf(attendanceService.getBalance(player.getUniqueId())));
         placeholders.put("player", player.getName());
-        // 1.7.5: '귀환주문서 (일일 무료)' 전용 자리표시자 — 오늘 남은 횟수/한도 (05:00 KST 초기화)
+        // 1.7.5/1.7.6: 일일 무료 품목 전용 자리표시자 — 오늘 남은 횟수/한도 (05:00 KST 초기화)
         if (FREE_RETURN_SCROLL_ACTION.equalsIgnoreCase(item.action())) {
             int limit = Math.max(0, freeReturnScrollDailyLimit);
             int used = freeClaims == null ? 0 : freeClaims.used(player.getUniqueId(),
                     DailyFreeClaimService.ITEM_FREE_RETURN_SCROLL, DailyFreeClaimService.currentDayKey());
-            int remaining = Math.max(0, limit - used);
-            placeholders.put("used", String.valueOf(used));
-            placeholders.put("remaining", String.valueOf(remaining));
-            placeholders.put("limit", String.valueOf(limit));
-            placeholders.put("free-status", remaining > 0
-                    ? "<green>오늘 남은 횟수: " + remaining + "/" + limit + "</green>"
-                    : "<red>오늘 무료 수령 완료 (0/" + limit + ")</red>");
+            putFreeStatus(placeholders, used, limit);
+        } else if (FREE_RANDOM_FOOD_ACTION.equalsIgnoreCase(item.action())) {
+            int limit = Math.max(0, freeRandomFoodDailyLimit);
+            int used = freeClaims == null ? 0 : freeClaims.used(player.getUniqueId(),
+                    DailyFreeClaimService.ITEM_FREE_RANDOM_FOOD, DailyFreeClaimService.currentDayKey());
+            putFreeStatus(placeholders, used, limit);
+            // 오늘의 식량: {amount}는 지급 개수(shop.free-random-food.amount), {foods}/{food-count}는 음식 풀 안내
+            placeholders.put("amount", String.valueOf(freeRandomFoodAmount()));
+            placeholders.put("foods", foodListText(freeRandomFoodPool));
+            placeholders.put("food-count", String.valueOf(freeRandomFoodPool.size()));
         }
         return placeholders;
+    }
+
+    /** 1.7.5/1.7.6: 일일 무료 품목 로어·메시지용 {used} {remaining} {limit} {free-status} 자리표시자를 채웁니다. */
+    private static void putFreeStatus(Map<String, String> placeholders, int used, int limit) {
+        int remaining = Math.max(0, limit - used);
+        placeholders.put("used", String.valueOf(used));
+        placeholders.put("remaining", String.valueOf(remaining));
+        placeholders.put("limit", String.valueOf(limit));
+        placeholders.put("free-status", remaining > 0
+                ? "<green>오늘 남은 횟수: " + remaining + "/" + limit + "</green>"
+                : "<red>오늘 무료 수령 완료 (0/" + limit + ")</red>");
+    }
+
+    /** 1.7.6: 음식 풀을 '익힌 소고기, 익힌 돼지고기, ...' 처럼 한 줄로 이어 붙인 안내 문구. */
+    private static String foodListText(List<Material> pool) {
+        StringBuilder sb = new StringBuilder();
+        for (Material m : pool) {
+            if (!sb.isEmpty()) {
+                sb.append(", ");
+            }
+            sb.append(foodName(m));
+        }
+        return sb.toString();
+    }
+
+    /** 1.7.6: shop.free-random-food.pool 목록을 Material로 변환 — 잘못된 이름은 건너뛰고, 비면 기본 7종. */
+    private List<Material> parseFreeFoodPool(List<String> rawNames) {
+        if (rawNames == null || rawNames.isEmpty()) {
+            return List.copyOf(DEFAULT_FREE_RANDOM_FOOD_POOL);
+        }
+        List<Material> pool = new ArrayList<>();
+        for (String name : rawNames) {
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            Material material = Material.matchMaterial(name.trim());
+            if (material == null || material.isAir() || !material.isItem()) {
+                plugin.getLogger().warning("shop.free-random-food.pool의 '" + name + "'은(는) 아이템 재질이 아니라 건너뜁니다.");
+                continue;
+            }
+            if (!pool.contains(material)) {
+                pool.add(material);
+            }
+        }
+        if (pool.isEmpty()) {
+            plugin.getLogger().warning("shop.free-random-food.pool에 유효한 음식이 없어 기본 7종을 사용합니다.");
+            return List.copyOf(DEFAULT_FREE_RANDOM_FOOD_POOL);
+        }
+        return List.copyOf(pool);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -526,6 +696,15 @@ public final class AttendanceShop implements Listener {
             // 1.7.5: 무료 일일 품목은 코인 차감 없음 — 남은 횟수를 함께 안내합니다.
             plugin.configManager().send(player, "attendance-shop-free-bought", Map.of(
                     "item", itemName,
+                    "remaining", placeholders.getOrDefault("remaining", "0"),
+                    "limit", placeholders.getOrDefault("limit", "0")
+            ));
+        } else if (FREE_RANDOM_FOOD_ACTION.equalsIgnoreCase(item.action())) {
+            // 1.7.6: 오늘의 식량 (일일 무료) — 실제로 받은 음식 이름과 개수를 함께 안내합니다.
+            String grantedFood = lastFreeFoodName.remove(player.getUniqueId());
+            plugin.configManager().send(player, "attendance-shop-free-food-bought", Map.of(
+                    "item", grantedFood == null ? itemName : grantedFood,
+                    "amount", placeholders.getOrDefault("amount", String.valueOf(freeRandomFoodAmount())),
                     "remaining", placeholders.getOrDefault("remaining", "0"),
                     "limit", placeholders.getOrDefault("limit", "0")
             ));
