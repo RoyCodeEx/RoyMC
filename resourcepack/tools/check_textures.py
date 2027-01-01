@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.7.0).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.8.0).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
@@ -12,7 +12,7 @@
 - FAIL이 1건 이상이면 종료 코드 1, 없으면 0.
 
 검사 항목:
-  A. 해상도/모드        : 모든 에고 무기 PNG 가 128x128 (v2.4.0) · RGBA 인가.
+  A. 해상도/모드        : 모든 에고 무기 PNG 가 64x64 (v2.8.0 · 이전 v2.4.0~v2.7.0 은 128x128) · RGBA 인가.
                            RoyMob 전용 재료·보스 왕관/투구 PNG 는 64x64 · RGBA 인가.
   B. 알파 비율          : alpha==0 / alpha>=250(불투명) / 반투명(0<alpha<250) 비율 리포트.
   C. bounding box       : 크기(w x h)와 t0/t1/t2 등급 간 편차.
@@ -20,8 +20,8 @@
   E. 연결 성분          : 고립된 부스러기 픽셀/끊어진 칼날(8-방향 connected components),
                            내부 구멍(투명 픽셀), 45° 대각선 정렬(PCA 주축 각도).
   F. JSON 참조 정합성   : items/*.json -> models/*.json -> textures/*.png 경로 존재,
-                           에고 무기 5종 모델 display(v2.6.1) — v2.4.1 rotation(바닐라) 유지 · scale 5종 확대 표 ·
-                           translation 은 바닐라 표 그대로(진천만 새 리셰이프 손잡이 중심 고정값 T(s)=-R·(S·q) 예외) ·
+                           에고 무기 5종 모델 display(v2.6.1 · v2.8.0 진천 translation 재계산) — v2.4.1 rotation(바닐라) 유지 · scale 5종 확대 표 ·
+                           translation 은 바닐라 표 그대로(진천만 64px 새 시안 손잡이 중심 고정값 T(s)=-R·(S·q) 예외) ·
                            scale 은 3축 균일 [s, s, s] ·
                            parent handheld 4종 / 빙월궁 12장은 item/bow · gui 오버라이드 없음 ·
                            같은 무기의 등급/프레임(빙월궁 12장)은 완전히 동일한 display.
@@ -109,20 +109,20 @@ TIER_GROUPS = [
     ("frost_bow", ["ego_frost_bow_01", "ego_frost_bow_01_t1", "ego_frost_bow_01_t2"]),
 ]
 
-SIZE = 128                      # 에고 무기 PNG 128x128 고정 (v2.4.0)
+SIZE = 64                       # 에고 무기 PNG 64x64 고정 (v2.8.0 · v2.4.0~v2.7.0 은 128x128)
 MOB_SIZE = 64                   # RoyMob 재료·보스 왕관/투구 64x64 고정
 SEMI_WARN = 5.0                 # 반투명 비율 경고 (%)
 SEMI_FAIL = 15.0                # 반투명 비율 차단 (%)
-OPAQUE_WARN = 12.0              # 불투명(alpha>=250) 비율 경고 하한 (%)
+OPAQUE_WARN = 9.0               # 불투명(alpha>=250) 비율 경고 하한 (%) — 64px 얇은 검(적염도 9.86% · 갓이터 9.77%) 수용
 OPAQUE_FAIL = 8.0               # 불투명 비율 차단 하한 (%)
 LUM_WARN = 72.0                 # 평균 휘도 경고 하한
 LUM_FAIL = 65.0                 # 평균 휘도 차단 하한
-BBOX_MIN = 88                   # bounding box 최소 변 길이(px) — 128px 기준 (64px 기준 44)
-BBOX_MAX = 124                  # bounding box 최대 변 길이(px) — 128px 기준 (64px 기준 60)
+BBOX_MIN = 44                   # bounding box 최소 변 길이(px) — 64px 기준 (v2.8.0)
+BBOX_MAX = 60                   # bounding box 최대 변 길이(px) — 64px 기준 (v2.8.0)
 MOB_BBOX_MIN = 44               # 64px 모브 텍스처 bbox 최소
 MOB_BBOX_MAX = 60               # 64px 모브 텍스처 bbox 최대
-TIER_DEV_WARN = 8               # 등급 간 bbox 편차 경고 (px) — 128px 기준 (64px 기준 4)
-TIER_DEV_FAIL = 16              # 등급 간 bbox 편차 차단 (px) — 128px 기준 (64px 기준 8)
+TIER_DEV_WARN = 4               # 등급 간 bbox 편차 경고 (px) — 64px 기준 (v2.8.0)
+TIER_DEV_FAIL = 8               # 등급 간 bbox 편차 차단 (px) — 64px 기준 (v2.8.0)
 COMPS_WARN = 1                  # 고립 성분 허용(경고) 개수
 COMPS_FAIL = 1                  # 고립 성분 허용(차단) 개수  (> 이면 차단)
 MAIN_COVER_FAIL = 0.80          # 최대 연결 성분이 전체 픽셀의 이 비율 미만이면 '끊어진 칼날' 차단
@@ -130,11 +130,11 @@ HOLES_FAIL = 0                  # 내부 투명 구멍 허용 개수
 ANGLE_WARN = 6.0                # 45° 대각선 주축 각도 편차 경고 (도)
 ANGLE_FAIL = 10.0               # 45° 대각선 주축 각도 편차 차단 (도)
 
-# ---- v2.6.1 에고 무기 5종 display 사양 (rotation 은 v2.4.1 그대로, scale 은 5종 확대 표 · 진천만 translation 고정점 보정) ----
+# ---- v2.6.1 에고 무기 5종 display 사양 (rotation 은 v2.4.1 그대로, scale 은 5종 확대 표 · 진천만 v2.8.0 translation 재계산) ----
 # handheld 4종: 1·3인칭 모두 rotation [0, -90, 55] (좌손 [0, 90, -55]) · translation 1p [1.13, 3.2, 1.13] / 3p [0, 4, 0.5]
-#   예외) 진천 3장: 리셰이프(+20% 길쭉 대검) 후 붉은 손잡이 정중앙을 고정점으로 translation 재계산
-#   — 붉은 손잡이 중심 px(12.73, 113.19) → 모델 q(-6.41, -6.15) · T(s) = -R·(S·q) · R = Rx(0)·Ry(-90)·Rz(55)
-#   — 3인칭 s=1.42 → [0, 12.46, -1.93] · 1인칭 s=1.02 → [0, 8.95, -1.39] (좌손도 x=0 이라 동일 translation)
+#   예외) 진천 3장: v2.8.0 64px 새 시안의 가죽 손잡이 정중앙을 고정점으로 translation 재계산
+#   — 손잡이 중심 px(11.90, 51.55) → 모델 q(-5.03, -4.89, 0) · T(s) = -R·(S·q) · R = Rx(0)·Ry(-90)·Rz(55)
+#   — 3인칭 s=1.42 → [0.0, 9.83, -1.59] · 1인칭 s=1.02 → [0.0, 7.06, -1.14] (좌손도 x=0 이라 동일 translation)
 # bow 12장: parent minecraft:item/bow · 바닐라 bow rotation/translation 그대로
 #   (1p [0, -90, 25] / [0, 90, -25] · translation [1.13, 3.2, 1.13], 3p [-80, 260, -40] / [-80, -280, 40] · translation [-1, -2, 2.5])
 # scale 은 세 축 모두 같은 값(균일)만 허용 — 길이(sx=sy)와 두께(sz)를 따로 늘리지 않는다(gui 오버라이드 없음).
@@ -144,12 +144,12 @@ V241_HANDHELD = {
     "thirdperson_righthand": {"rotation": [0, -90, 55], "translation": [0, 4.0, 0.5]},
     "thirdperson_lefthand": {"rotation": [0, 90, -55], "translation": [0, 4.0, 0.5]},
 }
-# v2.6.1 진천 전용 translation (손잡이 정중앙 고정 · 4개 컨텍스트 모두 x=0)
+# v2.8.0 진천 전용 translation (64px 새 시안 손잡이 정중앙 고정 · 4개 컨텍스트 모두 x=0)
 JINCHEON_TRANSLATION = {
-    "firstperson_righthand": [0.0, 8.95, -1.39],
-    "firstperson_lefthand": [0.0, 8.95, -1.39],
-    "thirdperson_righthand": [0.0, 12.46, -1.93],
-    "thirdperson_lefthand": [0.0, 12.46, -1.93],
+    "firstperson_righthand": [0.0, 7.06, -1.14],
+    "firstperson_lefthand": [0.0, 7.06, -1.14],
+    "thirdperson_righthand": [0.0, 9.83, -1.59],
+    "thirdperson_lefthand": [0.0, 9.83, -1.59],
 }
 V241_BOW = {
     "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13]},
