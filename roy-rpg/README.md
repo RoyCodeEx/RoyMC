@@ -1,4 +1,4 @@
-# roy-rpg — RoyRPG 0.15.1 (Paper 26.3 / Java 25)
+# roy-rpg — RoyRPG 0.15.2 (Paper 26.3 / Java 25)
 
 `RoyMC` 모노레포의 2차 모듈입니다. `RoyCore` **1.7.2**의 공개 API(`DatabaseManager`, `AttendanceService`, `AttendanceShop`, `PortalService`, `RoyCoreKeys`, `SoundResolver`, **`TownService`·`TownBoardInteractEvent`·`TowerService`·`TowerBoardInteractEvent`·월드 매핑 헬퍼**) 위에 붙습니다.
 **구현 범위**는 007 확정안의 MVP 18종(기본 스킬 8 + 무기 인챈트 6 + 방어구 인챈트 4), 008-1 보조직업 4종(Lv.1~10), 0.2.0의 **B안 입력·스킬 HUD·이펙트 강화·승천/견인 수정·ENCHANTED_BOOK 특수 인챈트 북**, 0.2.1의 **EliteMobs식 F 커맨드 체인 입력(기본값)·견인 A안(target-distance 2.6)**, 0.3.0의 **2차 특수 인챈트 10종(총 20종)·대기 목록 5건**, 0.4.0의 **`/roy` 통합 GUI 허브 · 우측 3줄 사이드바 · XP 보스바 · 레벨업 타이틀 · 5번째 보조직업 농부 · 벌목꾼 잎 드롭 묘목 가로채기 · 관리자 초기화(`/royrpg reset`, `/roy` 2단계 확인)**, 0.5.0의 **개인 일일 퀘스트 2개(사냥 고정 + 채집/농사 랜덤, 05:00 KST) · 등록된 마을 게시판 독서대 GUI 수동 수령 · 등록 마을 반경 보호 연동 · 분리 월드 기능 비활성 가드**, 0.5.1의 **`/roy` 달력·상점 뒤로가기 + 사이드바 항목별 토글 4개**, 0.6.0의 **파티 시스템(`/party` · 팀킬 방지 · 1타 인정 처치 XP 공유 · 사냥 퀘스트 합산 · 사이드바 파티원 줄 · `/roy → 🤝 파티` GUI) · Frontier 전용 동적 몬스터 난이도(`MobScalingService`)**, 그리고 **0.7.0의 정예 몬스터 생성기(ELITE/BOSS · 역할 5종 · 속성 4종 — Frontier 전용) · Frontier 야생 자연 스폰 4% 정예 승격(반경 64m 2마리 상한) · 현상수배 퀘스트 `ELITE_HUNT` + `🧭 토벌 나침반`(CompassMeta 로데스톤 · 액션바 8방위/거리 · 30m 발광 · 재추적 60초 · `royrpg_bounties`), 추가 확정 UX(스킬 모드 최초 접속 OFF·마지막 저장값 유지 · `f_chain` 매핑 `F→좌클릭`=1번 스킬·`F→우클릭`=2번 스킬·`F→F` 보류 · `/roy → 🤝 파티` 21번 `[➕ 유저 초대]` 온라인 유저 목록 GUI)**, 0.7.1의 **무기 숙련도 XP 월드 제한(`weapon.frontier-only-xp: true` — Frontier에서만 무기 숙련도 XP, Homestead·Haven·분리 월드 0)**, 0.8.0의 **Frontier Wave 이벤트(C-1: 도전장의 뿔피리 · 5웨이브 · 동시 생존 24마리 상한 · BOSS 웨이브 · 파티 자동 참여 · 안전 정리 · 출석 코인·무기 XP 보너스 · RoyVisual 연동 커스텀 이벤트 4종 · XP 보스바 억제/복귀 · 일일 퀘스트 WAVE_CLEAR)**, **0.9.0의 무한의 탑(C-2 v1.0: 5층 1세트 반복 NORMAL·MID_BOSS·REST·BOSS · 테마 4종 로테이션 · 16×16×8 자동 생성 아레나 · 로비 탑 독서대 GUI(솔로/파티 · 1층/체크포인트) · 입장권·부활 티켓(PDC) · 일일 2회 · 체크포인트 · KeepInventory 사망→SPECTATOR 관전→쉼터 티켓 부활 · WIPE/LEAVE/ABORT/SHUTDOWN 복구 · 탑 XP 예외 · 커스텀 이벤트 4종)**, **0.9.1의 농사 퀘스트·괭이 우클릭 수확 패치(맨손·아무 도구 수확도 일일 `농사` 퀘스트 집계 · 괭이 우클릭 1칸 수확 · Shift+우클릭 3×3 범위 수확)**, 그리고 **0.9.2의 무한의 탑 사망 리스폰 복귀 버그 수정(사망 화면 참가자를 `pendingReturns`에 확실히 등록 → `PlayerRespawnEvent`·`onParticipantRespawn`에서 로비 복귀 보장 · 탑 방 내부 복귀 좌표는 기본 로비로 폴백)** 입니다.
@@ -12,8 +12,9 @@
 
 버전별 상세 패치 요약·config 변경 키·마이그레이션·자동 검증 결과는 [`roy-rpg/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다. (`config.yml` 변경 키 이력도 그곳 부록에 있습니다.)
 
-- **현재 버전**: `0.15.1` — **정예(ELITE) 발광 기본 OFF** (`special.elite.visual.glowing: true → false` — 지하·벽 뒤 정예가 벽을 뚫고 금색 발광하지 않게 · `elite_crest` 투구는 유지 · 기존 디스플레이 네임으로만 표시 · 켜면 기존 GOLD 발광+`royrpg_elite_gold` 팀 동작) · `config-version 25`(0.15.0 config는 `config-v0.15.0.bak.yml` 자동 백업).
-- **이전 버전**: `0.15.0` — 전설 방어구 4세트(염화·거신·뇌신·설원 × 투구·흉갑·레깅스·부츠 = 16종) · 단일 부위 스펙 네더라이트와 동일(방어력 3/8/6/3 · 강인함 3.0) · 바닐라 공식 `equippable` 컴포넌트(`asset_id roymc:{set}`) · PDC `roymc:armor_set`/`armor_slot` · 다이아 방어구 인챈트 100% 승계 제작(파편 4 + 보스 재료 1 · `/royrpg armor` · 대장장이 NPC 47 · OP 테스트 46) · 2/3/4세트 효과(4세트 풀셋 오라 파티클) · `EgoRewardApi.createLegendaryArmor` · `config-version 24`.
+- **현재 버전**: `0.15.2` — **비전투 모닥불 휴식 회복(`campfire-rest.*`)** — 전투 태세(스킬 모드 F 체인) OFF + 최근 10초 공격·피격 없음(투사체 발사자 포함) + 반경 5블록(수직 ±2) 안 **불이 켜진 모닥불**(`CAMPFIRE`·`SOUL_CAMPFIRE` · `isLit()`)일 때 40틱(2초)마다 **+1.0 HP** 회복 · 영혼 모닥불 배율(`soul-campfire-multiplier 1.0`) · 머리 위 `Particle.HEART` 1개 + 액션바(`messages.campfire-rest-actionbar`) · `config-version 26`(0.15.1 config는 `config-v0.15.1.bak.yml` 자동 백업).
+- **이전 버전**: `0.15.1` — 정예(ELITE) 발광 기본 OFF(`special.elite.visual.glowing: true → false` — 지하·벽 뒤 정예가 벽을 뚫고 금색 발광하지 않게 · `elite_crest` 투구는 유지 · 기존 디스플레이 네임으로만 표시 · 켜면 기존 GOLD 발광+`royrpg_elite_gold` 팀 동작) · `config-version 25`(0.15.0 config는 `config-v0.15.0.bak.yml` 자동 백업).
+- **더 이전 버전**: `0.15.0` — 전설 방어구 4세트(염화·거신·뇌신·설원 × 투구·흉갑·레깅스·부츠 = 16종) · 단일 부위 스펙 네더라이트와 동일(방어력 3/8/6/3 · 강인함 3.0) · 바닐라 공식 `equippable` 컴포넌트(`asset_id roymc:{set}`) · PDC `roymc:armor_set`/`armor_slot` · 다이아 방어구 인챈트 100% 승계 제작(파편 4 + 보스 재료 1 · `/royrpg armor` · 대장장이 NPC 47 · OP 테스트 46) · 2/3/4세트 효과(4세트 풀셋 오라 파티클) · `EgoRewardApi.createLegendaryArmor` · `config-version 24`.
 - **더 이전 버전**: `0.14.4` — 0.14.4 요약(① **낮 햇빛 화상 면역**: 웨이브 몹 `EntityCombustEvent` 취소 + `Zombie`/`AbstractSkeleton`/`Phantom` `setShouldBurnInDay(false)` ② **나팔 위치 이탈 회복(리쉬)**: `wave.leash.{enabled:true, max-distance:48.0, heal-percent-per-second:5.0}` — 시작 위치 48블록 이상 이탈 시 초당 최대 체력 5% 서서히 회복(지형 변경·텔레포트 없음) ③ **뿔피리 드랍 하향**: `elite-horn-chance 0.20→0.05` · `boss-horn-chance 1.0→0.30` ④ **웨이브 전용 파티 난이도 배율**: `wave.party-hp-multiplier`(1:1.0·2:1.5·3:2.0·4:2.5) · `wave.party-atk-multiplier`(1:1.0·2:1.1·3:1.2·4:1.3) — 참가자 수로 계산해 몹 체력·공격력에 적용 + 시작 메시지 `난이도 HP ×N / 공격 ×N` ⑤ **`/royrpg test` 보스 테스트 36칸** + RoyMob 0.3.0 **진(眞) 보스 4종 소환 버튼** ⑥ **`EgoRewardApi` 서비스 등록** — RoyMob 0.3.0 진 보스 확정 0강 에고 무기 · 일반 보스 각성석 생성 지원 · `config-version 23` · 0.14.3 config는 `config-v0.14.3.bak.yml` 백업)은 [`CHANGELOG.md`의 0.14.4 절](CHANGELOG.md)을 참고하세요.
 - `0.14.3` — XP 보스바 ↔ RoyMob 보스바 충돌 해소 · 정예 ELITE 외형(`elite_crest` + GOLD 발광) · 정예 귀환 주문서 확률 드랍 0.15 · `config-version 22`.
 
@@ -88,11 +89,11 @@
 ```bash
 # 저장소 루트(RoyMC)에서
 ./gradlew clean build            # roy-core + roy-rpg
-# 결과: roy-core/build/libs/RoyCore-1.7.6.jar, roy-rpg/build/libs/RoyRPG-0.15.1.jar, roy-mob/build/libs/RoyMob-0.3.1.jar (0.15.1 softdepend)
+# 결과: roy-core/build/libs/RoyCore-1.7.6.jar, roy-rpg/build/libs/RoyRPG-0.15.2.jar, roy-mob/build/libs/RoyMob-0.3.1.jar (0.15.2 softdepend)
 ```
 
 - 요구: **JDK 25**, Paper **26.3** (build 278 검증), `RoyCore 1.7.2+` 동반 설치(`plugin.yml` `depend: [RoyCore]` · `softdepend: [RoyMob]`).
-- 서버 `plugins/`에 `RoyCore-1.7.6.jar` + `RoyRPG-0.15.1.jar`(+ 선택 `RoyMob-0.3.1.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
+- 서버 `plugins/`에 `RoyCore-1.7.6.jar` + `RoyRPG-0.15.2.jar`(+ 선택 `RoyMob-0.3.1.jar`)를 함께 넣고 재시작합니다. **RoyMob 미설치 시**: 무한의 탑 5층 단위 BOSS 층은 기존 바닐라 보스로 폴백하고(세션 보스 ID 없음), 새 각성석·전용 재료·선택 교환권 보상은 지급되지 않으며, OP 테스트 패널 44번 버튼은 설치 안내만 표시합니다.
 - `roy-core/src/main/resources/config.yml`의 `attendance.shop.skill_book_example`은 `enabled: true`, `cost: 100`으로 기본 제공됩니다. **기존 서버**는 `plugins/RoyCore/config.yml`에서 해당 항목의 `enabled`를 `true`로 바꾸고 `action: "royrpg:skill_book"`을 유지하면 됩니다(이 상점에서 지급되는 북은 0.2.0부터 `ENCHANTED_BOOK` 아이콘).
 
 ---
@@ -127,10 +128,16 @@
 
 ---
 
-## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 24`)
+## 4. config 핵심 키 (`roy-rpg/config.yml`, `config-version: 26`)
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
+| **`campfire-rest.enabled`** | `true` | **0.15.2** 비전투 모닥불 휴식 회복 마스터 스위치(false면 회복 없음) |
+| **`campfire-rest.heal-interval-ticks`** | `40` | **0.15.2** 회복 판정 주기(틱 · 40틱 = 2초 · 1~1200) |
+| **`campfire-rest.combat-cooldown-seconds`** | `10` | **0.15.2** 공격·피격(투사체 발사자 포함) 후 회복 재개까지 쿨다운(초 · 0~600) |
+| **`campfire-rest.radius`** | `5` | **0.15.2** 불 켜진 모닥불 인식 반경(수평 블록 · 수직은 ±2블록 고정 · 1~32) |
+| **`campfire-rest.heal-amount`** | `1.0` | **0.15.2** 1회 회복량(HP · 1.0 HP = 반 하트 · 0~100 · 최대 체력 상한) |
+| **`campfire-rest.soul-campfire-multiplier`** | `1.0` | **0.15.2** 영혼 모닥불(`SOUL_CAMPFIRE`) 회복 배율(`heal × 배율` · 0~100) |
 | **`armor.enabled`** | `true` | **0.15.0** 전설 방어구 4세트 시스템 마스터 스위치(false → 세트 효과·오라·제작·드랍 모두 OFF) |
 | **`armor.set-check.interval-ticks`** | `10` | **0.15.0** 세트 효과 주기 검사 간격(틱 · 1~200 · 장비 변경은 `PlayerArmorChangeEvent` 로 즉시 갱신) |
 | **`armor.aura.enabled` / `armor.aura.interval-ticks`** | `true` / `12` | **0.15.0** 4세트 풀셋 전용 오라 파티클 ON/OFF · 주기(틱) — flame `FLAME`+`DUST #FF4500` · earth `DUST #D6B25E`+먼지 · storm `ELECTRIC_SPARK`+`DUST #7CE8FF` · frost `SNOWFLAKE`+`END_ROD` |
@@ -296,6 +303,14 @@
 ---
 
 ## 7. 인게임 수동 테스트 체크리스트 (핵심)
+
+### 0.15.2 비전투 모닥불 휴식 회복 (`campfire-rest`)
+- [ ] 불 켜진 모닥불(일반 또는 영혼) **5블록 안(위아래 ±2블록)**에 서서 체력을 깎고 스킬 모드 OFF 상태로 기다리면 **2초마다 반 하트(+1.0 HP)**씩 차오르고 머리 위에 하트 파티클 1개 + 액션바 `🔥 모닥불의 온기로 체력이 회복되고 있습니다.`가 뜨는지
+- [ ] 모닥불이 **꺼져 있거나** 5블록 밖(또는 위아래 3블록 이상)이면 회복되지 않는지 · 꺼진 모닥불을 다시 붙이거나 안으로 들어오면 바로 다시 회복되는지
+- [ ] **스킬 모드(Shift+F 두 번 = 전투 태세) ON**이면 모닥불 옆에서도 회복되지 않고, OFF로 되돌리면 다시 회복되는지
+- [ ] 몬스터를 때리거나(활·석궁·삼지창 등 **투사체 발사 포함**) 몬스터에게 맞은 직후 **10초 동안**은 회복되지 않고 10초가 지나면 다시 회복되는지
+- [ ] **영혼 모닥불**에서도 회복되고 `campfire-rest.soul-campfire-multiplier: 2.0`으로 바꾸면 회복량이 2배(+2.0 HP)가 되는지 · 체력이 가득 차면 더 회복하지 않는지
+- [ ] `campfire-rest.enabled: false`로 바꾸고 `/royrpg reload`하면 회복되지 않는지 · 업데이트 후 기동 로그 `모닥불휴식=ON(40틱/+1.0HP/반경5.0)` · `config-version=26` · 구버전 config는 `config-v0.15.1.bak.yml`로 백업되는지
 
 ### 0.15.1 정예 발광 OFF · 에고 무기 클린 `t1/t2` · 진천 대검
 - [ ] 리소스팩 v2.6.1 적용 후 지하·벽 뒤의 정예(ELITE)가 **금색 발광으로 벽을 뚫고 보이지 않는지** (금빛 `elite_crest` 투구는 그대로 쓰고 있는지 · 이름표 `[정예] …`만 표시)

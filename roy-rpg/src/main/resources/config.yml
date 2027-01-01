@@ -1,5 +1,12 @@
 # ============================================================
-#  RoyRPG 0.15.1 설정 (Paper 26.3 / Java 25)
+#  RoyRPG 0.15.2 설정 (Paper 26.3 / Java 25)
+#  - 0.15.2 변경(기본값): 비전투 모닥불 휴식 회복 (campfire-rest.*)
+#      · 전투 태세(스킬 모드 F 체인) OFF + 최근 공격/피격(투사체 발사자 포함) 없음(combat-cooldown-seconds: 10) +
+#        반경(radius: 5블록 · 수직 ±2블록) 안에 불이 켜진 모닥불(CAMPFIRE·SOUL_CAMPFIRE · isLit) 이 있을 때
+#        heal-interval-ticks(40틱 = 2초)마다 heal-amount(1.0 HP = 반 하트) 회복 · 영혼 모닥불은 soul-campfire-multiplier(1.0) 배율
+#      · 연출: 머리 위 Particle.HEART 1개 + 액션바 messages.campfire-rest-actionbar
+#      · 중단: 스킬 모드 ON · 공격/피격(즉시 10초 쿨다운 갱신) · 모닥불 꺼짐/파괴/반경 이탈 · 최대 체력 도달 · enabled: false
+#      · config-version 25 → 26 (0.15.1 config는 config-v0.15.1.bak.yml로 백업 후 교체 · DB 유지)
 #  - 0.15.1 변경(기본값): 정예(ELITE) 발광 OFF — special.elite.visual.glowing: true → false
 #      · 지하·벽 뒤에 있는 정예가 벽을 뚫고 GOLD 발광하던 문제 해소 (기존 디스플레이 네임으로만 표시 · elite_crest 투구는 그대로 유지)
 #      · 끄고 싶지 않으면 special.elite.visual.glowing: true 로 되돌리면 기존 GOLD 발광+팀(royrpg_elite_gold) 동작 그대로
@@ -178,7 +185,7 @@
 #    0.2.1(config-version 3) → config-v0.2.1.bak.yml / 0.2.0(config-version 2) → config-v0.2.0.bak.yml
 #    0.1.0(config-version 1) → config-v0.1.0.bak.yml
 # ============================================================
-config-version: 25
+config-version: 26
 
 # ------------------------------------------------------------
 # 디버그 로그 (0.10.2)
@@ -1709,6 +1716,26 @@ armor:
     material-cost: 1
 
 # ------------------------------------------------------------
+# 0.15.2 비전투 모닥불 휴식 회복 (campfire-rest)
+#  - 전투 태세(스킬 모드 F 체인)가 아니고, 최근 공격/피격(투사체 발사자 포함)이 없으며,
+#    반경 안에 불이 켜진 모닥불(CAMPFIRE · SOUL_CAMPFIRE · isLit) 이 있을 때만 서서히 체력을 회복합니다.
+#  - 조건이 끊기면(스킬 모드 ON · 공격/피격 · 모닥불 꺼짐/파괴/이탈 · 최대 체력) 다음 판정부터 바로 멈춥니다.
+# ------------------------------------------------------------
+campfire-rest:
+  # 모닥불 휴식 회복 ON/OFF
+  enabled: true
+  # 회복 판정 주기(틱 · 기본 40틱 = 2초 · 1~1200)
+  heal-interval-ticks: 40
+  # 공격/피격 후 회복 재개까지의 쿨다운(초 · 기본 10초 · 0~600)
+  combat-cooldown-seconds: 10
+  # 모닥불 인식 반경(수평 블록 · 기본 5 · 수직은 위아래 ±2블록 고정 · 1~32)
+  radius: 5
+  # 1회 회복량(HP · 기본 1.0 HP = 반 하트 · 0~100)
+  heal-amount: 1.0
+  # 영혼 모닥불(SOUL_CAMPFIRE) 회복 배율 (기본 1.0 · 0~100)
+  soul-campfire-multiplier: 1.0
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # ------------------------------------------------------------
 messages:
@@ -2041,3 +2068,5 @@ messages:
   test-armor-back: "<gray>◀ OP 테스트 패널로 돌아가기</gray>"
   test-armor-close: "<gray>닫기</gray>"
   test-armor-given: "<green>{set} 풀셋({count}부위)을 지급했습니다.</green> <gold>[OP 테스트]</gold>"
+  # ---- 0.15.2 비전투 모닥불 휴식 회복 (campfire-rest) ----
+  campfire-rest-actionbar: "🔥 모닥불의 온기로 체력이 회복되고 있습니다."

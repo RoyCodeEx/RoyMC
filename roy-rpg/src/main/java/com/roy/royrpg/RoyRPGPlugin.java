@@ -48,6 +48,7 @@ import com.roy.royrpg.party.PartyMenu;
 import com.roy.royrpg.party.PartyService;
 import com.roy.royrpg.quest.QuestBoardGui;
 import com.roy.royrpg.quest.QuestService;
+import com.roy.royrpg.rest.CampfireRestService;
 import com.roy.royrpg.scaling.MobScalingService;
 import com.roy.royrpg.settings.PlayerToggleService;
 import com.roy.royrpg.skill.SkillChainService;
@@ -151,6 +152,7 @@ import org.bukkit.scheduler.BukkitTask;
  * config-version 20(0.14.0 → config-v0.14.0.bak.yml).
  * 0.14.2 — 일일 퀘스트 리롤 횟수 1회 → 2회 (quests.daily.reroll-limit 기본 2 · GUI 남은/한도 동적 표시 2/2 → 1/2 → 0/2) ·
  * config-version 21(0.14.1 → config-v0.14.1.bak.yml).
+ * 0.15.2 — 비전투 모닥불 휴식 회복(campfire-rest.* — 전투 태세(스킬 모드) OFF · 최근 10초 공격/피격 없음 · 반경 5블록(수직 ±2) 안 불 켜진 모닥불 · 40틱마다 +1.0 HP · 영혼 모닥불 배율 · HEART 파티클 + 액션바) · config-version 26(0.15.1 → config-v0.15.1.bak.yml).
  * 0.15.1 — 정예(ELITE) 발광 기본 OFF(special.elite.visual.glowing: true → false — 지하 정예가 벽을 뚫고 금색 발광하지 않게 · elite_crest 투구는 유지 · 켜면 기존 GOLD 발광 동작) · config-version 25(0.15.0 → config-v0.15.0.bak.yml).
  * 0.15.0 — 전설 방어구 4세트(염화·거신·뇌신·설원 x 4부위 = 16종 · 다이아 방어구 인챈트 100% 승계 제작 · 에고 파편 4 + 보스 재료 1 ·
  * 2/3/4 세트 효과 · 4세트 풀셋 전용 오라 파티클 · 🛡️ 전설 방어구 공방 GUI(/royrpg armor · 대장장이 NPC 버튼) · OP 테스트 패널 방어구 서브페이지 ·
@@ -160,6 +162,7 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
+     * 0.15.2 config-version 26 (0.15.1의 config-version 25는 config-v0.15.1.bak.yml로 백업 후 교체 — campfire-rest.* 신규 키 · messages.campfire-rest-actionbar · DB 변경 없음).
      * 0.15.1 config-version 25 (0.15.0의 config-version 24는 config-v0.15.0.bak.yml로 백업 후 교체 — special.elite.visual.glowing 기본값 true → false · DB 변경 없음).
      * 0.15.0 config-version 24 (0.14.4의 config-version 23은 config-v0.14.4.bak.yml로 백업 후 교체 — armor.* 신규 키 · armor-* 메시지 · DB 변경 없음).
      * 0.14.4 config-version 23 (0.14.3의 config-version 22는 config-v0.14.3.bak.yml로 백업 후 교체 — wave.leash.* · wave.party-hp-multiplier / party-atk-multiplier · wave.drops.elite-horn-chance 0.05 · boss-horn-chance 0.30 · wave-started 메시지 배율 표시 · DB 변경 없음).
@@ -181,7 +184,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 25;
+    public static final int CURRENT_CONFIG_VERSION = 26;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -239,6 +242,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.15.0: 전설 방어구 4세트 서비스·공방 GUI. */
     private LegendaryArmorService legendaryArmorService;
     private LegendaryArmorGui legendaryArmorGui;
+    /** 0.15.2: 비전투 모닥불 휴식 회복 서비스. */
+    private CampfireRestService campfireRest;
     private com.roy.royrpg.ego.EgoFrostBowService egoFrostBowService;
     private com.roy.royrpg.ego.EgoJincheonService egoJincheonService;
     private BukkitTask cacheCleanupTask;
@@ -343,6 +348,8 @@ public final class RoyRPGPlugin extends JavaPlugin {
         // 0.15.0: 전설 방어구 4세트 — 세트 효과·오라·제작 공방
         legendaryArmorService = new LegendaryArmorService(this);
         legendaryArmorGui = new LegendaryArmorGui(this, legendaryArmorService);
+        // 0.15.2: 비전투 모닥불 휴식 회복 — 불 켜진 모닥불 근처에서 서서히 체력 회복
+        campfireRest = new CampfireRestService(this);
         registerEgoRewardWhenReady();
 
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
@@ -380,6 +387,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(egoSelectGui, this);
         getServer().getPluginManager().registerEvents(new LegendaryArmorListener(this, legendaryArmorService), this);
         getServer().getPluginManager().registerEvents(legendaryArmorGui, this);
+        getServer().getPluginManager().registerEvents(campfireRest, this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(), this);
 
         registerCommand("royrpg", new RoyRpgCommand(this));
@@ -405,6 +413,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
         egoAuraService.start();
         egoFrostBowService.start();
         legendaryArmorService.start();
+        campfireRest.start();
         long cleanupTicks = Math.max(200L, rpgConfig.placedCacheCleanupMillis() / 50L);
         cacheCleanupTask = getServer().getScheduler().runTaskTimer(this, () -> placedBlockCache.cleanup(),
                 cleanupTicks, cleanupTicks);
@@ -442,6 +451,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 + ", 교환권=" + (egoSelectGui != null ? "등록" : "미등록")
                 + ", 전설방어구=" + (legendaryArmorService != null && legendaryArmorService.enabled()
                         ? "ON(4세트x4부위·2/3/4셋·오라=" + (rpgConfig.armorAuraEnabled() ? "ON" : "OFF") + ")" : "OFF")
+                + ", 모닥불휴식=" + (rpgConfig.campfireRestEnabled()
+                        ? "ON(" + rpgConfig.campfireRestHealIntervalTicks() + "틱/+" + rpgConfig.campfireRestHealAmount()
+                                + "HP/반경" + rpgConfig.campfireRestRadius() + ")" : "OFF")
                 + ", config-version=" + getConfig().getInt("config-version", 0)
                 + ", DB=" + (RoyCorePlugin.getInstance().getDatabaseManager().isUsingMemoryFallback() ? "메모리 임시 모드" : "royrpg_ 테이블 준비됨"));
     }
@@ -542,6 +554,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
             }
             if (legendaryArmorService != null) {
                 legendaryArmorService.stop();
+            }
+            if (campfireRest != null) {
+                campfireRest.stop();
+                campfireRest.clearAll();
             }
             if (enchantBooks != null) {
                 AttendanceShop shop = RoyCorePlugin.instanceOrNull() == null ? null
@@ -694,6 +710,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
         if (legendaryArmorService != null) {
             legendaryArmorService.restart();
         }
+        if (campfireRest != null) {
+            campfireRest.restart();
+        }
     }
 
     /**
@@ -737,6 +756,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 22 ? "config-v0.14.3.bak.yml"
                 : version == 23 ? "config-v0.14.4.bak.yml"
                 : version == 24 ? "config-v0.15.0.bak.yml"
+                : version == 25 ? "config-v0.15.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
@@ -804,6 +824,9 @@ public final class RoyRPGPlugin extends JavaPlugin {
             alertService.clearPlayer(id);
             marks.clear(id);
             rootService.release(player);
+            if (campfireRest != null) {
+                campfireRest.clearPlayer(id);
+            }
         }
     }
 
@@ -1023,6 +1046,11 @@ public final class RoyRPGPlugin extends JavaPlugin {
     /** 0.15.0: 🛡️ 전설 방어구 공방 GUI. */
     public LegendaryArmorGui legendaryArmorGui() {
         return legendaryArmorGui;
+    }
+
+    /** 0.15.2: 비전투 모닥불 휴식 회복 서비스. */
+    public CampfireRestService campfireRest() {
+        return campfireRest;
     }
 
     /**

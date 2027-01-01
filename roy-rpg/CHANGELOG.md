@@ -1,3 +1,19 @@
+## 0.15.2 패치 요약 (0.15.1 → 0.15.2 — 비전투 모닥불 휴식 회복 `campfire-rest` · `config-version 26`)
+
+`RoyCore 1.7.6 · RoyVisual 0.2.1 · RoyMob 0.3.1 무변경 · DB 변경 없음` · 리소스팩 무변경.
+
+| 항목 | 내용 |
+|---|---|
+| 신규 `CampfireRestService` | `com.roy.royrpg.rest.CampfireRestService` — 40틱(2초 · `campfire-rest.heal-interval-ticks`) 주기 태스크가 온라인 플레이어마다 `tickPlayer(Player)`로 판정. **발동 조건(모두 충족)**: `campfire-rest.enabled: true` · 생존/온라인(`!isDead()` · `getHealth() > 0`) · 체력 미만(`getHealth() < Attribute.MAX_HEALTH`) · **비전투 태세**(스킬 모드 F 체인 OFF — `SkillChainService.isEnabled(player)` 가 false. `CombatState` 는 스킬 피해 계산용 스레드 로컬 문맥이라 지속 태세가 아니어서 사용하지 않음 · `skills.input-mode: direct` 는 토글이 없어 최근 전투 시각으로만 판정) · **최근 전투 없음**(공격·피격 시각으로부터 `combat-cooldown-seconds` 기본 10초 경과) · **모닥불 근처**(반경 `radius` 기본 5블록 수평 · 수직 ±2블록 고정 안에 `Material.CAMPFIRE`/`SOUL_CAMPFIRE` + `BlockData instanceof Campfire && isLit()` 1개 이상). |
+| 회복 처리 | `heal = campfire-rest.heal-amount`(기본 **1.0 HP = 반 하트**) · 영혼 모닥불(`SOUL_CAMPFIRE`)이면 `heal × soul-campfire-multiplier`(기본 1.0) · `Math.min(maxHealth, health + heal)` 적용(최대 체력 상한). 연출: 플레이어 머리 위(`+2.0`)에 부드러운 `Particle.HEART` **1개** + 액션바 `messages.campfire-rest-actionbar` = `🔥 모닥불의 온기로 체력이 회복되고 있습니다.` |
+| 중단 조건 | 전투 태세(스킬 모드) ON · 공격/피격(`EntityDamageByEntityEvent` MONITOR ignoreCancelled — 공격자·피격자·**투사체 발사자** 플레이어 모두 기록 → 즉시 10초 쿨다운 갱신) · 모닥불 꺼짐/파괴/반경 이탈 · 최대 체력 도달 · `enabled: false`. |
+| 메모리 정리 | `PlayerQuitEvent` + `RoyRPGPlugin.ConnectionListener.onQuit` 에서 플레이어별 마지막 전투 시각 제거 · `onDisable` 에서 `stop()` + `clearAll()`. `reloadRpg()` 에서 주기 태스크 재시작. |
+| 검증 API | `tickPlayer(Player)` · `findLitCampfire(Location)` · `isInCombatCooldown(UUID)` · `isCombatStance(Player)` · `lastCombatAt(UUID)` · `markCombat(UUID)` · `markCombatAt(UUID, long)` · `debugSetLastCombat(UUID, long)` · `clearPlayer(UUID)` · `clearAll()` · `isRunning()` · `healCount()` · `trackedPlayers()` · `CampfireKind`/`CampfireHit` · `RoyRPGPlugin.campfireRest()` · 기동 로그 `모닥불휴식=ON(40틱/+1.0HP/반경5.0)`. |
+| config | **`config-version 25 → 26`** — 0.15.1 config는 **`config-v0.15.1.bak.yml`**로 자동 백업 후 교체 · DB 유지. 새 키: `campfire-rest.enabled: true` · `heal-interval-ticks: 40` · `combat-cooldown-seconds: 10` · `radius: 5` · `heal-amount: 1.0` · `soul-campfire-multiplier: 1.0` · 새 메시지 `messages.campfire-rest-actionbar`. `RpgConfig`: `campfireRestEnabled()` · `campfireRestHealIntervalTicks()` · `campfireRestCombatCooldownMillis()` · `campfireRestRadius()` · `campfireRestHealAmount()` · `campfireRestSoulMultiplier()`. |
+| 검증 | `./gradlew clean build --offline` 성공(`RoyRPG-0.15.2.jar` · 경고·에러 0) · Paper 26.3 build 278 4모듈 동시(RoyCore 1.7.6 · RoyRPG 0.15.2 · RoyVisual 0.2.1 · RoyMob 0.3.1) **`T027Test` 63/63 PASS · 예외 0**(버전·config-version 26 · 기본값 6종 · 액션바 문구 · 서비스 실행·리스너 등록 · 14.0→15.0(+1.0) → 40틱 뒤 15.0→16.0 → 17.0→18.0 반복 · HEART 1개(+2.0 높이)·액션바 · 꺼진 모닥불 `isLit=false` 무회복 → 다시 켜면 재개 · 반경 7.0블록 무회복/경계 5.0 회복 · 수직 ±2 회복/±3 무회복 · 스킬 모드 ON 무회복→OFF 재개 · 공격(플레이어)·피격(플레이어)·투사체 발사자 각각 쿨다운 + 9.9초 차단/10.1초 재개 · `combat-cooldown-seconds 2` 반영 · `PlayerQuitEvent` 정리 · `SOUL_CAMPFIRE` 기본 1.0→배율 2.0(+2.0)·최대 체력 클램프 · `enabled:false` 무회복→복구 재개 · 최대 체력/사망/체력 0 무회복 · 설정 복원·잔여 모닥불 0) · **`T027OldCfg` 12/12 PASS**(0.15.1 config-version 25 SHA-256 `a0058773…` 동일 백업 `config-v0.15.1.bak.yml` · config-version 26 · 새 키·메시지·런타임 접근자 · 기존 0.15.1 `special.elite.*`·0.15.0 `armor.*` 설정 보존). |
+
+---
+
 ## 0.15.1 패치 요약 (0.15.0 → 0.15.1 — 정예(ELITE) 발광 기본 OFF · `elite_crest` 투구 유지 · `config-version 25`)
 
 `RoyCore 1.7.5 · RoyVisual 0.2.1 · RoyMob 0.3.1 무변경 · DB 변경 없음` · 리소스팩 `resourcepack-v2.6.1` 동반 (에고 무기 5종 클린 `t1/t2` + 진천 대검 리셰이프 + `display` 확대).

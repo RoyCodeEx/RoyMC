@@ -1600,4 +1600,39 @@ public final class RpgConfig {
     public int armorCraftMaterialCost() {
         return Math.max(0, Math.min(64, getInt("armor.craft.material-cost", 1)));
     }
+
+    // ------------------------------------------------------------------
+    // 0.15.2 비전투 모닥불 휴식 회복 (campfire-rest.*)
+    // ------------------------------------------------------------------
+
+    /** 모닥불 휴식 회복 시스템 ON/OFF (campfire-rest.enabled, 기본 true). */
+    public boolean campfireRestEnabled() {
+        return getBoolean("campfire-rest.enabled", true);
+    }
+
+    /** 회복 판정 주기(틱) — campfire-rest.heal-interval-ticks (기본 40틱 = 2초 · 1~1200). */
+    public int campfireRestHealIntervalTicks() {
+        return Math.max(1, Math.min(1200, getInt("campfire-rest.heal-interval-ticks", 40)));
+    }
+
+    /** 공격·피격 후 회복 재개까지의 쿨다운(밀리초) — campfire-rest.combat-cooldown-seconds (기본 10초 · 0~600). */
+    public long campfireRestCombatCooldownMillis() {
+        double seconds = Math.max(0.0, Math.min(600.0, getDouble("campfire-rest.combat-cooldown-seconds", 10.0)));
+        return Math.round(seconds * 1000.0);
+    }
+
+    /** 모닥불 인식 반경(수평 블록 · 수직은 ±2 고정) — campfire-rest.radius (기본 5 · 1~32). */
+    public double campfireRestRadius() {
+        return Math.max(1.0, Math.min(32.0, getDouble("campfire-rest.radius", 5.0)));
+    }
+
+    /** 1회 회복량(HP) — campfire-rest.heal-amount (기본 1.0 HP = 반 하트 · 0~100). */
+    public double campfireRestHealAmount() {
+        return Math.max(0.0, Math.min(100.0, getDouble("campfire-rest.heal-amount", 1.0)));
+    }
+
+    /** 영혼 모닥불 회복 배율 — campfire-rest.soul-campfire-multiplier (기본 1.0 · 0~100). */
+    public double campfireRestSoulMultiplier() {
+        return Math.max(0.0, Math.min(100.0, getDouble("campfire-rest.soul-campfire-multiplier", 1.0)));
+    }
 }
