@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.6.1).
+"""RoyMC 리소스팩 PNG 자동 품질 검사 (v2.7.0).
 
 사용법:
     python3 resourcepack/tools/check_textures.py [리소스팩 루트] [--strict-all] [--json]
@@ -34,11 +34,11 @@
                            실루엣 좌우 대칭(>= 90%) · bbox 중심 x 31.5 ± 1.5 · bbox 44~60 ·
                            items/elite_crest.json → models/item/mob/elite_crest.json → textures/item/mob/elite_crest.png ·
                            parent=item/generated · display.head/fixed = 보스 왕관과 동일 표.
-  J. 전설 방어구 4세트 16아이콘 (v2.6.0, 항상 엄격 FAIL) : 64x64 RGBA · 반투명 0% · 연결 성분 1(부츠는 좌우 짝 2) ·
+  J. 전설 방어구 4세트 16아이콘 (v2.6.0 검사 · v2.7.0 하이판타지 아이콘도 동일 기준, 항상 엄격 FAIL) : 64x64 RGBA · 반투명 0% · 연결 성분 1(부츠는 좌우 짝 2) ·
                            구멍 0 · 좌우 대칭(>= 90%) · bbox 중심 x 31.5 ± 1.5 · bbox 44~60 · 평균 밝기 >= 72 ·
                            textures/item/armor/{set}_{slot}.png → items/{set}_{slot}.json → models/item/armor/{set}_{slot}.json
                            (parent=item/generated, layer0=roymc:item/armor/{set}_{slot})
-  K. 전설 방어구 착용 레이어 8장 + equipment 4개 (v2.6.0, 항상 엄격 FAIL) :
+  K. 전설 방어구 착용 레이어 8장 + equipment 4개 (v2.6.0 검사 · v2.7.0 레이어도 동일 기준, 항상 엄격 FAIL) :
                            textures/entity/equipment/humanoid/{set}.png · humanoid_leggings/{set}.png — 64x32 RGBA · 반투명 0% ·
                            equipment/{set}.json — layers.humanoid[0].texture = layers.humanoid_leggings[0].texture = "roymc:{set}".
 """
