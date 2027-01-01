@@ -47,6 +47,42 @@ export JAVA_HOME=/path/to/jdk-25
 
 의존 순서: `RoyCore` → `RoyRPG`(`depend: [RoyCore]`, `softdepend: [RoyMob]`) → `RoyVisual`(`depend: [RoyCore]` + `softdepend: [RoyRPG]`) · `RoyMob`(`softdepend: [RoyCore, RoyRPG, RoyVisual]` — RoyCore 없이도 단독 기동). `RoyRPG` 없이도 `RoyVisual`의 계절 파티클은 단독 동작하고, `RoyMob` 미설치 시에도 `RoyRPG`는 그대로 동작합니다.
 
+### 자동 배포 (`deploy.sh`)
+
+`build.sh`로 빌드한 `RoyCore`·`RoyRPG`·`RoyVisual`·`RoyMob` jar와 최신 리소스팩(`resourcepack-v*` GitHub Release)을 서버 `plugins/`·`ResourcePackManager/mixer/`로 **직전 버전 1개만 백업하면서** 자동 복사합니다(서버에서 한 번에 실행하는 원클릭 배포).
+
+1. **환경 지정** — `.env`(저장소 루트, 권장) 또는 shell/profile 환경변수. 이미 shell/profile에 설정된 값이 `.env`보다 우선합니다.
+   ```bash
+   cp .env.example .env        # MC_PLUGINS_DIR=/srv/minecraft/plugins 만 채워도 동작 (.env 는 .gitignore 대상)
+   # 또는
+   export MC_PLUGINS_DIR=/srv/minecraft/plugins
+   ```
+2. **실행** — 저장소 루트에서
+   ```bash
+   ./deploy.sh                 # ./build.sh 실행 → 리소스팩 다운로드·검증 → 백업 → jar·리소스팩 교체
+   ./deploy.sh --no-build      # 이미 빌드된 jar 로 백업·교체만
+   ./deploy.sh --dry-run       # 파일을 바꾸지 않고 예정 작업만 출력
+   ./build.sh --deploy         # 빌드 후 deploy.sh --no-build 자동 실행
+   ```
+3. **서버 재시작** — 새 jar와 리소스팩은 재시작 후 반영됩니다.
+
+| 변수 (`.env` / 환경변수) | CLI 옵션 | 기본값 | 설명 |
+|---|---|---|---|
+| `MC_PLUGINS_DIR` (필수) | — | — | Paper 서버 `plugins/` 절대경로. 없으면 안내 메시지와 함께 종료(코드 1) |
+| `MC_MIXER_DIR` | — | `${MC_PLUGINS_DIR}/ResourcePackManager/mixer` | 리소스팩 zip 저장 폴더(없으면 생성) |
+| `MC_BACKUP_DIR` | — | `${MC_PLUGINS_DIR}/backup_roymc` | 직전 버전 1개만 보관하는 백업 폴더 |
+| `ROYM_RP_TAG` | `--tag <tag>` | 비움 → 최신 `resourcepack-v*` 자동 조회 | 리소스팩 릴리스 태그 고정(예: `resourcepack-v2.7.0`, `v2.7.0` 도 가능). 자동 조회는 draft/prerelease 제외, 자산 `roymc-resourcepack-*.zip` |
+| `SKIP_BUILD` | `--no-build` | `0` | `1`/옵션이면 `./build.sh` 생략 |
+| `SKIP_RP` | `--no-rp` | `0` | `1`/옵션이면 리소스팩 다운로드·교체 생략 |
+| `DRY_RUN` | `--dry-run` | `0` | `1`/옵션이면 이동·복사·삭제 없이 예정 작업만 출력 |
+| — | `-h`, `--help` | — | 사용법 출력 |
+
+**백업 1세대 규칙**: 배포할 때마다 `MC_PLUGINS_DIR`의 기존 `[Rr]oy*.jar`와 `MC_MIXER_DIR`의 `roymc-resourcepack-*.zip`을 `MC_BACKUP_DIR`로 **이동**하고 새 파일을 복사합니다. 백업 폴더의 이전 세대 백업(`[Rr]oy*.jar`·`roymc-resourcepack-*.zip`)은 먼저 비우므로 항상 **직전 버전 1개**만 남습니다 — 예: `1.7.5`→`1.7.6` 배포 뒤 백업에는 `1.7.5`만, 이어 `1.7.7` 배포 뒤에는 `1.7.6`만(버전명이 달라도 구버전 파일은 백업으로 옮겨지고 `plugins/`에는 새 버전만 남음).
+
+**안전 순서**: ① `./build.sh` 실패 시 즉시 중단(기존 파일 무변경) ② 리소스팩을 임시 파일로 먼저 `curl` 다운로드 → 크기 > 0 · zip 시그니처 · zip 무결성(python3 `zipfile` 또는 `unzip -t`, `pack.mcmeta` 포함) 검증, 실패 시 기존 파일 무변경 중단 ③ 새 jar·리소스팩을 임시 이름(`.*.deploy-tmp.<pid>`)으로 먼저 복사(스테이징) ④ 그제서야 기존 파일을 백업 폴더로 이동하고 스테이징 파일을 최종 이름으로 rename. 릴리스 조회는 `python3` → `jq` → `awk` 폴백 순으로 동작합니다. 마지막에 복사된 jar 목록·백업된 직전 jar/zip 목록·리소스팩 태그/파일명/용량/SHA-1·재시작 안내를 출력합니다.
+
+**되돌리기**: `MC_BACKUP_DIR`의 파일을 `MC_PLUGINS_DIR`(리소스팩 zip은 `MC_MIXER_DIR`)로 복사한 뒤 서버를 재시작합니다.
+
 ## 모듈 구조
 
 ```text
@@ -54,7 +90,9 @@ RoyMC/
 ├─ settings.gradle.kts        # include("roy-core", "roy-rpg", "roy-visual", "roy-mob")
 ├─ build.gradle.kts           # subprojects 공통: Java 25 툴체인 · UTF-8 · mavenCentral/PaperMC 저장소
 ├─ gradlew / gradlew.bat, gradle/wrapper/   # Gradle 9.8.1 Wrapper
-├─ build.sh / build.bat       # 한 번에 빌드 (build.bat은 dist\ 복사)
+├─ build.sh / build.bat       # 한 번에 빌드 (build.bat은 dist\ 복사 · build.sh --deploy 로 빌드 후 자동 배포)
+├─ deploy.sh                  # 원클릭 배포 — build.sh 실행 → 리소스팩 다운로드·검증 → 직전 버전 1개 백업 → plugins/·mixer 교체
+├─ .env.example               # deploy.sh 환경변수 예시 (cp .env.example .env 후 MC_PLUGINS_DIR 지정)
 ├─ README.md                  # 이 문서 (현재 버전·빠른 시작·명령어 요약)
 ├─ CHANGELOG.md               # 전체 버전별 변경 이력 (최신순)
 ├─ resourcepack/              # 리소스팩 소스 (v2.7.0 · tools/check_textures.py · tools/gen_legendary_armor_v270_layers.py · tools/process_armor_icons_v270.py · tools/armor_icons_v270_prompts.md · tools/gen_legendary_armor.py · tools/gen_ego_jincheon_v261.py · tools/gen_elite_crest.py · tools/gen_boss_crowns.py · tools/gen_mob_materials.py · tools/binarize_ego_alpha.py)

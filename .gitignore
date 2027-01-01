@@ -29,4 +29,5 @@ dist/
 # Local secrets / environment
 .env
 .env.*
+!.env.example
 *.local
