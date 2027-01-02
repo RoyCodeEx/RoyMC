@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.roy.royvisual"
-version = "0.2.1"
+version = "0.2.2"
 
 dependencies {
     compileOnly(project(":roy-core"))

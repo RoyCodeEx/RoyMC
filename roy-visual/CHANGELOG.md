@@ -6,6 +6,15 @@
 
 ---
 
+## 3. 0.2.2 — 묘비 추적 개인 전용 방향 홀로그램
+
+RoyCore 1.8.2의 `GraveApi.trackingTarget(UUID)`·`setTrackingHook(Consumer<UUID>)`를 사용해, GUI·명령으로 묘비를 추적하며 **걸어서 이동할 때** 본인 화면에만 보이는 방향 홀로그램을 띄웁니다.
+
+- **`com.roy.royvisual.track.GraveTrackVisualService`** — 5틱(0.25초)마다 추적자별 갱신: 눈앞 `grave-tracking.distance: 4.0`블록(묘비 방향)에 `TextDisplay`(묘비 #id · 거리 m · 8방위) + `ItemDisplay`(ARROW, 묘비 방향으로 회전) · `billboard CENTER`(글자) · `setVisibleByDefault(false)` + `player.showEntity(plugin, entity)`로 **본인 전용** · `setPersistent(false)` + 태그 `roymc_grave_track_visual`(기동 시 잔여 정리).
+- **즉시 제거**: 추적 해제·회수·만료(`setTrackingHook`), 묘비까지 `hide-distance: 5.0`블록 이하 도착, 다른 월드(→ actionbar 폴백), 로그아웃·사망·월드 변경·텔레포트.
+- **config** `grave-tracking.{enabled,interval-ticks,distance,hide-distance,arrow,arrow-scale,text}` · RoyCore `graves.tracker.visual-hologram`·`GraveApi.isEnabled()`도 true일 때만 동작. RoyVisual이 없어도 RoyCore의 actionbar 추적·회수는 정상.
+- **검증**: `T031Test` visual-hologram 14/14 PASS(본인만 표시·위치 4블록 전방·거리/방위 문구·이동 추적·도착/해제/회수/월드/종료 즉시 제거·config OFF) · RoyVisual 없이 `T031NoVisTest` 178/178 PASS.
+
 ## 2. 0.2.1 — 에고 5종 고유 스킬 연출 (색·형태·스킬키 구분)
 
 `EgoVisualListener`(0.2.0)의 에고별 단일 파티클 버스트를 **에고 5종 고유 연출**로 확장했습니다. 이벤트 계약(`RoyEgoSkillEvent.getEgoId()/getSkillKey()/getLevel()/getOrigin()`, `RoyEgoEnhanceEvent.isSuccess()`)은 0.12.2 그대로이며 시그니처 변경이 없습니다. 파티클은 시전자 본인에게만 `player.spawnParticle`로 전송하고, 개인 토글(`/royvisual particles on|low|off` → PDC `royvisual:season_particles`)을 그대로 존중합니다(off 0개 · low 각 count의 1/2 최소 1 · on 전체). `getLevel()`(강화 단계 0~5)이 높을수록 count가 커집니다.

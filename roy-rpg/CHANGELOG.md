@@ -1,3 +1,11 @@
+## 0.15.5 패치 요약 (0.15.4 → 0.15.5 — RoyCore 1.8.2 자체 묘비 연동 훅 · `config-version 28` 유지)
+
+`RoyCore 1.8.2 연동 · RoyVisual 0.2.2 · RoyMob 0.3.1 · DB 변경 없음 · 새 config 키 없음 · 리소스팩 무변경`.
+
+- **`com.roy.royrpg.compat.GraveHook`**(약 40줄 · CozyHook 방식 안전 리플렉션) — `RoyCorePlugin.getGraveApi()` → `registerExclusion("royrpg:tower", TowerService::isParticipant)`(탑 참가 중 사망 묘비 미생성) + `registerTeleportBlocker("royrpg:tower", …)`(탑 참가 중 귀환 주문서 이동 차단). RoyCore 1.8.1 이하/API 없음 → 조용히 건너뜀.
+- `RoyRPGPlugin.onEnable`에서 `TowerService` 생성 직후 `GraveHook.register(towerService::isParticipant)` · 성공 시 로그 1줄.
+- **검증**: `T031Test` 190/190 PASS(GraveHook.available() · 탑 제외 훅 등록 확인) · `T031NoVisTest` 178/178 PASS.
+
 ## 0.15.4 패치 요약 (0.15.3 → 0.15.4 — 아늑함(Cozy) 연동: 모닥불 회복 배율 · 탑 입장 시 외출 보너스 해제 · `config-version 28`)
 
 `RoyCore 1.8.0 연동 · RoyVisual 0.2.1 · RoyMob 0.3.1 무변경 · DB 변경 없음 · 리소스팩 무변경 · 새 config 키 없음`.

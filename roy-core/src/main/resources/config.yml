@@ -1,10 +1,10 @@
 # ============================================================
-#  RoyCore 1.8.1 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.8.2 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
 #  - 시간 관련 값은 서버 시간대와 무관하게 KST(Asia/Seoul) 기준입니다.
-#  - config-version: 16 (구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
+#  - config-version: 17 (구버전 config는 자동 백업 후 새 기본값으로 교체됩니다)
 #    · 1.0.0 → config-v1.0.0.bak.yml / 1.1.0(config-version 2) → config-v1.1.0.bak.yml
 #    · 1.2.0(config-version 3) → config-v1.2.0.bak.yml / 1.2.1(config-version 4) → config-v1.2.1.bak.yml
 #    · 1.2.2(config-version 5) → config-v1.2.2.bak.yml / 1.3.0(config-version 6) → config-v1.3.0.bak.yml
@@ -15,6 +15,16 @@
 #    · 1.7.5(config-version 13) → config-v1.7.5.bak.yml (1.7.6에서 14로 올림)
 #    · 1.7.6(config-version 14) → config-v1.7.6.bak.yml (1.8.0에서 15로 올림)
 #    · 1.8.0(config-version 15) → config-v1.8.0.bak.yml (1.8.1에서 16으로 올림)
+#    · 1.8.1(config-version 16) → config-v1.8.1.bak.yml (1.8.2에서 17로 올림)
+#  - 1.8.2 변경: 자체 묘비 시스템(GravesX 교체) + 출석 상점 「묘비 귀환 주문서」
+#    · roycore_graves · roycore_grave_audit 새 테이블 2개(기존 테이블 변경 0 · roycore_pending_rewards 재사용)
+#    · graves.* 설정: 최대 5기 · 만료 72시간(PENDING_VAULT) · 보호 12시간 → ALL · 가족 대리 회수(PENDING_OWNER)
+#    · 위험 블록 16종 3위치 검사 · 체크포인트 20틱 · 폴백 CHECKPOINT → fixed-fallback → WORLD_SPAWN
+#    · 회수 3단계 체크포인트(LOCKED → PENDING_COMMITTED → CLAIMED) · 회수 직후 3초 무적 · HAND 가드
+#    · 무덤 1기 = 엔티티 3개(BlockDisplay + TextDisplay 3줄 + Interaction) · setPersistent(false)
+#    · actionbar 자동 추적(부활 시 최신 묘비) · 부활 나침반 기본 OFF · 귀환 주문서 20코인 · 슬롯 17
+#    · 귀환 주문서: 우클릭 → 목록 GUI → 이동 성공 시에만 1장 차감 · 새 메시지 grave-* · 권한 roycore.grave.* 5종
+#    · 추적 방향 홀로그램은 RoyVisual 0.2.2가 담당(graves.tracker.visual-hologram 토글 · RoyVisual 없어도 actionbar 추적 정상)
 #  - 1.8.1 변경: 낚시 대어(cm) 기록·깜짝 낚임(fishing.*) + 업적 칭호 GUI(titles.*) — config-version 15 → 16
 #    · 어종 4종(COD 25~120 · SALMON 30~130 · TROPICAL_FISH 5~35 · PUFFERFISH 10~45cm) · 제곱 편향 분포 · 대어 90%↑/전설어 98%↑
 #    · DB roycore_fish_records · roycore_fish_server_records · roycore_player_titles · roycore_active_title (새 테이블 4개만 추가)
@@ -74,7 +84,7 @@
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 16
+config-version: 17
 
 # ------------------------------------------------------------
 # 디버그 로그 (1.5.2)
@@ -645,6 +655,26 @@ attendance:
         glow: true
         custom-model-data: -1
 
+      # 1.8.2: 묘비 귀환 주문서 — 우클릭 → 내 묘비 목록 GUI, 이동 성공 시에만 1장 차감 (slot 17 = 2줄 빈 칸)
+      #  - action grave_return_scroll 처리기는 RoyCore 내부에서 등록 · PDC roycore:grave_return_scroll
+      #  - 묘비 0기 · 전투 중 · 월드 미로드 · 착지 실패 · 손에 없음 → 미차감 (OP 무료 테스트는 기존 규칙대로)
+      grave_return_scroll:
+        enabled: true
+        slot: 17
+        cost: 20
+        action: "grave_return_scroll"
+        amount: 1
+        material: "RECOVERY_COMPASS"
+        display-name: "<gradient:#64748b:#22d3ee><bold>묘비 귀환 주문서</bold></gradient>"
+        lore:
+          - "<gray>우클릭하면 내 묘비 목록을 엽니다.</gray>"
+          - "<gray>묘비를 골라 이동에 성공했을 때만 1장이 소모됩니다.</gray>"
+          - "<dark_gray>묘비가 없거나 이동에 실패하면 소모되지 않습니다.</dark_gray>"
+          - "<yellow>가격: {cost} 코인</yellow>"
+          - "<gray>내 잔액: {balance} 코인</gray>"
+        glow: true
+        custom-model-data: -1
+
       # RoyRPG 0.1.0 연동: 특수 인챈트 북 지급
       #  - action "royrpg:skill_book" 핸들러는 RoyRPG가 등록합니다(20종 중 무작위 1종).
       #  - 1.4.0 가격 100코인: 보통 하루 15~19코인 수준에서 약 5~7일에 1권 (조합 불가 — 상점 구매 전용)
@@ -1108,6 +1138,123 @@ titles:
       icon: NETHERITE_SWORD
 
 # ------------------------------------------------------------
+# 자체 묘비 시스템 (1.8.2 · GravesX 교체)
+#  - 실블록을 세우지 않는다(BlockDisplay·TextDisplay·Interaction 표시 엔티티만 · setPersistent(false))
+#  - 무손실: DB 저장 성공 뒤에만 드랍 비움 / 실패 = 바닐라 유지 / 부족분 = 대기 보관함 / 만료 = 대기 보관함 이관
+#  - GravesX가 활성화되어 있으면 자체 묘비 생성을 무조건 중단합니다(이중 생성 방지 · 공존 플래그 없음)
+# ------------------------------------------------------------
+graves:
+  enabled: true
+  # worlds: 빈 목록 = 전 월드 허용
+  worlds:
+    - "Haven"
+    - "Homestead"
+    - "Frontier"
+  excluded-worlds:
+    - "Arcade"
+    - "Atelier"
+  max-per-player: 5                              # OPEN 상태 기준 · 전 월드 합산
+  expire-hours: 72                               # 만료 후 expire-action(대기 보관함 이관 → 손실 0)
+  expire-action: "PENDING_VAULT"                 # PENDING_VAULT | DELETE (DELETE는 무손실 원칙 위배 · 비권장)
+  expiry-defer-minutes: 60                       # 만료 이관 시 대기 보관함이 가득이면 만료를 이만큼 연기(재시도)
+  overflow-policy: "MOVE_OLDEST_TO_PENDING"      # MOVE_OLDEST_TO_PENDING | VANILLA_DROP | EXPIRE_OLDEST
+  xp-only-grave: true                            # 빈 인벤 + XP만 드랍 → 경험치 전용 묘비(ItemDisplay EXPERIENCE_BOTTLE)
+  # keepInventory=true 월드에서도 '실제로 드랍되는 것'(getDrops·유효 XP)만 묘비로 보관한다.
+  # 절대 플레이어 인벤토리를 읽어 따로 보관하지 않는다(그 순간 복제가 된다). 기본 false 고정 권장.
+  override-keep-inventory: false
+  # override-worlds: override=true일 때만 의미. 빈 목록 = 허용 월드 전체
+  override-worlds: []
+  deny-creative: true
+  deny-spectator: true
+  exempt-permission: "roycore.grave.bypass"
+  claim-radius: 3                                # 우클릭 히트박스가 없을 때 /roycore grave claim 반경
+  claim-cooldown-ms: 500                         # 회수 연타 방지
+  max-blob-bytes: 4194304                        # 4MB — 초과·직렬화 예외는 드랍·XP 무수정(바닐라 드랍)
+  auto-equip-armor: true                         # 갑옷 칸이 비어 있으면 그 칸에 직접 장착(보조손 포함)
+  claim-grace-seconds: 3                         # 회수 직후 무적(공격하면 즉시 해제). 0 = 끔
+  claim-effect:
+    enabled: true                                # 회수 시 꽃 파티클 1회 + 종소리 1회
+    sound: "BLOCK_BELL_USE"
+    particle: "HAPPY_VILLAGER"
+  family:                                        # 가족 대리 회수(대기 없이 가능 · 아이템은 원 소유자 대기 보관함으로)
+    uuids: []                                    # 가족 UUID 목록(비면 권한 roycore.grave.family로만)
+    permission: "roycore.grave.family"
+  other-guest:
+    move-out-of-zone: true                       # 타인 구역 안에서 사망 → 구역 경계 밖 margin 블록으로 이동
+    margin: 2
+  safe-spot:
+    radius: 8
+    max-radius: 16
+    max-candidates: 2000
+    allow-water: true                            # 물이 안 찬 인접 지점이 없을 때만 발밑 고체면 물속 허용
+    nether-roof-y: 127                           # 네더 y>127은 불안전(지붕 위)
+    fallback: "CHECKPOINT"                       # CHECKPOINT | WORLD_SPAWN
+    # fixed-fallback: 월드별 "x,y,z" (예: Frontier: "0,64,0"). 비면 건너뜀
+    fixed-fallback: {}
+    checkpoint-ticks: 20                         # 안전 체크포인트 갱신 주기(1초)
+    checkpoint-history: 60                       # 플레이어당 링 크기(메모리)
+    # hazard-blocks: 발밑(y-1)·발(y)·머리(y+1) 3위치 검사 (위험 블록 16종)
+    hazard-blocks:
+      - "LAVA"
+      - "MAGMA_BLOCK"
+      - "FIRE"
+      - "SOUL_FIRE"
+      - "CAMPFIRE"
+      - "SOUL_CAMPFIRE"
+      - "CACTUS"
+      - "SWEET_BERRY_BUSH"
+      - "POWDER_SNOW"
+      - "WITHER_ROSE"
+      - "COBWEB"
+      - "POINTED_DRIPSTONE"
+      - "LAVA_CAULDRON"
+      - "SCULK_SENSOR"
+      - "SCULK_SHRIEKER"
+      - "DRIPSTONE_BLOCK"
+  protection:
+    owner-only-hours: 12                         # 생성 후 12시간은 소유자(·가족·claim.other)만
+    after-hours: "ALL"                           # OWNER | ALL — 12시간 후 전체 공개
+    allow-other-permission: "roycore.grave.claim.other"
+    other-claim: "PENDING_OWNER"                 # 타인 회수 아이템 → 원 소유자 대기 보관함(권장) | CLAIMER_INVENTORY(비권장)
+  hologram:
+    enabled: true
+    headstone-material: "COBBLESTONE_WALL"       # BlockDisplay 본체 재질
+    xp-only-item: "EXPERIENCE_BOTTLE"            # XP 전용 묘비 ItemDisplay
+    view-range: 0.5                              # TextDisplay 시야(약 32블록)
+    refresh-seconds: 60                          # 남은 시간 갱신 주기(로드된 묘비만)
+    text:                                        # 3줄
+      - "<red><bold>✝ 묘비</bold></red> <white>{owner}</white> <dark_gray>·</dark_gray> <aqua>{remaining}</aqua>"
+      - "<gray>{world} <white>{x}, {y}, {z}</white></gray>"
+      - "<yellow>{stacks}스택 · 경험치 {xp}</yellow> <dark_gray>· 우클릭 회수(Shift 미리보기)</dark_gray>"
+    xp-only-third-line: "<gold>경험치 {xp}만 보관</gold> <dark_gray>· 우클릭 회수</dark_gray>"
+    protected-suffix: " <light_purple>· 소유자 전용</light_purple>"
+  compass:
+    on-respawn: false                            # 임시 나침반(옵션 · 기본 OFF — actionbar 추적이 기본)
+    actionbar-other-world: true
+    give-if-inventory-full: false
+  tracker:
+    actionbar: true                              # 1초 actionbar 추적(기본 UX)
+    auto-track-on-respawn: true                  # 부활 시 최신 OPEN 묘비를 자동 추적 등록
+    particle: false                              # 시선 앞 파티클(소음 최소 · 기본 OFF)
+    visual-hologram: true                        # RoyVisual 0.2.2 개인 전용 추적 방향 홀로그램(없어도 actionbar 정상)
+  return-scroll:                                 # 「묘비 귀환 주문서」 사용 규칙
+    enabled: true
+    cooldown-ms: 1000
+    combat-block: true                           # portal.combat-cooldown-seconds(10초) 전투 차단 공유
+    fallback-landing-radius: 3
+    max-landing-radius: 8
+  pending:
+    max-rows: 128                                # 이관 전 대기 보관함 행 수 소프트 캡(claimPendingRewards 배치와 동일)
+  concurrency:
+    claim-lock-timeout-seconds: 60               # LOCKED 잔존 승격 기준(5분 스윕)
+  storage:
+    purge-claimed-days: 30                       # CLAIMED·MIGRATED·EXPIRED·QUARANTINE 행 정리
+  audit:
+    enabled: true                                # roycore_grave_audit 기록(30일 purge)
+  coexist:
+    detect-gravesx: true                         # GravesX 감지 시 자체 묘비 생성 자동 중단(무조건)
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # {placeholder}는 코드에서 치환됩니다.
 # ------------------------------------------------------------
@@ -1483,3 +1630,89 @@ messages:
   title-revoke-success: "<green>{player}님의 '{title}' 칭호를 회수했습니다.</green>"
   title-revoke-not-owned: "<gray>{player}님은 '{title}' 칭호를 보유하고 있지 않습니다.</gray>"
   title-grant-usage: "<yellow>/roycore title grant|revoke <플레이어> <칭호ID></yellow>"
+  # ---- 1.8.2 자체 묘비 시스템 (grave) ----
+  roycore-help-17: "<yellow>/roycore grave [list|claim [id]|track [latest|id|off]|info]</yellow> <dark_gray>-</dark_gray> <gray>내 묘비 목록·회수·추적 (1.8.2 · 관리자: status/admin/reload)</gray>"
+  grave-usage: "<yellow>/roycore grave [list|claim [id]|track [latest|id|off]|info]</yellow>"
+  grave-admin-usage: "<yellow>/roycore grave admin <recover <id> pending|discard confirm|purge <id> confirm|scan|expire-now <id>></yellow>"
+  grave-disabled: "<red>묘비 기능이 비활성화되어 있습니다.</red> <gray>(graves.enabled: false 또는 GravesX 감지)</gray>"
+  grave-db-error: "<red>묘비 데이터 처리에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
+  grave-info: "<gray>정책: 최대 {max}기 · 만료 {hours}시간 · 보호 {protect}시간 → {after} · 내 묘비 {open}기 · 가장 오래된 것 <yellow>{remaining}</yellow></gray>"
+  grave-status-header: "<gradient:#7f5af0:#2cb67d><bold>묘비 상태</bold></gradient> <gray>(self: {self} · gravesx: {gravesx})</gray>"
+  grave-status-line: "<gray>{label}: <white>{value}</white></gray>"
+  grave-status-quarantine-warn: "<red>격리된 묘비 {count}건 — /roycore grave status</red> <gray>(LOCKED 격리는 일부 지급 후일 수 있어 pending 복구는 당사자 인벤 확인 뒤에만!)</gray>"
+  grave-created: "<red>✝</red> 묘비가 <white>{world} {x}, {y}, {z}</white>에 생겼어요. <gray>/roycore grave</gray> 로 확인"
+  grave-created-xp-only: "<gold>✝</gold> 경험치 {xp}만 담은 묘비가 <white>{world} {x}, {y}, {z}</white>에 생겼어요."
+  grave-created-fallback: "<yellow>✝</yellow> 안전한 자리를 찾지 못해 <white>{world} {x}, {y}, {z}</white>(폴백)에 묘비가 생겼어요."
+  grave-created-moved: "<red>✝</red> 다른 구역을 피해 묘비가 <white>{world} {x}, {y}, {z}</white>에 생겼어요."
+  grave-migrated-oldest: "<gray>묘비가 {max}기라 가장 오래된 묘비 #{old_id}의 내용을 대기 보관함으로 옮겼어요.</gray>"
+  grave-overflow-pending-full: "<red>대기 보관함이 가득 차 새 묘비를 만들지 못했어요. 아이템은 그 자리에 그대로 드랍되었습니다.</red>"
+  grave-protected: "<red>{owner}님의 묘비입니다.</red> <gray>보호 시간이 지나면 회수할 수 있어요. (남은 보호 {hours}시간)</gray>"
+  grave-claim-success: "<green>✝ 묘비를 회수했습니다.</green> <gray>(아이템 {stacks}스택 · 경험치 {xp})</gray>"
+  grave-claim-pending: "<yellow>인벤토리가 부족해 {stacks}스택을 {owner}님의 대기 보관함으로 보냈어요.</yellow> <gray>/attendance claim 으로 수령하세요.</gray>"
+  grave-claim-protected: "<red>아직 보호 중인 묘비입니다.</red> <gray>남은 보호 {hours}시간</gray>"
+  grave-claim-none: "<gray>이미 회수되었거나 만료된 묘비입니다.</gray>"
+  grave-claim-near-none: "<red>반경 {radius}블록 안에 회수할 묘비가 없습니다.</red>"
+  grave-claim-busy: "<red>묘비를 회수하는 중입니다. 잠시 후 다시 시도하세요.</red>"
+  grave-claim-cooldown: "<yellow>너무 빠릅니다. 잠시 후 다시 시도하세요.</yellow>"
+  grave-preview-header: "<aqua>✝ 묘비 #{id} 미리보기</aqua> <gray>· {stacks}스택 · 경험치 {xp} · 남은 {remaining}</gray>"
+  grave-preview-line: "<gray>- <white>{item}</white> <gray>× {amount}</gray>"
+  grave-preview-more: "<gray>… 외 {more}스택</gray>"
+  grave-preview-none: "<gray>표시할 아이템이 없습니다.</gray>"
+  grave-list-title-info: "<dark_aqua><bold>내 묘비</bold></dark_aqua> <gray>· 목록</gray>"
+  grave-list-title-teleport: "<dark_aqua><bold>내 묘비</bold></dark_aqua> <gray>· 이동</gray>"
+  grave-list-empty: "<gray>묘비가 없습니다. 주문서는 소모되지 않았습니다.</gray>"
+  grave-list-item-name: "<red><bold>✝ 묘비 #{id}</bold></red> <white>{owner}</white>"
+  grave-list-lore-location: "<gray>{world} <white>{x}, {y}, {z}</white></gray>"
+  grave-list-lore-created: "<gray>사망 시각: <white>{time}</white></gray>"
+  grave-list-lore-remaining: "<gray>남은 시간: <aqua>{remaining}</aqua></gray>"
+  grave-list-lore-contents: "<yellow>{stacks}스택({items}개) · 경험치 {xp}</yellow>"
+  grave-list-lore-xp-only: "<gold>경험치 {xp} 전용 묘비</gold>"
+  grave-list-lore-protection-owner: "<light_purple>소유자 전용 · 남은 보호 {hours}시간</light_purple>"
+  grave-list-lore-protection-open: "<green>공개</green>"
+  grave-list-lore-usage-info: "<gray>좌클릭: 상세 보기</gray>"
+  grave-list-lore-usage-teleport: "<gray>좌클릭: 이 묘비로 이동 (성공 시 주문서 1장)</gray>"
+  grave-list-button-track: "<aqua>추적</aqua>"
+  grave-list-button-close: "<red>닫기</red>"
+  grave-list-button-refresh: "<yellow>새로고침</yellow>"
+  grave-list-button-back: "<gray>← 뒤로</gray>"
+  grave-detail-title: "<dark_aqua><bold>✝ 묘비 #{id}</bold></dark_aqua> <gray>· 상세</gray>"
+  grave-detail-button-track: "<aqua>추적</aqua>"
+  grave-detail-button-claim: "<green>회수</green>"
+  grave-detail-button-claim-off: "<gray>회수 (반경 {radius}블록 안에서만)</gray>"
+  grave-detail-button-copy: "<white>좌표 복사</white>"
+  grave-detail-button-close: "<red>닫기</red>"
+  grave-detail-lore-back: "<gray>목록으로 돌아갑니다.</gray>"
+  grave-detail-coords: "<gray>묘비 위치: <white>{world} {x}, {y}, {z}</white></gray>"
+  grave-return-success: "<light_purple>묘비로 이동했습니다.</light_purple> <gray>주문서 1장이 소모되었습니다.</gray>"
+  grave-return-fail: "<red>묘비로 이동하지 못했습니다.</red> <gray>주문서는 소모되지 않았습니다.</gray>"
+  grave-return-combat: "<red>전투 중에는 이동할 수 없습니다.</red> <gray>{seconds}초 후 다시 시도하세요.</gray>"
+  grave-return-blocked: "<red>지금은 이동할 수 없습니다.</red> <gray>(탑 참가 중 등)</gray>"
+  grave-return-world-missing: "<red>묘비가 있는 월드를 불러올 수 없습니다.</red>"
+  grave-return-cooldown: "<yellow>잠시 후 다시 시도하세요.</yellow> <gray>({seconds}초)</gray>"
+  grave-return-busy: "<yellow>이동 중입니다…</yellow>"
+  grave-scroll-not-held: "<red>손에 든 묘비 귀환 주문서를 확인하세요.</red> <gray>주문서는 소모되지 않았습니다.</gray>"
+  grave-scroll-name: "<gradient:#64748b:#22d3ee><bold>묘비 귀환 주문서</bold></gradient>"
+  grave-scroll-lore-1: "<gray>우클릭하면 내 묘비 목록을 엽니다.</gray>"
+  grave-scroll-lore-2: "<gray>묘비를 골라 이동에 성공했을 때만 1장이 소모됩니다.</gray>"
+  grave-scroll-lore-3: "<dark_gray>묘비가 없거나 이동에 실패하면 소모되지 않습니다.</dark_gray>"
+  grave-compass-given: "<aqua>묘비를 가리키는 나침반을 받았습니다.</aqua>"
+  grave-compass-inventory-full: "<yellow>인벤토리가 가득 차 묘비 나침반을 지급하지 못했습니다.</yellow>"
+  grave-compass-removed: "<gray>묘비 나침반을 정리했습니다.</gray>"
+  grave-compass-other-world: "<gray>묘비는 {world} {x}, {y}, {z}에 있습니다. (다른 월드)</gray>"
+  grave-track-set: "<aqua>묘비 #{id} 추적을 시작합니다.</aqua> <gray>(남은 {remaining})</gray>"
+  grave-track-off: "<gray>묘비 추적을 해제했습니다.</gray>"
+  grave-track-none: "<gray>추적 중인 묘비가 없습니다.</gray>"
+  grave-track-actionbar: "<red>✝</red> 묘비 #{id} · <yellow>{distance}m</yellow> <gray>(↑{up} ↓{down} · {direction})</gray> · 남은 {remaining}"
+  grave-track-actionbar-other-world: "<gray>묘비는 {world} {x}, {y}, {z} (다른 월드) · 남은 {remaining}</gray>"
+  grave-expired-pending: "<gray>[Grave] 묘비 #{id} 만료 — 대기 보관함으로 옮겼습니다.</gray>"
+  grave-expired-deferred: "<gray>[Grave] 묘비 #{id} 만료 연기 — 대기 보관함이 가득 차 {minutes}분 뒤 다시 시도합니다.</gray>"
+  grave-expired-deleted: "<gray>[Grave] 묘비 #{id} 만료 — 삭제되었습니다.</gray>"
+  grave-join-summary: "<gold>✝</gold> 묘비 {count}개가 기다리고 있어요. 가장 오래된 것 <yellow>{remaining}</yellow>"
+  grave-coexist-disabled: "<red>GravesX가 활성화되어 있어 자체 묘비 생성을 중단합니다.</red> <gray>(이중 생성 방지)</gray>"
+  grave-admin-recovered: "<green>묘비 #{id}를 소유자 대기 보관함으로 복구했습니다.</green> <gray>({stacks}스택)</gray>"
+  grave-admin-discarded: "<green>묘비 #{id}를 폐기 처리했습니다.</green> <gray>(blob은 감사용으로 유지)</gray>"
+  grave-admin-purged: "<green>묘비 #{id} 행을 삭제했습니다.</green>"
+  grave-admin-not-found: "<red>묘비 #{id}를 찾을 수 없거나 격리 상태가 아닙니다.</red>"
+  grave-admin-need-confirm: "<yellow>확인 단계가 필요합니다:</yellow> <white>{command}</white> <gray>— 격리 묘비는 일부 지급 후일 수 있으니 당사자 인벤을 먼저 확인하세요.</gray>"
+  grave-reload-done: "<green>묘비 설정을 다시 불러왔습니다.</green>"
+  attendance-pending-remaining: "<yellow>대기 보관함에 아직 {count}건이 남아 있습니다.</yellow> <gray>/attendance claim 으로 수령하세요.</gray>"

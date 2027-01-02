@@ -383,7 +383,55 @@ public final class DatabaseManager {
                 uuid TEXT PRIMARY KEY,
                 title_id TEXT NOT NULL
             )
+            """,
+            // 1.8.2: 자체 묘비 시스템 — 묘비 1기 = 1행(실블록 0 · DB-first). 기존 테이블 변경 없음.
             """
+            CREATE TABLE IF NOT EXISTS roycore_graves (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_uuid    TEXT    NOT NULL,
+                owner_name    TEXT    NOT NULL,
+                world         TEXT    NOT NULL,
+                death_x       REAL    NOT NULL,
+                death_y       REAL    NOT NULL,
+                death_z       REAL    NOT NULL,
+                x             INTEGER NOT NULL,
+                y             INTEGER NOT NULL,
+                z             INTEGER NOT NULL,
+                chunk_x       INTEGER NOT NULL,
+                chunk_z       INTEGER NOT NULL,
+                items_blob    BLOB    NOT NULL,
+                blob_bytes    INTEGER NOT NULL DEFAULT 0,
+                item_count    INTEGER NOT NULL DEFAULT 0,
+                xp            INTEGER NOT NULL DEFAULT 0,
+                state         TEXT    NOT NULL DEFAULT 'OPEN',
+                claim_phase   TEXT,
+                fallback      INTEGER NOT NULL DEFAULT 0,
+                cause         TEXT,
+                note          TEXT,
+                created_at    INTEGER NOT NULL,
+                expires_at    INTEGER NOT NULL,
+                claimed_at    INTEGER,
+                claimed_by    TEXT,
+                updated_at    INTEGER NOT NULL DEFAULT 0
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_roycore_graves_owner   ON roycore_graves(owner_uuid, state, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_roycore_graves_exp     ON roycore_graves(state, expires_at)",
+            "CREATE INDEX IF NOT EXISTS idx_roycore_graves_chunk   ON roycore_graves(world, chunk_x, chunk_z, state)",
+            "CREATE INDEX IF NOT EXISTS idx_roycore_graves_claim   ON roycore_graves(state, claim_phase)",
+            // 1.8.2: 묘비 감사 로그(30일 purge)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_grave_audit (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                grave_id   INTEGER,
+                action     TEXT NOT NULL,
+                actor_uuid TEXT,
+                actor_name TEXT,
+                at         INTEGER NOT NULL,
+                detail     TEXT
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_roycore_grave_audit_at ON roycore_grave_audit(at)"
     };
 
     private final RoyCorePlugin plugin;

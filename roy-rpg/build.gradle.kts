@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.roy.royrpg"
-version = "0.15.4"
+version = "0.15.5"
 
 dependencies {
     compileOnly(project(":roy-core"))

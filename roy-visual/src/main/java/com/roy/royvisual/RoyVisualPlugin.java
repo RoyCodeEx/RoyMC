@@ -25,6 +25,8 @@ public class RoyVisualPlugin extends JavaPlugin {
 
     private NamespacedKey toggleKey;
     private Season forcedSeason = null;
+    // 0.2.2: RoyCore 1.8.2 묘비 추적 — 개인 전용 방향 홀로그램(본인 화면에만 보이는 TextDisplay+ARROW)
+    private com.roy.royvisual.track.GraveTrackVisualService graveTrackVisual;
 
     enum Season {
         SPRING("봄"), SUMMER("여름"), AUTUMN("가을"), WINTER("겨울");
@@ -47,7 +49,24 @@ public class RoyVisualPlugin extends JavaPlugin {
             Bukkit.getPluginManager().registerEvents(new com.roy.royvisual.ego.EgoVisualListener(this::effectToggle), this);
             getLogger().info("RoyVisual Ego 연출 활성화");
         }
+        // 0.2.2 — RoyCore 1.8.2 묘비 추적: 개인 전용 방향 홀로그램 (RoyRPG 없이도 RoyCore만 있으면 동작)
+        graveTrackVisual = new com.roy.royvisual.track.GraveTrackVisualService(this);
+        Bukkit.getPluginManager().registerEvents(graveTrackVisual, this);
+        graveTrackVisual.start();
         getLogger().info("RoyVisual 계절 파티클 활성화");
+    }
+
+    @Override
+    public void onDisable() {
+        if (graveTrackVisual != null) {
+            graveTrackVisual.stop();
+            graveTrackVisual = null;
+        }
+    }
+
+    /** 0.2.2: 묘비 추적 홀로그램 서비스(테스트·진단용). */
+    public com.roy.royvisual.track.GraveTrackVisualService graveTrackVisual() {
+        return graveTrackVisual;
     }
 
     /** 개인 연출 토글: 0 끄기, 1 켜기, 2 줄이기 */

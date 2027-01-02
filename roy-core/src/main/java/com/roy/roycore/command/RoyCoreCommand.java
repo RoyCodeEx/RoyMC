@@ -4,6 +4,10 @@ import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.cozy.CozyService;
 import com.roy.roycore.fish.FishService;
 import com.roy.roycore.fish.FishSpecies;
+import com.roy.roycore.grave.GraveConfig;
+import com.roy.roycore.grave.GraveListGui;
+import com.roy.roycore.grave.GraveRecord;
+import com.roy.roycore.grave.GraveService;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.TownPortalService;
 import com.roy.roycore.shop.ShopBlockService;
@@ -91,6 +95,11 @@ public final class RoyCoreCommand implements TabExecutor {
         // 1.8.1: /roycore title — 업적 칭호 GUI(roycore.title.use) + OP grant/revoke(roycore.admin)
         if (args.length > 0 && args[0].equalsIgnoreCase("title")) {
             handleTitle(sender, args);
+            return true;
+        }
+        // 1.8.2: /roycore grave — 내 묘비 목록·회수·추적·정보(roycore.grave.use) + 관리자(status/admin/reload)
+        if (args.length > 0 && args[0].equalsIgnoreCase("grave")) {
+            handleGrave(sender, args);
             return true;
         }
         if (!sender.hasPermission("roycore.admin")) {
@@ -1582,6 +1591,308 @@ public final class RoyCoreCommand implements TabExecutor {
         return vaults.count() + "곳";
     }
 
+    // ------------------------------------------------------------------
+    // grave (1.8.2 자체 묘비 — roycore.grave.use · 관리자 서브커맨드만 roycore.grave.admin)
+    // ------------------------------------------------------------------
+
+    private boolean requireGraveUse(Player player) {
+        if (!player.hasPermission("roycore.grave.use")) {
+            plugin.configManager().send(player, "no-permission", Map.of());
+            return false;
+        }
+        return true;
+    }
+
+    private void openGraveList(Player player, GraveService graves) {
+        if (!graves.isEnabled()) {
+            plugin.configManager().send(player, "grave-disabled", Map.of());
+            return;
+        }
+        graves.gui().open(player, GraveListGui.Mode.INFO);
+    }
+
+    private static long parseGraveId(String raw) {
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (RuntimeException ex) {
+            return -1L;
+        }
+    }
+
+    private void handleGrave(CommandSender sender, String[] args) {
+        GraveService graves = plugin.getGraveService();
+        if (graves == null) {
+            plugin.configManager().send(sender, "grave-db-error", Map.of());
+            return;
+        }
+        if (args.length < 2) {
+            if (!(sender instanceof Player player)) {
+                plugin.configManager().send(sender, "grave-usage", Map.of());
+                return;
+            }
+            if (!requireGraveUse(player)) {
+                return;
+            }
+            openGraveList(player, graves);
+            return;
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "help" -> plugin.configManager().send(sender, "roycore-help-17", Map.of());
+            case "list" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (requireGraveUse(player)) {
+                    openGraveList(player, graves);
+                }
+            }
+            case "claim" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (requireGraveUse(player)) {
+                    handleGraveClaim(player, graves, args.length >= 3 ? args[2] : null);
+                }
+            }
+            case "track" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (requireGraveUse(player)) {
+                    handleGraveTrack(player, graves, args.length >= 3 ? args[2] : "latest");
+                }
+            }
+            case "info" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!requireGraveUse(player)) {
+                    return;
+                }
+                List<GraveRecord> open = openGravesOf(player.getUniqueId(), graves);
+                String remaining = open.isEmpty() ? "-"
+                        : GraveConfig.formatRemaining(open.get(open.size() - 1).remainingMillis(System.currentTimeMillis()));
+                plugin.configManager().send(player, "grave-info", Map.of(
+                        "max", String.valueOf(graves.cfg().maxPerPlayer()),
+                        "hours", String.valueOf(graves.cfg().expireHours()),
+                        "protect", String.valueOf(graves.cfg().ownerOnlyHours()),
+                        "after", graves.cfg().afterHours(),
+                        "open", String.valueOf(open.size()),
+                        "remaining", remaining));
+            }
+            case "status" -> {
+                if (!sender.hasPermission("roycore.grave.admin")) {
+                    plugin.configManager().send(sender, "no-permission", Map.of());
+                    return;
+                }
+                sendGraveStatus(sender, graves);
+            }
+            case "reload" -> {
+                if (!sender.hasPermission("roycore.grave.admin")) {
+                    plugin.configManager().send(sender, "no-permission", Map.of());
+                    return;
+                }
+                graves.reloadSettings();
+                plugin.configManager().send(sender, "grave-reload-done", Map.of());
+            }
+            case "admin" -> {
+                if (!sender.hasPermission("roycore.grave.admin")) {
+                    plugin.configManager().send(sender, "no-permission", Map.of());
+                    return;
+                }
+                handleGraveAdmin(sender, graves, args);
+            }
+            default -> plugin.configManager().send(sender, "grave-usage", Map.of());
+        }
+    }
+
+    private List<GraveRecord> openGravesOf(java.util.UUID owner, GraveService graves) {
+        try {
+            return graves.repository().listOpenMetaByOwner(owner);
+        } catch (java.sql.SQLException ex) {
+            return List.of();
+        }
+    }
+
+    private void handleGraveClaim(Player player, GraveService graves, String idArg) {
+        if (!graves.isEnabled()) {
+            plugin.configManager().send(player, "grave-disabled", Map.of());
+            return;
+        }
+        GraveRecord target = null;
+        if (idArg != null) {
+            long id = parseGraveId(idArg);
+            GraveRecord g = graves.openMeta(id);
+            if (g != null && g.ownerUuid().equals(player.getUniqueId()) && graves.withinClaimRadius(player, g)) {
+                target = g;
+            }
+        } else {
+            double best = Double.MAX_VALUE;
+            Location loc = player.getLocation();
+            for (GraveRecord g : openGravesOf(player.getUniqueId(), graves)) {
+                if (!graves.withinClaimRadius(player, g)) {
+                    continue;
+                }
+                double d = Math.pow(g.x() + 0.5 - loc.getX(), 2) + Math.pow(g.y() + 0.5 - loc.getY(), 2)
+                        + Math.pow(g.z() + 0.5 - loc.getZ(), 2);
+                if (d < best) {
+                    best = d;
+                    target = g;
+                }
+            }
+        }
+        if (target == null) {
+            plugin.configManager().send(player, "grave-claim-near-none", Map.of(
+                    "radius", String.valueOf(graves.cfg().claimRadius())));
+            return;
+        }
+        graves.claimGrave(player, target.id(), "command");
+    }
+
+    private void handleGraveTrack(Player player, GraveService graves, String arg) {
+        if (!graves.isEnabled()) {
+            plugin.configManager().send(player, "grave-disabled", Map.of());
+            return;
+        }
+        String lower = arg.toLowerCase(Locale.ROOT);
+        if (lower.equals("off") || lower.equals("해제")) {
+            if (graves.tracker().untrack(player.getUniqueId())) {
+                plugin.configManager().send(player, "grave-track-off", Map.of());
+            } else {
+                plugin.configManager().send(player, "grave-track-none", Map.of());
+            }
+            return;
+        }
+        if (lower.equals("latest") || lower.equals("최신")) {
+            List<GraveRecord> open = openGravesOf(player.getUniqueId(), graves);
+            if (open.isEmpty()) {
+                plugin.configManager().send(player, "grave-track-none", Map.of());
+                return;
+            }
+            graves.tracker().track(player, open.get(0).id(), true);
+            return;
+        }
+        long id = parseGraveId(lower);
+        if (id <= 0) {
+            plugin.configManager().send(player, "grave-usage", Map.of());
+            return;
+        }
+        graves.tracker().track(player, id, true);
+    }
+
+    private void sendGraveStatus(CommandSender sender, GraveService graves) {
+        var cfg = plugin.configManager();
+        String self = graves.gravesXActive() ? "DISABLED (coexist)"
+                : (graves.cfg().enabled() ? "ENABLED" : "DISABLED (graves.enabled false)");
+        String gx = graves.gravesXActive() ? "DETECTED (self disabled)"
+                : (graves.cfg().detectGravesX() ? "ABSENT" : "IGNORED");
+        cfg.send(sender, "grave-status-header", Map.of("self", self, "gravesx", gx));
+        cfg.send(sender, "grave-status-line", Map.of("label", "open", "value", String.valueOf(graves.totalOpen())));
+        cfg.send(sender, "grave-status-line", Map.of("label", "quarantine", "value", String.valueOf(graves.quarantineCount())));
+        int pendingRows = 0;
+        try {
+            pendingRows = graves.repository().countAllPendingRows();
+        } catch (java.sql.SQLException ignored) {
+            // 무시
+        }
+        cfg.send(sender, "grave-status-line", Map.of("label", "pending rows", "value", String.valueOf(pendingRows)
+                + " / " + graves.cfg().pendingMaxRows()));
+        cfg.send(sender, "grave-status-line", Map.of("label", "max-per-player", "value", String.valueOf(graves.cfg().maxPerPlayer())));
+        cfg.send(sender, "grave-status-line", Map.of("label", "expire-hours", "value", String.valueOf(graves.cfg().expireHours())
+                + " (" + graves.cfg().expireAction() + ")"));
+        List<GraveRecord> quarantine = graves.quarantineList();
+        for (GraveRecord g : quarantine) {
+            cfg.send(sender, "grave-status-line", Map.of(
+                    "label", "QUARANTINE #" + g.id() + " (" + g.ownerName() + ")",
+                    "value", g.locationText() + " · note=" + g.note() + " · phase=" + g.claimPhase()));
+        }
+        if (!quarantine.isEmpty()) {
+            cfg.send(sender, "grave-status-quarantine-warn", Map.of("count", String.valueOf(quarantine.size())));
+        }
+    }
+
+    private void handleGraveAdmin(CommandSender sender, GraveService graves, String[] args) {
+        var cfg = plugin.configManager();
+        if (args.length < 3) {
+            cfg.send(sender, "grave-admin-usage", Map.of());
+            return;
+        }
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "recover" -> {
+                if (args.length < 5) {
+                    cfg.send(sender, "grave-admin-usage", Map.of());
+                    return;
+                }
+                long id = parseGraveId(args[3]);
+                String mode = args[4].toLowerCase(Locale.ROOT);
+                boolean pending = mode.equals("pending");
+                if (id <= 0 || (!pending && !mode.equals("discard"))) {
+                    cfg.send(sender, "grave-admin-usage", Map.of());
+                    return;
+                }
+                if (args.length < 6 || !args[5].equalsIgnoreCase("confirm")) {
+                    cfg.send(sender, "grave-admin-need-confirm", Map.of(
+                            "command", "/roycore grave admin recover " + id + " " + mode + " confirm"));
+                    return;
+                }
+                int stacks = 0;
+                try {
+                    GraveRecord g = graves.repository().findMeta(id);
+                    stacks = g == null ? 0 : g.itemCount();
+                } catch (java.sql.SQLException ignored) {
+                    // 무시
+                }
+                if (graves.adminRecover(id, pending)) {
+                    cfg.send(sender, pending ? "grave-admin-recovered" : "grave-admin-discarded", Map.of(
+                            "id", String.valueOf(id), "stacks", String.valueOf(stacks)));
+                } else {
+                    cfg.send(sender, "grave-admin-not-found", Map.of("id", String.valueOf(id)));
+                }
+            }
+            case "purge" -> {
+                if (args.length < 4) {
+                    cfg.send(sender, "grave-admin-usage", Map.of());
+                    return;
+                }
+                long id = parseGraveId(args[3]);
+                if (id <= 0) {
+                    cfg.send(sender, "grave-admin-usage", Map.of());
+                    return;
+                }
+                if (args.length < 5 || !args[4].equalsIgnoreCase("confirm")) {
+                    cfg.send(sender, "grave-admin-need-confirm", Map.of(
+                            "command", "/roycore grave admin purge " + id + " confirm"));
+                    return;
+                }
+                if (graves.adminPurge(id)) {
+                    cfg.send(sender, "grave-admin-purged", Map.of("id", String.valueOf(id)));
+                } else {
+                    cfg.send(sender, "grave-admin-not-found", Map.of("id", String.valueOf(id)));
+                }
+            }
+            case "scan" -> {
+                int removed = graves.adminScan();
+                cfg.send(sender, "grave-status-line", Map.of("label", "scan removed", "value", removed + "개"));
+            }
+            case "expire-now" -> {
+                if (args.length < 4) {
+                    cfg.send(sender, "grave-admin-usage", Map.of());
+                    return;
+                }
+                long id = parseGraveId(args[3]);
+                boolean ok = id > 0 && graves.adminExpireNow(id);
+                cfg.send(sender, "grave-status-line", Map.of("label", "expire-now #" + id, "value", ok ? "OK" : "NOT FOUND"));
+            }
+            default -> cfg.send(sender, "grave-admin-usage", Map.of());
+        }
+    }
+
     private void sendHelp(CommandSender sender) {
         for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
@@ -1648,6 +1959,9 @@ public final class RoyCoreCommand implements TabExecutor {
             if (sender.hasPermission("roycore.title.use") || sender.hasPermission("roycore.admin")) {
                 options.add("title");
             }
+            if (sender.hasPermission("roycore.grave.use") || sender.hasPermission("roycore.admin")) {
+                options.add("grave");
+            }
             if (sender.hasPermission("roycore.admin")) {
                 options.addAll(List.of("portal", "give", "reset", "town", "tower", "shop", "quest", "vault", "setspawn", "reload", "info"));
             }
@@ -1665,6 +1979,10 @@ public final class RoyCoreCommand implements TabExecutor {
         if (args.length >= 2 && args[0].equalsIgnoreCase("title")
                 && (sender.hasPermission("roycore.title.use") || sender.hasPermission("roycore.admin"))) {
             return titleTabComplete(sender, args);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("grave")
+                && (sender.hasPermission("roycore.grave.use") || sender.hasPermission("roycore.grave.admin"))) {
+            return graveTabComplete(sender, args);
         }
         if (!sender.hasPermission("roycore.admin")) {
             return List.of();
@@ -1796,6 +2114,32 @@ public final class RoyCoreCommand implements TabExecutor {
             if (args.length == 4) {
                 TitleService titles = plugin.getTitleService();
                 return filter(titles == null ? List.of() : titles.titleIds(), args[3]);
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> graveTabComplete(CommandSender sender, String[] args) {
+        if (args.length == 2) {
+            List<String> subs = new ArrayList<>(List.of("list", "claim", "track", "info", "help"));
+            if (sender.hasPermission("roycore.grave.admin")) {
+                subs.addAll(List.of("status", "admin", "reload"));
+            }
+            return filter(subs, args[1]);
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if (action.equals("track") && args.length == 3) {
+            return filter(List.of("latest", "off"), args[2]);
+        }
+        if (action.equals("admin") && sender.hasPermission("roycore.grave.admin")) {
+            if (args.length == 3) {
+                return filter(List.of("recover", "purge", "scan", "expire-now"), args[2]);
+            }
+            if (args.length == 5 && args[2].equalsIgnoreCase("recover")) {
+                return filter(List.of("pending", "discard"), args[4]);
+            }
+            if ((args.length == 5 && args[2].equalsIgnoreCase("purge")) || args.length == 6) {
+                return filter(List.of("confirm"), args[args.length - 1]);
             }
         }
         return List.of();

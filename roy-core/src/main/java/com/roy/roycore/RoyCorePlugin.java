@@ -18,6 +18,10 @@ import com.roy.roycore.database.DatabaseManager;
 import com.roy.roycore.fish.FishGui;
 import com.roy.roycore.fish.FishListener;
 import com.roy.roycore.fish.FishService;
+import com.roy.roycore.grave.GraveApi;
+import com.roy.roycore.grave.GraveListener;
+import com.roy.roycore.grave.GraveReturnScroll;
+import com.roy.roycore.grave.GraveService;
 import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
@@ -89,6 +93,9 @@ public final class RoyCorePlugin extends JavaPlugin {
     private TitleService titleService;
     private TitleListener titleListener;
     private TitleGui titleGui;
+    // 1.8.2: 자체 묘비 시스템(Grave) — roycore_graves · roycore_grave_audit · 추적 · 귀환 주문서
+    private GraveService graveService;
+    private GraveListener graveListener;
 
     public static RoyCorePlugin getInstance() {
         RoyCorePlugin current = instance;
@@ -184,6 +191,20 @@ public final class RoyCorePlugin extends JavaPlugin {
         fishService.load();
         fishListener = new FishListener(this, fishService);
         fishGui = new FishGui(this, fishService);
+        // 1.8.2: 자체 묘비 시스템 — DB(roycore_graves) 기동 복구·OPEN 인덱스·주기 작업 시작
+        graveService = new GraveService(this, databaseManager);
+        graveService.start();
+        graveListener = new GraveListener(this, graveService);
+        // 1.8.2: 출석 상점 「묘비 귀환 주문서」 처리기(action grave_return_scroll) 등록
+        attendanceShop.registerHandler(GraveReturnScroll.ACTION, (player, item) -> attendanceService.grantItemsSafely(
+                player, graveService.scroll().createStacks(Math.max(1, item.rewardAmount())), "shop:" + item.id()));
+        attendanceShop.registerGuard(GraveReturnScroll.ACTION, (player, item) -> {
+            if (!graveService.cfg().returnScrollEnabled() || !graveService.isEnabled()) {
+                configManager.send(player, "attendance-shop-unavailable", java.util.Map.of());
+                return false;
+            }
+            return true;
+        });
 
         registerCommand("roycore", new RoyCoreCommand(this));
         registerCommand("portal", new PortalCommand(this));
@@ -208,6 +229,10 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(fishGui, this);
         getServer().getPluginManager().registerEvents(titleListener, this);
         getServer().getPluginManager().registerEvents(titleGui, this);
+        // 1.8.2: 묘비 GUI · 귀환 주문서 · 리스너 (MONITOR 접속 순서상 AttendanceListener 뒤)
+        getServer().getPluginManager().registerEvents(graveService.gui(), this);
+        getServer().getPluginManager().registerEvents(graveService.scroll(), this);
+        getServer().getPluginManager().registerEvents(graveListener, this);
 
         portalItemFactory.registerRecipes();
         // 1.5.1: 기동 1초 뒤 상점 NPC 확인 + 이후 5초마다 점검
@@ -241,6 +266,9 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + fishService.serverRecordCount() + " · 깜짝 " + Math.round(fishService.bonusChance() * 1000.0) / 10.0 + "%)" : "OFF")
                 + ", 칭호=" + (titleService.enabled() ? "ON(" + titleService.definitions().size() + "종 · 탭 "
                 + (titleService.showInTablist() ? "ON" : "OFF") + ")" : "OFF")
+                + ", 묘비=" + (graveService.isEnabled() ? "ON(OPEN " + graveService.totalOpen() + " · 최대 "
+                + graveService.cfg().maxPerPlayer() + "기 · 만료 " + graveService.cfg().expireHours() + "h)"
+                : (graveService.gravesXActive() ? "OFF(GravesX 감지)" : "OFF"))
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -274,6 +302,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (titleGui != null) {
             titleGui.closeAll();
+        }
+        if (graveService != null) {
+            graveService.shutdown();
         }
         if (cozyService != null) {
             cozyService.shutdown();
@@ -330,6 +361,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         if (titleService != null) {
             titleService.reloadSettings();
             titleService.refreshOnlineDisplays();
+        }
+        if (graveService != null) {
+            graveService.reloadSettings();
         }
         portalItemFactory.registerRecipes();
     }
@@ -507,6 +541,16 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.8.1: 업적 칭호 GUI (/roycore title). */
     public TitleGui getTitleGui() {
         return titleGui;
+    }
+
+    /** 1.8.2: 자체 묘비 서비스 (/roycore grave · roycore_graves). */
+    public GraveService getGraveService() {
+        return graveService;
+    }
+
+    /** 1.8.2: 묘비 공개 API — RoyRPG(탑 제외 훅)·RoyVisual 0.2.2(개인 전용 추적 홀로그램)가 사용. */
+    public GraveApi getGraveApi() {
+        return graveService;
     }
 
     // ------------------------------------------------------------------

@@ -337,6 +337,10 @@ public final class RoyRPGPlugin extends JavaPlugin {
         waveService = new WaveService(this);
         // 0.9.0: 무한의 탑 서비스 (C-2 v1.0) — 5층 1세트 반복·쉼터 체크포인트·부활 티켓·커스텀 이벤트 4종
         towerService = new TowerService(this);
+        // 0.15.5: RoyCore 1.8.2 자체 묘비 연동 훅(탑 참가자는 묘비 제외 · 귀환 주문서 텔레포트 차단 · RoyCore 구버전이면 조용히 건너뜀)
+        if (com.roy.royrpg.compat.GraveHook.register(towerService::isParticipant)) {
+            getLogger().info("RoyRPG GraveHook 등록 — 탑 참가자 묘비 제외·귀환 주문서 차단");
+        }
         towerBoardGui = new TowerBoardGui(this, towerService);
         towerRestGui = new TowerRestGui(this, towerService);
         // 0.10.0: 화염 에고 무기 — 화염 에고 검 · 강화 · 귀속 · 사망 미유실 · 대장장이 NPC + 강화 모루

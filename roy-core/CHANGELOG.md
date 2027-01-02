@@ -6,6 +6,21 @@
 
 ---
 
+## 1.8.2 변경 요약 (1.8.1 → 1.8.2 — 자체 묘비 시스템(GravesX 교체) · 귀환 주문서 · `config-version 17`)
+
+`config-version: 16 → 17` — 1.8.1 `config.yml`은 **`config-v1.8.1.bak.yml`**로 자동 백업 후 1.8.2 기본 파일로 교체됩니다(DB 데이터 유지 · 신규 테이블 `roycore_graves`·`roycore_grave_audit` 2개만 추가 · 기존 테이블 변경 없음).
+
+- **신규 패키지 `com.roy.roycore.grave`**: `GraveRecord` · `GraveState` · `ClaimPhase` · `GraveConfig` · `GraveRepository` · `GraveService`(GraveApi 구현) · `GraveListener` · `SafeSpotFinder` · `DeathCheckpointTracker` · `GraveHologram` · `GraveTracker` · `GraveCompass` · `GraveListGui` · `GraveReturnScroll` · `GraveApi` · `GraveTarget`.
+- **사망 저장(MONITOR)**: `getKeepInventory()` 즉시 제외 · 게임룰 keepInventory 기본 제외(`override-keep-inventory: false`, `override-worlds` 화이트리스트) · `getItemsToKeep()` 동일 객체 제외 · `shouldDropExperience()` 반영 · 직렬화 4MB 상한 · 예외 시 바닐라 유지 · 성공 후에만 `drops.clear()` · XP 전용 묘비(`EXPERIENCE_BOTTLE`).
+- **정원 5기 · 초과 `MOVE_OLDEST_TO_PENDING` · `pending.max-rows: 128` 가드 · `expire-hours: 72` → `PENDING_VAULT`(가득 시 60분 연기) · `purge-claimed-days: 30`.**
+- **회수 3단계 체크포인트**(LOCKED → PENDING_COMMITTED → CLAIMED/DONE) · 기동 복구(PENDING_COMMITTED→CLAIMED · LOCKED→QUARANTINE) · 5분 스윕 · 관리자 `recover <id> pending|discard confirm`·`purge <id> confirm`·`scan`·`expire-now <id>` · 가족 대리 회수(PENDING_OWNER) · 3초 무적 · HAND 가드 · 미리보기.
+- **안전 좌표**: 위험 블록 16종 3위치 · `allow-water` · 나선 탐색 8→16(2,000 후보) · 타인 구역 밖 margin 2 · 체크포인트(20틱, 60링) → `fixed-fallback` → `WORLD_SPAWN` 폴백 · 네더 지붕 127.
+- **홀로그램 3엔티티**(BlockDisplay/ItemDisplay + TextDisplay 3줄 + Interaction) · `setPersistent(false)` · PDC `roycore:grave_display`/`roycore:grave_part` · 청크 로드/언로드 · 60초 갱신.
+- **추적**: 부활 자동 추적 · 1초 actionbar · `/roycore grave track` · 옵션 나침반(기본 OFF) · `tracker.visual-hologram` 토글(RoyVisual 0.2.2가 담당).
+- **귀환 주문서**: `attendance.shop.items.grave_return_scroll`(slot 17 · cost 20 · RECOVERY_COMPASS · PDC `roycore:grave_return_scroll`) · 우클릭 목록 GUI(TELEPORT) · **이동 성공 시에만 1장 차감** · 실패 사유별 미차감.
+- **명령/권한/메시지**: `/roycore grave [list|claim|track|info|status|admin|reload]` · `roycore.grave.use`(true)·`family`(false)·`claim.other`·`bypass`·`admin`(op) · `grave-*` 메시지 80여 키 · `attendance-pending-remaining`.
+- **검증**: `T031Test` 190/190 PASS · `T031OldCfgTest` 24/24 PASS · RoyVisual 없이 `T031NoVisTest` 178/178 PASS.
+
 ## 1.8.1 변경 요약 (1.8.0 → 1.8.1 — 낚시 대어(cm) 기록 & 깜짝 낚임 · 업적 칭호 GUI · `config-version 16`)
 
 `config-version: 15 → 16` — 1.8.0 `config.yml`은 **`config-v1.8.0.bak.yml`**로 자동 백업 후 1.8.1 기본 파일로 교체됩니다(DB 데이터 유지 · 신규 테이블 4개만 추가 · 기존 테이블 변경 없음). `roy-rpg/` · `roy-visual/` · `roy-mob/` · `resourcepack/` 무변경(RoyRPG 0.15.4 · RoyVisual 0.2.1 · RoyMob 0.3.1 · resourcepack-v2.8.0 그대로 · 신규 텍스처 0장).

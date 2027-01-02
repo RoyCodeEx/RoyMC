@@ -18,6 +18,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.8.2에서 17로 올림 (자체 묘비 시스템 graves.* · roycore_graves / roycore_grave_audit 테이블 ·
+     * grave-* 메시지 · 출석 상점 grave_return_scroll(20코인 · 슬롯 17) · config-version 16 → 17 ·
+     * 구버전 1.8.1 config는 config-v1.8.1.bak.yml로 백업).
      * 1.8.1에서 16으로 올림 (낚시 대어(cm) 기록 & 깜짝 낚임 fishing.* · 업적 칭호 titles.* ·
      * roycore_fish_records / roycore_fish_server_records / roycore_player_titles / roycore_active_title 테이블 ·
      * fish-* · title-* 메시지, config-version 15 → 16 · 구버전 1.8.0 config는 config-v1.8.0.bak.yml로 백업).
@@ -36,7 +39,7 @@ public final class ConfigManager {
      * 1.6.0·1.5.2는 11 유지 (새 키를 코드 기본값으로만 동작).
      * 1.5.1에서 11로 올림 (출석 상점 고정 NPC /roycore shop setnpc|removenpc|info · shop.npc.* · 상점 OP 무료 구매 메시지, config-version 10 → 11).
      */
-    public static final int CURRENT_CONFIG_VERSION = 16;
+    public static final int CURRENT_CONFIG_VERSION = 17;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -400,7 +403,93 @@ public final class ConfigManager {
             Map.entry("title-grant-success", "<green>{player}님에게 '{title}' 칭호를 지급했습니다.</green>"),
             Map.entry("title-revoke-success", "<green>{player}님의 '{title}' 칭호를 회수했습니다.</green>"),
             Map.entry("title-revoke-not-owned", "<gray>{player}님은 '{title}' 칭호를 보유하고 있지 않습니다.</gray>"),
-            Map.entry("title-grant-usage", "<yellow>/roycore title grant|revoke <플레이어> <칭호ID></yellow>")
+            Map.entry("title-grant-usage", "<yellow>/roycore title grant|revoke <플레이어> <칭호ID></yellow>"),
+            // ---- 1.8.2 자체 묘비 시스템 (grave) ----
+            Map.entry("roycore-help-17", "<yellow>/roycore grave [list|claim [id]|track [latest|id|off]|info]</yellow> <dark_gray>-</dark_gray> <gray>내 묘비 목록·회수·추적 (1.8.2 · 관리자: status/admin/reload)</gray>"),
+            Map.entry("grave-usage", "<yellow>/roycore grave [list|claim [id]|track [latest|id|off]|info]</yellow>"),
+            Map.entry("grave-admin-usage", "<yellow>/roycore grave admin <recover <id> pending|discard confirm|purge <id> confirm|scan|expire-now <id>></yellow>"),
+            Map.entry("grave-disabled", "<red>묘비 기능이 비활성화되어 있습니다.</red> <gray>(graves.enabled: false 또는 GravesX 감지)</gray>"),
+            Map.entry("grave-db-error", "<red>묘비 데이터 처리에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
+            Map.entry("grave-info", "<gray>정책: 최대 {max}기 · 만료 {hours}시간 · 보호 {protect}시간 → {after} · 내 묘비 {open}기 · 가장 오래된 것 <yellow>{remaining}</yellow></gray>"),
+            Map.entry("grave-status-header", "<gradient:#7f5af0:#2cb67d><bold>묘비 상태</bold></gradient> <gray>(self: {self} · gravesx: {gravesx})</gray>"),
+            Map.entry("grave-status-line", "<gray>{label}: <white>{value}</white></gray>"),
+            Map.entry("grave-status-quarantine-warn", "<red>격리된 묘비 {count}건 — /roycore grave status</red> <gray>(LOCKED 격리는 일부 지급 후일 수 있어 pending 복구는 당사자 인벤 확인 뒤에만!)</gray>"),
+            Map.entry("grave-created", "<red>✝</red> 묘비가 <white>{world} {x}, {y}, {z}</white>에 생겼어요. <gray>/roycore grave</gray> 로 확인"),
+            Map.entry("grave-created-xp-only", "<gold>✝</gold> 경험치 {xp}만 담은 묘비가 <white>{world} {x}, {y}, {z}</white>에 생겼어요."),
+            Map.entry("grave-created-fallback", "<yellow>✝</yellow> 안전한 자리를 찾지 못해 <white>{world} {x}, {y}, {z}</white>(폴백)에 묘비가 생겼어요."),
+            Map.entry("grave-created-moved", "<red>✝</red> 다른 구역을 피해 묘비가 <white>{world} {x}, {y}, {z}</white>에 생겼어요."),
+            Map.entry("grave-migrated-oldest", "<gray>묘비가 {max}기라 가장 오래된 묘비 #{old_id}의 내용을 대기 보관함으로 옮겼어요.</gray>"),
+            Map.entry("grave-overflow-pending-full", "<red>대기 보관함이 가득 차 새 묘비를 만들지 못했어요. 아이템은 그 자리에 그대로 드랍되었습니다.</red>"),
+            Map.entry("grave-protected", "<red>{owner}님의 묘비입니다.</red> <gray>보호 시간이 지나면 회수할 수 있어요. (남은 보호 {hours}시간)</gray>"),
+            Map.entry("grave-claim-success", "<green>✝ 묘비를 회수했습니다.</green> <gray>(아이템 {stacks}스택 · 경험치 {xp})</gray>"),
+            Map.entry("grave-claim-pending", "<yellow>인벤토리가 부족해 {stacks}스택을 {owner}님의 대기 보관함으로 보냈어요.</yellow> <gray>/attendance claim 으로 수령하세요.</gray>"),
+            Map.entry("grave-claim-protected", "<red>아직 보호 중인 묘비입니다.</red> <gray>남은 보호 {hours}시간</gray>"),
+            Map.entry("grave-claim-none", "<gray>이미 회수되었거나 만료된 묘비입니다.</gray>"),
+            Map.entry("grave-claim-near-none", "<red>반경 {radius}블록 안에 회수할 묘비가 없습니다.</red>"),
+            Map.entry("grave-claim-busy", "<red>묘비를 회수하는 중입니다. 잠시 후 다시 시도하세요.</red>"),
+            Map.entry("grave-claim-cooldown", "<yellow>너무 빠릅니다. 잠시 후 다시 시도하세요.</yellow>"),
+            Map.entry("grave-preview-header", "<aqua>✝ 묘비 #{id} 미리보기</aqua> <gray>· {stacks}스택 · 경험치 {xp} · 남은 {remaining}</gray>"),
+            Map.entry("grave-preview-line", "<gray>- <white>{item}</white> <gray>× {amount}</gray>"),
+            Map.entry("grave-preview-more", "<gray>… 외 {more}스택</gray>"),
+            Map.entry("grave-preview-none", "<gray>표시할 아이템이 없습니다.</gray>"),
+            Map.entry("grave-list-title-info", "<dark_aqua><bold>내 묘비</bold></dark_aqua> <gray>· 목록</gray>"),
+            Map.entry("grave-list-title-teleport", "<dark_aqua><bold>내 묘비</bold></dark_aqua> <gray>· 이동</gray>"),
+            Map.entry("grave-list-empty", "<gray>묘비가 없습니다. 주문서는 소모되지 않았습니다.</gray>"),
+            Map.entry("grave-list-item-name", "<red><bold>✝ 묘비 #{id}</bold></red> <white>{owner}</white>"),
+            Map.entry("grave-list-lore-location", "<gray>{world} <white>{x}, {y}, {z}</white></gray>"),
+            Map.entry("grave-list-lore-created", "<gray>사망 시각: <white>{time}</white></gray>"),
+            Map.entry("grave-list-lore-remaining", "<gray>남은 시간: <aqua>{remaining}</aqua></gray>"),
+            Map.entry("grave-list-lore-contents", "<yellow>{stacks}스택({items}개) · 경험치 {xp}</yellow>"),
+            Map.entry("grave-list-lore-xp-only", "<gold>경험치 {xp} 전용 묘비</gold>"),
+            Map.entry("grave-list-lore-protection-owner", "<light_purple>소유자 전용 · 남은 보호 {hours}시간</light_purple>"),
+            Map.entry("grave-list-lore-protection-open", "<green>공개</green>"),
+            Map.entry("grave-list-lore-usage-info", "<gray>좌클릭: 상세 보기</gray>"),
+            Map.entry("grave-list-lore-usage-teleport", "<gray>좌클릭: 이 묘비로 이동 (성공 시 주문서 1장)</gray>"),
+            Map.entry("grave-list-button-track", "<aqua>추적</aqua>"),
+            Map.entry("grave-list-button-close", "<red>닫기</red>"),
+            Map.entry("grave-list-button-refresh", "<yellow>새로고침</yellow>"),
+            Map.entry("grave-list-button-back", "<gray>← 뒤로</gray>"),
+            Map.entry("grave-detail-title", "<dark_aqua><bold>✝ 묘비 #{id}</bold></dark_aqua> <gray>· 상세</gray>"),
+            Map.entry("grave-detail-button-track", "<aqua>추적</aqua>"),
+            Map.entry("grave-detail-button-claim", "<green>회수</green>"),
+            Map.entry("grave-detail-button-claim-off", "<gray>회수 (반경 {radius}블록 안에서만)</gray>"),
+            Map.entry("grave-detail-button-copy", "<white>좌표 복사</white>"),
+            Map.entry("grave-detail-button-close", "<red>닫기</red>"),
+            Map.entry("grave-detail-lore-back", "<gray>목록으로 돌아갑니다.</gray>"),
+            Map.entry("grave-detail-coords", "<gray>묘비 위치: <white>{world} {x}, {y}, {z}</white></gray>"),
+            Map.entry("grave-return-success", "<light_purple>묘비로 이동했습니다.</light_purple> <gray>주문서 1장이 소모되었습니다.</gray>"),
+            Map.entry("grave-return-fail", "<red>묘비로 이동하지 못했습니다.</red> <gray>주문서는 소모되지 않았습니다.</gray>"),
+            Map.entry("grave-return-combat", "<red>전투 중에는 이동할 수 없습니다.</red> <gray>{seconds}초 후 다시 시도하세요.</gray>"),
+            Map.entry("grave-return-blocked", "<red>지금은 이동할 수 없습니다.</red> <gray>(탑 참가 중 등)</gray>"),
+            Map.entry("grave-return-world-missing", "<red>묘비가 있는 월드를 불러올 수 없습니다.</red>"),
+            Map.entry("grave-return-cooldown", "<yellow>잠시 후 다시 시도하세요.</yellow> <gray>({seconds}초)</gray>"),
+            Map.entry("grave-return-busy", "<yellow>이동 중입니다…</yellow>"),
+            Map.entry("grave-scroll-not-held", "<red>손에 든 묘비 귀환 주문서를 확인하세요.</red> <gray>주문서는 소모되지 않았습니다.</gray>"),
+            Map.entry("grave-scroll-name", "<gradient:#64748b:#22d3ee><bold>묘비 귀환 주문서</bold></gradient>"),
+            Map.entry("grave-scroll-lore-1", "<gray>우클릭하면 내 묘비 목록을 엽니다.</gray>"),
+            Map.entry("grave-scroll-lore-2", "<gray>묘비를 골라 이동에 성공했을 때만 1장이 소모됩니다.</gray>"),
+            Map.entry("grave-scroll-lore-3", "<dark_gray>묘비가 없거나 이동에 실패하면 소모되지 않습니다.</dark_gray>"),
+            Map.entry("grave-compass-given", "<aqua>묘비를 가리키는 나침반을 받았습니다.</aqua>"),
+            Map.entry("grave-compass-inventory-full", "<yellow>인벤토리가 가득 차 묘비 나침반을 지급하지 못했습니다.</yellow>"),
+            Map.entry("grave-compass-removed", "<gray>묘비 나침반을 정리했습니다.</gray>"),
+            Map.entry("grave-compass-other-world", "<gray>묘비는 {world} {x}, {y}, {z}에 있습니다. (다른 월드)</gray>"),
+            Map.entry("grave-track-set", "<aqua>묘비 #{id} 추적을 시작합니다.</aqua> <gray>(남은 {remaining})</gray>"),
+            Map.entry("grave-track-off", "<gray>묘비 추적을 해제했습니다.</gray>"),
+            Map.entry("grave-track-none", "<gray>추적 중인 묘비가 없습니다.</gray>"),
+            Map.entry("grave-track-actionbar", "<red>✝</red> 묘비 #{id} · <yellow>{distance}m</yellow> <gray>(↑{up} ↓{down} · {direction})</gray> · 남은 {remaining}"),
+            Map.entry("grave-track-actionbar-other-world", "<gray>묘비는 {world} {x}, {y}, {z} (다른 월드) · 남은 {remaining}</gray>"),
+            Map.entry("grave-expired-pending", "<gray>[Grave] 묘비 #{id} 만료 — 대기 보관함으로 옮겼습니다.</gray>"),
+            Map.entry("grave-expired-deferred", "<gray>[Grave] 묘비 #{id} 만료 연기 — 대기 보관함이 가득 차 {minutes}분 뒤 다시 시도합니다.</gray>"),
+            Map.entry("grave-expired-deleted", "<gray>[Grave] 묘비 #{id} 만료 — 삭제되었습니다.</gray>"),
+            Map.entry("grave-join-summary", "<gold>✝</gold> 묘비 {count}개가 기다리고 있어요. 가장 오래된 것 <yellow>{remaining}</yellow>"),
+            Map.entry("grave-coexist-disabled", "<red>GravesX가 활성화되어 있어 자체 묘비 생성을 중단합니다.</red> <gray>(이중 생성 방지)</gray>"),
+            Map.entry("grave-admin-recovered", "<green>묘비 #{id}를 소유자 대기 보관함으로 복구했습니다.</green> <gray>({stacks}스택)</gray>"),
+            Map.entry("grave-admin-discarded", "<green>묘비 #{id}를 폐기 처리했습니다.</green> <gray>(blob은 감사용으로 유지)</gray>"),
+            Map.entry("grave-admin-purged", "<green>묘비 #{id} 행을 삭제했습니다.</green>"),
+            Map.entry("grave-admin-not-found", "<red>묘비 #{id}를 찾을 수 없거나 격리 상태가 아닙니다.</red>"),
+            Map.entry("grave-admin-need-confirm", "<yellow>확인 단계가 필요합니다:</yellow> <white>{command}</white> <gray>— 격리 묘비는 일부 지급 후일 수 있으니 당사자 인벤을 먼저 확인하세요.</gray>"),
+            Map.entry("grave-reload-done", "<green>묘비 설정을 다시 불러왔습니다.</green>"),
+            Map.entry("attendance-pending-remaining", "<yellow>대기 보관함에 아직 {count}건이 남아 있습니다.</yellow> <gray>/attendance claim 으로 수령하세요.</gray>")
     );
 
     private final RoyCorePlugin plugin;
@@ -451,6 +540,7 @@ public final class ConfigManager {
                 : version == 13 ? "config-v1.7.5.bak.yml"
                 : version == 14 ? "config-v1.7.6.bak.yml"
                 : version == 15 ? "config-v1.8.0.bak.yml"
+                : version == 16 ? "config-v1.8.1.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {

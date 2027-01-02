@@ -11,3 +11,13 @@ particles:
   per-player-per-second: 6
   # 플레이어 주변 반경 (블록)
   radius: 12
+
+# 0.2.2 — RoyCore 1.8.2 묘비 추적: 걷는 동안 본인 화면에만 보이는 개인 전용 방향 홀로그램
+grave-tracking:
+  enabled: true              # RoyCore graves.tracker.visual-hologram true일 때만 동작 (없어도 actionbar 추적은 정상)
+  interval-ticks: 5          # 위치·거리 갱신 주기 (0.25초)
+  distance: 4.0              # 눈앞 표시 거리(블록 · 3.5~4.5 권장)
+  hide-distance: 5.0         # 묘비까지 이 거리 이하이면 홀로그램 숨김(도착 — actionbar만)
+  arrow: true                # 묘비 방향을 가리키는 3D 화살표(ItemDisplay · ARROW)
+  arrow-scale: 0.8
+  text: "<red><bold>✝</bold></red> <white>묘비 #{id}</white> <aqua>· {distance}m</aqua> <gray>({direction})</gray>"
