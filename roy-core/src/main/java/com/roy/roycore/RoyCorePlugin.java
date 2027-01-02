@@ -15,6 +15,9 @@ import com.roy.roycore.cozy.CozyGui;
 import com.roy.roycore.cozy.CozyListener;
 import com.roy.roycore.cozy.CozyService;
 import com.roy.roycore.database.DatabaseManager;
+import com.roy.roycore.fish.FishGui;
+import com.roy.roycore.fish.FishListener;
+import com.roy.roycore.fish.FishService;
 import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
 import com.roy.roycore.portal.PortalService;
@@ -23,6 +26,9 @@ import com.roy.roycore.shop.ShopBlockService;
 import com.roy.roycore.shop.ShopNpcService;
 import com.roy.roycore.tower.TowerBoardListener;
 import com.roy.roycore.tower.TowerService;
+import com.roy.roycore.title.TitleGui;
+import com.roy.roycore.title.TitleListener;
+import com.roy.roycore.title.TitleService;
 import com.roy.roycore.town.TownListener;
 import com.roy.roycore.town.TownService;
 import com.roy.roycore.vault.VaultService;
@@ -76,6 +82,13 @@ public final class RoyCorePlugin extends JavaPlugin {
     private CozyService cozyService;
     private CozyListener cozyListener;
     private CozyGui cozyGui;
+    // 1.8.1: 낚시 대어(cm) 기록·깜짝 낚임 + 업적 칭호 GUI
+    private FishService fishService;
+    private FishListener fishListener;
+    private FishGui fishGui;
+    private TitleService titleService;
+    private TitleListener titleListener;
+    private TitleGui titleGui;
 
     public static RoyCorePlugin getInstance() {
         RoyCorePlugin current = instance;
@@ -162,6 +175,15 @@ public final class RoyCorePlugin extends JavaPlugin {
         cozyService.load();
         cozyListener = new CozyListener(this, cozyService);
         cozyGui = new CozyGui(this, cozyService);
+        // 1.8.1: 업적 칭호 → 낚시 기록 순서로 준비 (낚시가 칭호 해금을 호출)
+        titleService = new TitleService(this);
+        titleService.load();
+        titleListener = new TitleListener(this, titleService);
+        titleGui = new TitleGui(this, titleService);
+        fishService = new FishService(this);
+        fishService.load();
+        fishListener = new FishListener(this, fishService);
+        fishGui = new FishGui(this, fishService);
 
         registerCommand("roycore", new RoyCoreCommand(this));
         registerCommand("portal", new PortalCommand(this));
@@ -182,6 +204,10 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(zoneGui, this);
         getServer().getPluginManager().registerEvents(cozyListener, this);
         getServer().getPluginManager().registerEvents(cozyGui, this);
+        getServer().getPluginManager().registerEvents(fishListener, this);
+        getServer().getPluginManager().registerEvents(fishGui, this);
+        getServer().getPluginManager().registerEvents(titleListener, this);
+        getServer().getPluginManager().registerEvents(titleGui, this);
 
         portalItemFactory.registerRecipes();
         // 1.5.1: 기동 1초 뒤 상점 NPC 확인 + 이후 5초마다 점검
@@ -211,6 +237,10 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + ", 아늑함=" + (cozyService.enabled() ? "ON(" + cozyService.tierText(0) + "~" + cozyService.tierText(5)
                 + " · 모닥불배율 " + cozyService.restMultiplier(1) + "~" + cozyService.restMultiplier(5)
                 + " · 외출보너스 하루 " + cozyService.boonDailyUses() + "회)" : "OFF")
+                + ", 낚시기록=" + (fishService.enabled() ? "ON(기록 " + fishService.recordCount() + " · 서버기록 "
+                + fishService.serverRecordCount() + " · 깜짝 " + Math.round(fishService.bonusChance() * 1000.0) / 10.0 + "%)" : "OFF")
+                + ", 칭호=" + (titleService.enabled() ? "ON(" + titleService.definitions().size() + "종 · 탭 "
+                + (titleService.showInTablist() ? "ON" : "OFF") + ")" : "OFF")
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -238,6 +268,12 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (cozyGui != null) {
             cozyGui.closeAll();
+        }
+        if (fishGui != null) {
+            fishGui.closeAll();
+        }
+        if (titleGui != null) {
+            titleGui.closeAll();
         }
         if (cozyService != null) {
             cozyService.shutdown();
@@ -287,6 +323,13 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (cozyService != null) {
             cozyService.reloadSettings();
+        }
+        if (fishService != null) {
+            fishService.reloadSettings();
+        }
+        if (titleService != null) {
+            titleService.reloadSettings();
+            titleService.refreshOnlineDisplays();
         }
         portalItemFactory.registerRecipes();
     }
@@ -444,6 +487,26 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.8.0: 아늑함 GUI (/roycore cozy). */
     public CozyGui getCozyGui() {
         return cozyGui;
+    }
+
+    /** 1.8.1: 낚시 대어(cm) 기록·깜짝 낚임 서비스. */
+    public FishService getFishService() {
+        return fishService;
+    }
+
+    /** 1.8.1: 낚시 도감 GUI (/roycore fish). */
+    public FishGui getFishGui() {
+        return fishGui;
+    }
+
+    /** 1.8.1: 업적 칭호 서비스. */
+    public TitleService getTitleService() {
+        return titleService;
+    }
+
+    /** 1.8.1: 업적 칭호 GUI (/roycore title). */
+    public TitleGui getTitleGui() {
+        return titleGui;
     }
 
     // ------------------------------------------------------------------

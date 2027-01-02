@@ -18,6 +18,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.8.1에서 16으로 올림 (낚시 대어(cm) 기록 & 깜짝 낚임 fishing.* · 업적 칭호 titles.* ·
+     * roycore_fish_records / roycore_fish_server_records / roycore_player_titles / roycore_active_title 테이블 ·
+     * fish-* · title-* 메시지, config-version 15 → 16 · 구버전 1.8.0 config는 config-v1.8.0.bak.yml로 백업).
      * 1.8.0에서 15로 올림 (아늑함(Cozy) 등급 cozy.* · roycore_cozy_status 테이블 · 외출 보너스 4종 · 모닥불 회복 배율 ·
      * cozy-* 메시지, config-version 14 → 15 · 구버전 1.7.6 config는 config-v1.7.6.bak.yml로 백업).
      * 1.7.6에서 14로 올림 (출석 상점 9×5 = 45칸 레이아웃 개편 · 무료 귀환주문서 17→29번 이동 ·
@@ -33,7 +36,7 @@ public final class ConfigManager {
      * 1.6.0·1.5.2는 11 유지 (새 키를 코드 기본값으로만 동작).
      * 1.5.1에서 11로 올림 (출석 상점 고정 NPC /roycore shop setnpc|removenpc|info · shop.npc.* · 상점 OP 무료 구매 메시지, config-version 10 → 11).
      */
-    public static final int CURRENT_CONFIG_VERSION = 15;
+    public static final int CURRENT_CONFIG_VERSION = 16;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -365,7 +368,39 @@ public final class ConfigManager {
             Map.entry("cozy-set-tier-success", "<green>{player}의 아늑함 등급을 {tier_label}(으)로 설정했습니다.</green>"),
             Map.entry("cozy-set-tier-usage", "<yellow>/roycore cozy set-tier <플레이어> <0-5></yellow>"),
             // ---- 1.8.0 ZoneGui 방명록 버튼 — 서명 안내 ----
-            Map.entry("zone-guestbook-sign-hint", "<gray>방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 방명록을 남길 수 있습니다.</gray>")
+            Map.entry("zone-guestbook-sign-hint", "<gray>방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 방명록을 남길 수 있습니다.</gray>"),
+            // ---- 1.8.1 낚시 대어(cm) 기록 & 깜짝 낚임 (fish) ----
+            Map.entry("roycore-help-15", "<yellow>/roycore fish [top [어종]]</yellow> <dark_gray>-</dark_gray> <gray>낚시 도감 GUI · 어종별 서버 TOP 5 (1.8.1)</gray>"),
+            Map.entry("fish-usage", "<yellow>/roycore fish [top [COD|SALMON|TROPICAL_FISH|PUFFERFISH]]</yellow>"),
+            Map.entry("fish-disabled", "<red>낚시 도감 기능이 비활성화되어 있습니다.</red> <gray>(fishing.enabled: false)</gray>"),
+            Map.entry("fish-db-error", "<red>낚시 기록 처리에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
+            Map.entry("fish-lore-length", "<gray>📏 크기: <white>{cm} cm</white></gray>"),
+            Map.entry("fish-lore-rarity", "<gray>등급: {rarity}</gray>"),
+            Map.entry("fish-rarity-normal", "<white>일반</white>"),
+            Map.entry("fish-rarity-big", "<gold><bold>대어</bold></gold>"),
+            Map.entry("fish-rarity-legendary", "<light_purple><bold>전설어</bold></light_purple>"),
+            Map.entry("fish-personal-best", "<green>🎣 새 개인 최고 기록!</green> <white>{species} {cm} cm</white> <gray>({rarity} · 이전 {previous} cm)</gray>"),
+            Map.entry("fish-server-record-broadcast", "<gradient:#7f5af0:#2cb67d><bold>🏆 서버 신기록!</bold></gradient> <white>{player}</white>님이 <yellow>{species}</yellow> <gold><bold>{cm} cm</bold></gold> 대어를 낚았습니다! <gray>({rarity})</gray>"),
+            Map.entry("fish-bonus-drop", "<green>✨ 깜짝 낚임!</green> <white>{item}</white><gray>을(를) 건졌습니다.</gray>"),
+            Map.entry("fish-top-header", "<gradient:#7f5af0:#2cb67d><bold>🎣 {species} 서버 TOP 5</bold></gradient>"),
+            Map.entry("fish-top-empty", "<gray>{species}: 아직 기록이 없습니다.</gray>"),
+            Map.entry("fish-top-entry", "<gray>{rank}. <white>{player}</white> <yellow>{cm} cm</yellow> <gray>({rarity})</gray></gray>"),
+            Map.entry("fish-top-usage", "<yellow>/roycore fish top [COD|SALMON|TROPICAL_FISH|PUFFERFISH]</yellow>"),
+            // ---- 1.8.1 업적 칭호 GUI (title) ----
+            Map.entry("roycore-help-16", "<yellow>/roycore title [grant|revoke <플레이어> <칭호ID>]</yellow> <dark_gray>-</dark_gray> <gray>업적 칭호 GUI · 장착/해제 (grant/revoke는 OP · 1.8.1)</gray>"),
+            Map.entry("title-usage", "<yellow>/roycore title [grant|revoke <플레이어> <칭호ID>]</yellow>"),
+            Map.entry("title-disabled", "<red>칭호 기능이 비활성화되어 있습니다.</red> <gray>(titles.enabled: false)</gray>"),
+            Map.entry("title-db-error", "<red>칭호 데이터 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
+            Map.entry("title-unlocked", "<green>🎉 새 칭호 해금!</green> <white>{title}</white> <gray>— /roycore title 에서 장착하세요.</gray>"),
+            Map.entry("title-equipped", "<green>칭호를 장착했습니다:</green> {title}"),
+            Map.entry("title-unequipped", "<gray>칭호를 해제했습니다.</gray>"),
+            Map.entry("title-not-unlocked", "<red>아직 해금하지 않은 칭호입니다.</red> <gray>({title} · 조건: {condition})</gray>"),
+            Map.entry("title-already-unlocked", "<gray>{player}님은 이미 '{title}' 칭호를 해금했습니다.</gray>"),
+            Map.entry("title-unknown", "<red>알 수 없는 칭호입니다.</red> <gray>(사용 가능: {ids})</gray>"),
+            Map.entry("title-grant-success", "<green>{player}님에게 '{title}' 칭호를 지급했습니다.</green>"),
+            Map.entry("title-revoke-success", "<green>{player}님의 '{title}' 칭호를 회수했습니다.</green>"),
+            Map.entry("title-revoke-not-owned", "<gray>{player}님은 '{title}' 칭호를 보유하고 있지 않습니다.</gray>"),
+            Map.entry("title-grant-usage", "<yellow>/roycore title grant|revoke <플레이어> <칭호ID></yellow>")
     );
 
     private final RoyCorePlugin plugin;
@@ -415,6 +450,7 @@ public final class ConfigManager {
                 : version == 12 ? "config-v1.7.4.bak.yml"
                 : version == 13 ? "config-v1.7.5.bak.yml"
                 : version == 14 ? "config-v1.7.6.bak.yml"
+                : version == 15 ? "config-v1.8.0.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {

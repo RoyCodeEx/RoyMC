@@ -6,6 +6,29 @@
 
 ---
 
+## 1.8.1 변경 요약 (1.8.0 → 1.8.1 — 낚시 대어(cm) 기록 & 깜짝 낚임 · 업적 칭호 GUI · `config-version 16`)
+
+`config-version: 15 → 16` — 1.8.0 `config.yml`은 **`config-v1.8.0.bak.yml`**로 자동 백업 후 1.8.1 기본 파일로 교체됩니다(DB 데이터 유지 · 신규 테이블 4개만 추가 · 기존 테이블 변경 없음). `roy-rpg/` · `roy-visual/` · `roy-mob/` · `resourcepack/` 무변경(RoyRPG 0.15.4 · RoyVisual 0.2.1 · RoyMob 0.3.1 · resourcepack-v2.8.0 그대로 · 신규 텍스처 0장).
+
+| 항목 | 내용 |
+|---|---|
+| 신규 패키지 `com.roy.roycore.fish` | `FishSpecies`(COD 대구 25~120 · SALMON 연어 30~130 · TROPICAL_FISH 열대어 5~35 · PUFFERFISH 복어 10~45cm) · `FishRarity`(일반/대어/전설어) · `FishRecord` · `ServerFishRecord` · `FishCatchResult` · `FishService` · `FishListener` · `FishGui`(27칸) |
+| 길이·등급 | `min + (max-min) * u^exponent`(기본 2.0 제곱 편향 · 0.1cm 반올림) — 대어 약 5% · 전설어 약 1% · 범위 안 비율 `big-percentile` 0.90↑ = 대어 · `legendary-percentile` 0.98↑ = 전설어 |
+| 아이템 표시 | 낚인 물고기에 PDC `fish_length_cm`(DOUBLE) · `fish_species` · `fish_catcher`(UUID) + 로어 `📏 크기: xx.x cm` · `등급: …`(기존 로어 유지 · 바닐라 드랍 유지) |
+| DB `roycore_fish_records` | `(uuid, player_name, species, best_cm, best_at, catch_count)` · PK `(uuid, species)` — 개인 최고 기록·누적 마릿수 |
+| DB `roycore_fish_server_records` | `(species PK, best_cm, holder_uuid, holder_name, achieved_at)` — 어종별 서버 최고 기록 보유자 1명 |
+| 신기록 방송 | 어종별 서버 최고 경신 시 전체 방송 · `fishing.announce-server-record` · 첫 기록(1호)은 `announce-first-record`(기본 true) |
+| 깜짝 낚임 | `fishing.bonus-drops` — `chance: 0.04` · `open-water: true`(`FishHook.isInOpenWater()`, false로 끔) · `bonus-cooldown-seconds: 30` · 가중치 `weights`(golden_apple 30 · return_scroll 25 · ego_fragment 10 · name_tag 15 · experience_bottle 10 · golden_carrot 10) · 에고 파편은 RoyRPG 안전 리플렉션(미설치/실패 시 네임태그 폴백) · 인벤 가득 참 → 출석 대기 보관함 폴백 |
+| GUI·명령 | `/roycore fish` 27칸(어종 10~13 · 도움말 16 · 닫기 22 · 어종 클릭 시 TOP 5 채팅) · `/roycore fish top [어종]` · `roycore.fish.use`(기본 true) |
+| 신규 패키지 `com.roy.roycore.title` | `TitleDefinition` · `TitleService` · `TitleListener` · `TitleGui`(27칸) |
+| DB `roycore_player_titles` / `roycore_active_title` | `(uuid, title_id, unlocked_at)` PK `(uuid, title_id)` / `(uuid PK, title_id)` — 해금 목록과 현재 장착 칭호 1개 |
+| 칭호 12종 | `titles.definitions.*` 편집 가능 — newcomer 🌱 새싹 모험가(기본 지급) · homeowner 🏡 마을의 주인(구역 생성) · cozy_starter 🕯️ 아늑한 집주인(Lv.1) · cozy_master 👑 명가의 건축가(Lv.5) · angler_first 🎣 낚시 입문자(첫 물고기 기록) · angler_big 🐟 대어 사냥꾼(대어) · angler_legend 🏆 전설의 강태공(서버 신기록) · attend_7 📅 성실한 주민(누적 7일) · attend_30 💎 개근상(누적 30일) · first_ticket 🎫 열린 대문(방문권 발행·사용) · lucky_fish 🍀 행운의 입질(깜짝 낚임) · veteran ⚔️ 베테랑(OP 지급·예비) |
+| 자동 해금 | 접속 시 기본 칭호 + 상태(구역·아늑함 등급·누적 출석) 재점검 · ZoneService.create · CozyService 스캔/관리자 set-tier · AttendanceService.claimToday · FishService.recordCatch · 깜짝 낚임 · ZoneService.issueTicket/redeemTicket → 중복 해금 방지 + 축하 메시지·효과음 |
+| 표시 | 채팅 `[칭호] ` — `AsyncChatEvent` 기존 렌더러를 그대로 두고 래핑(미착용 시 무변경) · 탭 리스트 `playerListName`(`titles.show-in-tablist`, 기본 true) · `titles.enabled` |
+| GUI·명령 | `/roycore title` 27칸(칭호 9~20 · 해금 클릭 장착/해제 · 미해금 BARRIER+조건 로어 · [칭호 해제] 22 · [닫기] 24) · OP `/roycore title grant|revoke <플레이어> <칭호ID>` · `roycore.title.use`(기본 true) · `/roycore help`에 `roycore-help-15/16` |
+| 새 메시지 | `fish-*`(usage · disabled · db-error · lore-length · lore-rarity · rarity-normal/big/legendary · personal-best · server-record-broadcast · bonus-drop · top-header/empty/entry/usage) · `title-*`(usage · disabled · db-error · unlocked · equipped · unequipped · not-unlocked · already-unlocked · unknown · grant-success · revoke-success · revoke-not-owned · grant-usage) · `roycore-help-15/16` |
+| 자동 검증 | `./gradlew clean build --offline` 성공(경고·에러 0) · Paper 26.3 build 278 4모듈 동시 **`T030Test` 150/150 PASS · 예외 0**(11그룹) · **`T030OldCfgTest` 22/22 PASS**(1.8.0 config SHA-256 `a193e969…` → `config-v1.8.0.bak.yml` 동일 백업 · config-version 16 · 새 테이블 4개 · 기존 데이터 보존) |
+
 ## 1.8.0 변경 요약 (1.7.6 → 1.8.0 — 아늑함(Cozy) 등급 Homestead Phase 1 · 침대 앵커 · 모닥불 회복 배율 · 외출 보너스 4종 · ZoneGui 명령 버튼 · `config-version 15`)
 
 `config-version: 14 → 15` — 1.7.6 `config.yml`은 **`config-v1.7.6.bak.yml`**로 자동 백업 후 1.8.0 기본 파일로 교체됩니다(DB 데이터 유지 · 신규 테이블 `roycore_cozy_status`만 추가 · 기존 테이블 변경 없음). `roy-rpg/`는 0.15.4(같은 날 별도 변경) 외 무변경 · `roy-visual/` · `roy-mob/` · `resourcepack/` 무변경(RoyVisual 0.2.1 · RoyMob 0.3.1 · resourcepack-v2.8.0 그대로 · 신규 텍스처 0장).

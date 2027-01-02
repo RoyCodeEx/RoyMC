@@ -2,10 +2,14 @@ package com.roy.roycore.command;
 
 import com.roy.roycore.RoyCorePlugin;
 import com.roy.roycore.cozy.CozyService;
+import com.roy.roycore.fish.FishService;
+import com.roy.roycore.fish.FishSpecies;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.TownPortalService;
 import com.roy.roycore.shop.ShopBlockService;
 import com.roy.roycore.shop.ShopNpcService;
+import com.roy.roycore.title.TitleDefinition;
+import com.roy.roycore.title.TitleService;
 import com.roy.roycore.tower.TowerService;
 import com.roy.roycore.town.TownService;
 import com.roy.roycore.vault.VaultService;
@@ -77,6 +81,16 @@ public final class RoyCoreCommand implements TabExecutor {
         // 1.8.0: /roycore cozy — 일반 플레이어(GUI·anchor·scan) + 관리자(info·set-tier)
         if (args.length > 0 && args[0].equalsIgnoreCase("cozy")) {
             handleCozy(sender, args);
+            return true;
+        }
+        // 1.8.1: /roycore fish — 낚시 도감 GUI·TOP 5 (roycore.fish.use)
+        if (args.length > 0 && args[0].equalsIgnoreCase("fish")) {
+            handleFish(sender, args);
+            return true;
+        }
+        // 1.8.1: /roycore title — 업적 칭호 GUI(roycore.title.use) + OP grant/revoke(roycore.admin)
+        if (args.length > 0 && args[0].equalsIgnoreCase("title")) {
+            handleTitle(sender, args);
             return true;
         }
         if (!sender.hasPermission("roycore.admin")) {
@@ -208,6 +222,176 @@ public final class RoyCoreCommand implements TabExecutor {
                 plugin.configManager().send(sender, "cozy-set-tier-success", ph);
             }
             default -> plugin.configManager().send(sender, "cozy-usage", Map.of());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // fish (1.8.1 낚시 대어(cm) 기록 & 깜짝 낚임 — roycore.fish.use)
+    // ------------------------------------------------------------------
+
+    private void handleFish(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("roycore.fish.use")) {
+            plugin.configManager().send(sender, "no-permission", Map.of());
+            return;
+        }
+        FishService fish = plugin.getFishService();
+        if (fish == null) {
+            plugin.configManager().send(sender, "fish-db-error", Map.of());
+            return;
+        }
+        if (!fish.enabled()) {
+            plugin.configManager().send(sender, "fish-disabled", Map.of());
+            return;
+        }
+        if (args.length >= 2) {
+            String action = args[1].toLowerCase(Locale.ROOT);
+            if (action.equals("top")) {
+                if (args.length >= 3) {
+                    FishSpecies species = FishSpecies.fromId(args[2]);
+                    if (species == null) {
+                        plugin.configManager().send(sender, "fish-top-usage", Map.of());
+                        return;
+                    }
+                    sendFishTop(sender, fish, species);
+                } else {
+                    for (FishSpecies species : FishSpecies.values()) {
+                        sendFishTop(sender, fish, species);
+                    }
+                }
+                return;
+            }
+            if (!action.equals("gui") && !action.equals("open")) {
+                plugin.configManager().send(sender, "fish-usage", Map.of());
+                return;
+            }
+        }
+        if (!(sender instanceof Player player)) {
+            plugin.configManager().send(sender, "no-player", Map.of());
+            return;
+        }
+        if (plugin.getFishGui() != null) {
+            plugin.getFishGui().open(player);
+        }
+    }
+
+    private void sendFishTop(CommandSender sender, FishService fish, FishSpecies species) {
+        plugin.configManager().send(sender, "fish-top-header", Map.of("species", species.displayName()));
+        List<FishService.TopEntry> entries = fish.top(species, 5);
+        if (entries.isEmpty()) {
+            plugin.configManager().send(sender, "fish-top-empty", Map.of("species", species.displayName()));
+            return;
+        }
+        for (FishService.TopEntry entry : entries) {
+            Map<String, String> ph = new LinkedHashMap<>();
+            ph.put("rank", String.valueOf(entry.rank()));
+            ph.put("player", entry.playerName());
+            ph.put("cm", FishService.formatCm(entry.bestCm()));
+            ph.put("rarity", fish.rarityTag(entry.rarity()));
+            ph.put("species", species.displayName());
+            plugin.configManager().send(sender, "fish-top-entry", ph);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // title (1.8.1 업적 칭호 GUI — roycore.title.use · grant/revoke는 roycore.admin)
+    // ------------------------------------------------------------------
+
+    private void handleTitle(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("roycore.title.use") && !sender.hasPermission("roycore.admin")) {
+            plugin.configManager().send(sender, "no-permission", Map.of());
+            return;
+        }
+        TitleService titles = plugin.getTitleService();
+        if (titles == null) {
+            plugin.configManager().send(sender, "title-db-error", Map.of());
+            return;
+        }
+        if (args.length >= 2) {
+            String action = args[1].toLowerCase(Locale.ROOT);
+            if (action.equals("grant") || action.equals("revoke")) {
+                if (!sender.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(sender, "no-permission", Map.of());
+                    return;
+                }
+                if (!titles.enabled()) {
+                    plugin.configManager().send(sender, "title-disabled", Map.of());
+                    return;
+                }
+                if (args.length < 4) {
+                    plugin.configManager().send(sender, "title-grant-usage", Map.of());
+                    return;
+                }
+                handleTitleGrantRevoke(sender, titles, action, args[2], args[3]);
+                return;
+            }
+            if (!action.equals("gui") && !action.equals("open") && !action.equals("help")) {
+                plugin.configManager().send(sender, "title-usage", Map.of());
+                return;
+            }
+            if (action.equals("help")) {
+                plugin.configManager().send(sender, "title-usage", Map.of());
+                return;
+            }
+        }
+        if (!titles.enabled()) {
+            plugin.configManager().send(sender, "title-disabled", Map.of());
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            plugin.configManager().send(sender, "no-player", Map.of());
+            return;
+        }
+        if (plugin.getTitleGui() != null) {
+            plugin.getTitleGui().open(player);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void handleTitleGrantRevoke(CommandSender sender, TitleService titles, String action, String targetName, String rawTitleId) {
+        TitleDefinition def = titles.definition(rawTitleId);
+        if (def == null) {
+            plugin.configManager().send(sender, "title-unknown", Map.of("ids", String.join(", ", titles.titleIds())));
+            return;
+        }
+        Player online = titles.findOnlineByName(targetName);
+        UUID targetUuid;
+        String resolvedName;
+        if (online != null) {
+            targetUuid = online.getUniqueId();
+            resolvedName = online.getName() == null ? targetName : online.getName();
+        } else {
+            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(targetName);
+            OfflinePlayer offline = cached != null ? cached : Bukkit.getOfflinePlayer(targetName);
+            if (offline == null || (!offline.hasPlayedBefore() && !offline.isOnline())) {
+                plugin.configManager().send(sender, "player-not-found", Map.of("player", targetName));
+                return;
+            }
+            targetUuid = offline.getUniqueId();
+            resolvedName = offline.getName() == null ? targetName : offline.getName();
+        }
+        Map<String, String> ph = new LinkedHashMap<>();
+        ph.put("player", resolvedName);
+        ph.put("title", def.display());
+        ph.put("title_id", def.id());
+        int result;
+        if (action.equals("grant")) {
+            result = titles.grant(targetUuid, def.id());
+            if (result == 1) {
+                plugin.configManager().send(sender, "title-grant-success", ph);
+            } else if (result == 0) {
+                plugin.configManager().send(sender, "title-already-unlocked", ph);
+            } else {
+                plugin.configManager().send(sender, "title-db-error", Map.of());
+            }
+        } else {
+            result = titles.revoke(targetUuid, def.id());
+            if (result == 1) {
+                plugin.configManager().send(sender, "title-revoke-success", ph);
+            } else if (result == 0) {
+                plugin.configManager().send(sender, "title-revoke-not-owned", ph);
+            } else {
+                plugin.configManager().send(sender, "title-db-error", Map.of());
+            }
         }
     }
 
@@ -1405,6 +1589,12 @@ public final class RoyCoreCommand implements TabExecutor {
         if (sender.hasPermission("roycore.cozy.use")) {
             plugin.configManager().send(sender, "roycore-help-14", Map.of());
         }
+        if (sender.hasPermission("roycore.fish.use")) {
+            plugin.configManager().send(sender, "roycore-help-15", Map.of());
+        }
+        if (sender.hasPermission("roycore.title.use") || sender.hasPermission("roycore.admin")) {
+            plugin.configManager().send(sender, "roycore-help-16", Map.of());
+        }
         if (sender.hasPermission("roycore.admin")) {
             plugin.configManager().send(sender, "roycore-help-8", Map.of());
             plugin.configManager().send(sender, "roycore-help-9", Map.of());
@@ -1452,6 +1642,12 @@ public final class RoyCoreCommand implements TabExecutor {
             if (sender.hasPermission("roycore.cozy.use")) {
                 options.add("cozy");
             }
+            if (sender.hasPermission("roycore.fish.use")) {
+                options.add("fish");
+            }
+            if (sender.hasPermission("roycore.title.use") || sender.hasPermission("roycore.admin")) {
+                options.add("title");
+            }
             if (sender.hasPermission("roycore.admin")) {
                 options.addAll(List.of("portal", "give", "reset", "town", "tower", "shop", "quest", "vault", "setspawn", "reload", "info"));
             }
@@ -1462,6 +1658,13 @@ public final class RoyCoreCommand implements TabExecutor {
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("cozy") && sender.hasPermission("roycore.cozy.use")) {
             return cozyTabComplete(sender, args);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("fish") && sender.hasPermission("roycore.fish.use")) {
+            return fishTabComplete(args);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("title")
+                && (sender.hasPermission("roycore.title.use") || sender.hasPermission("roycore.admin"))) {
+            return titleTabComplete(sender, args);
         }
         if (!sender.hasPermission("roycore.admin")) {
             return List.of();
@@ -1557,6 +1760,42 @@ public final class RoyCoreCommand implements TabExecutor {
             String action = args[1].toLowerCase(Locale.ROOT);
             if (action.equals("set-tier") || action.equals("settier") || action.equals("set_tier")) {
                 return filter(List.of("0", "1", "2", "3", "4", "5"), args[3]);
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> fishTabComplete(String[] args) {
+        if (args.length == 2) {
+            return filter(List.of("top", "help"), args[1]);
+        }
+        if (args.length == 3 && args[1].equalsIgnoreCase("top")) {
+            List<String> species = new ArrayList<>();
+            for (FishSpecies s : FishSpecies.values()) {
+                species.add(s.id());
+            }
+            return filter(species, args[2]);
+        }
+        return List.of();
+    }
+
+    private List<String> titleTabComplete(CommandSender sender, String[] args) {
+        if (args.length == 2) {
+            List<String> subs = new ArrayList<>();
+            if (sender.hasPermission("roycore.admin")) {
+                subs.addAll(List.of("grant", "revoke"));
+            }
+            subs.add("help");
+            return filter(subs, args[1]);
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if (sender.hasPermission("roycore.admin") && (action.equals("grant") || action.equals("revoke"))) {
+            if (args.length == 3) {
+                return filter(onlinePlayerNames(), args[2]);
+            }
+            if (args.length == 4) {
+                TitleService titles = plugin.getTitleService();
+                return filter(titles == null ? List.of() : titles.titleIds(), args[3]);
             }
         }
         return List.of();

@@ -100,4 +100,19 @@ public final class RoyCoreKeys {
     public NamespacedKey zoneTicketUid() {
         return get("zone_ticket_uid");
     }
+
+    /** 1.8.1: 낚은 물고기 길이(cm, DOUBLE) — roycore:fish_length_cm. */
+    public NamespacedKey fishLengthCm() {
+        return get("fish_length_cm");
+    }
+
+    /** 1.8.1: 낚은 물고기 어종 id(COD/SALMON/TROPICAL_FISH/PUFFERFISH) — roycore:fish_species. */
+    public NamespacedKey fishSpecies() {
+        return get("fish_species");
+    }
+
+    /** 1.8.1: 낚은 사람 UUID 문자열 — roycore:fish_catcher. */
+    public NamespacedKey fishCatcher() {
+        return get("fish_catcher");
+    }
 }

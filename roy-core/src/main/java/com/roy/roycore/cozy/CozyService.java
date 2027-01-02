@@ -1177,6 +1177,10 @@ public final class CozyService implements CozyApi {
         st.lastScanAt = now;
         st.detail = detail;
         save(st);
+        // 1.8.1: 칭호 'cozy_starter (Lv.1+)'·'cozy_master (Lv.5)' — 아늑함 등급 달성 시 자동 해금
+        if (plugin.getTitleService() != null) {
+            plugin.getTitleService().onCozyTier(zone.ownerUuid(), st.tier);
+        }
 
         if (job.trigger == ScanTrigger.MANUAL) {
             Player requester = job.requesterId == null ? null : onlinePlayer(job.requesterId);
@@ -1699,6 +1703,9 @@ public final class CozyService implements CozyApi {
         }
         st.tier = clampTier(tier);
         save(st);
+        if (plugin.getTitleService() != null) {
+            plugin.getTitleService().onCozyTier(ownerUuid, st.tier);
+        }
         return true;
     }
 

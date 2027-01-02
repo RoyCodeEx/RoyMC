@@ -763,6 +763,10 @@ public final class AttendanceService {
                             result.balance(),
                             now
                     ));
+                    // 1.8.1: 칭호 'attend_7 (📅 성실한 주민)'·'attend_30 (💎 개근상)' — 누적 출석 일수 점검
+                    if (plugin.getTitleService() != null) {
+                        plugin.getTitleService().onAttendanceTotal(playerId, result.totalDays());
+                    }
                 } else if (result.status() == ClaimStatus.ALREADY_CLAIMED) {
                     AttendanceRecord cached = cache.get(playerId);
                     if (cached != null) {

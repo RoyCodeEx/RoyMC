@@ -345,6 +345,44 @@ public final class DatabaseManager {
                 updated_at INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
             )
+            """,
+            // 1.8.1: 낚시 대어(cm) 기록 — 플레이어·어종별 개인 최고 기록과 누적 마릿수
+            """
+            CREATE TABLE IF NOT EXISTS roycore_fish_records (
+                uuid TEXT NOT NULL,
+                player_name TEXT NOT NULL,
+                species TEXT NOT NULL,
+                best_cm REAL NOT NULL DEFAULT 0,
+                best_at INTEGER NOT NULL DEFAULT 0,
+                catch_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(uuid, species)
+            )
+            """,
+            // 1.8.1: 낚시 대어(cm) 기록 — 어종별 서버 최고 기록 보유자 1명
+            """
+            CREATE TABLE IF NOT EXISTS roycore_fish_server_records (
+                species TEXT PRIMARY KEY,
+                best_cm REAL NOT NULL DEFAULT 0,
+                holder_uuid TEXT,
+                holder_name TEXT,
+                achieved_at INTEGER NOT NULL DEFAULT 0
+            )
+            """,
+            // 1.8.1: 업적 칭호 — 플레이어별 해금 칭호 목록
+            """
+            CREATE TABLE IF NOT EXISTS roycore_player_titles (
+                uuid TEXT NOT NULL,
+                title_id TEXT NOT NULL,
+                unlocked_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(uuid, title_id)
+            )
+            """,
+            // 1.8.1: 업적 칭호 — 플레이어별 현재 장착 칭호 1개
+            """
+            CREATE TABLE IF NOT EXISTS roycore_active_title (
+                uuid TEXT PRIMARY KEY,
+                title_id TEXT NOT NULL
+            )
             """
     };
 

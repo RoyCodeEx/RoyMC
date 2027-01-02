@@ -1409,6 +1409,10 @@ public final class ZoneService {
         cancelPreview(id);
         Map<String, String> ph = boundsPh(world.getName(), b[0], b[1], b[2], b[3], size);
         plugin.configManager().send(player, "zone-created", ph);
+        // 1.8.1: 칭호 'homeowner (🏡 마을의 주인)' — 개인 구역 생성 시 자동 해금
+        if (plugin.getTitleService() != null) {
+            plugin.getTitleService().onZoneCreated(player);
+        }
         // 1.7.3 — 구역 생성 직후 X·Z 4면 경계 벽 + 모서리 기둥을 약 5초간 자동 미리보기
         startBoundaryPreview(player, world, b[0], b[1], b[2], b[3]);
         Map<String, String> res = new LinkedHashMap<>(ph);
@@ -1995,6 +1999,10 @@ public final class ZoneService {
         if (receiver != owner && !receiver.getUniqueId().equals(owner.getUniqueId())) {
             plugin.configManager().send(receiver, "zone-ticket-received", ph);
         }
+        // 1.8.1: 칭호 'first_ticket (🎫 열린 대문)' — 방문권 발행 1회
+        if (plugin.getTitleService() != null) {
+            plugin.getTitleService().onTicket(owner);
+        }
         return Result.ok(ph);
     }
 
@@ -2086,6 +2094,10 @@ public final class ZoneService {
         ph.put("minutes", String.valueOf(minutes));
         ph.put("expiresAt", String.valueOf(expires));
         plugin.configManager().send(player, "zone-ticket-used", ph);
+        // 1.8.1: 칭호 'first_ticket (🎫 열린 대문)' — 방문권 사용 1회
+        if (plugin.getTitleService() != null) {
+            plugin.getTitleService().onTicket(player);
+        }
         Player onlineOwner = findOnlinePlayer(zone.ownerUuid());
         if (onlineOwner != null) {
             Map<String, String> ownerPh = new LinkedHashMap<>();
