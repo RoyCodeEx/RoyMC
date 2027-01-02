@@ -1,6 +1,7 @@
 package com.roy.royrpg.tower;
 
 import com.roy.roycore.RoyCorePlugin;
+import com.roy.royrpg.compat.CozyHook;
 import com.roy.royrpg.RoyRPGPlugin;
 import com.roy.royrpg.api.event.RoyTowerEndEvent;
 import com.roy.royrpg.api.event.RoyTowerFloorEvent;
@@ -829,6 +830,11 @@ public final class TowerService {
         // RoyTowerStartEvent — 입장 시 정확히 1회
         Bukkit.getPluginManager().callEvent(new RoyTowerStartEvent(
                 onlinePlayers(session), session.party, session.startFloor, session.modeLabel));
+
+        // 0.15.4: 탑 입장 시 아늑함 외출 보너스 해제 (RoyCore 1.8.0 CozyApi.clearActiveBoon · 미설치/구버전/remove-in-tower false 시 무시)
+        for (UUID id : session.participants) {
+            CozyHook.clearActiveBoon(id);
+        }
 
         Map<String, String> started = Map.of(
                 "mode", session.modeLabel,

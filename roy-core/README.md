@@ -1,4 +1,4 @@
-# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호(+방명록) 코어 플러그인 (v1.7.6)
+# RoyCore — Paper 26.3 포탈 + 출석 달력 + 마을 등록 + 탑 게시판 + 개인 금고 + 개인 구역 보호(+방명록) + 아늑함(Cozy) 등급 코어 플러그인 (v1.8.0)
 
 Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore 플러그인입니다.
 포탈과 출석부(1~30일 달력 GUI)를 한 플러그인으로 묶고, 앞으로 만들 **RoyRPG · RoyVisual**이 `depend: [RoyCore]`로 그대로 붙을 수 있도록 SQLite·잔액 서비스·공용 NamespacedKey·상점 확장 훅을 public API로 열어 두었습니다.
@@ -11,7 +11,8 @@ Paper **26.3** / **Java 25** / **Gradle Kotlin DSL** 기준으로 만든 RoyCore
 
 버전별 상세 변경 요약·업그레이드 참고·자동 검증 결과는 [`roy-core/CHANGELOG.md`](CHANGELOG.md)에 분리해 두었습니다.
 
-- **현재 버전**: `1.7.6` — 1.7.6 요약은 [`CHANGELOG.md`의 1.7.6 절](CHANGELOG.md)을 참고하세요. (1.7.6 = 출석 상점 **9×5(45칸)** 레이아웃 개편 — 2줄 10~16 유료 7종 유지 · 17번 빈 칸 · 4줄 29번 `귀환주문서 (일일 무료)` 이동 · 4줄 33번 **`오늘의 식량 (일일 무료)`**(무료 음식 7종 랜덤 1종 × 10개 · 하루 1회) · 5줄 36번 뒤로가기 · `config-version 14`)
+- **현재 버전**: `1.8.0` — **아늑함(Cozy) 등급 (Homestead Phase 1)** — `/roycore cozy` 27칸 GUI · 침대 앵커(구역당 1개 · 발 위치 기준 · 파괴/폭발 자동 해제) · 앵커 중심 25×13×25 분할 스캔(틱당 2,000블록 · 구역 클램프 · 언로드 청크 건너뜀 · 강제 로드 없음) · 점수 100점(지붕·채광 10 필수 + 조명 4×5 + 가구·수납·작업 3×10 + 장식·식물 2×10 + 구조 다양성 2×10) · 등급 Lv.0 터전 ~ Lv.5 명가의 저택(20/38/54/70/85 · 지붕 미달 시 Lv.0 고정) · 모닥불 회복 배율 Lv.1~5 1.10/1.15/1.20/1.30/1.40 · 외출 보너스 4종(ATTACK·DEFENSE·MOBILITY·XP[Lv.5 전용]) · `CozyApi` · `roycore_cozy_status` · `config-version 15` · ZoneGui에 `preview`/`show`/`info`/`guestbook` 버튼 추가. 상세는 [`CHANGELOG.md`의 1.8.0 절](CHANGELOG.md).
+- **이전 버전**: `1.7.6` — 출석 상점 **9×5(45칸)** 레이아웃 개편 — 2줄 10~16 유료 7종 유지 · 17번 빈 칸 · 4줄 29번 `귀환주문서 (일일 무료)` 이동 · 4줄 33번 **`오늘의 식량 (일일 무료)`**(무료 음식 7종 랜덤 1종 × 10개 · 하루 1회) · 5줄 36번 뒤로가기 · `config-version 14`.
 
 ---
 
@@ -30,7 +31,7 @@ depend: [RoyCore]
 api-version: '26.3'
 ```
 
-각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.7.6.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md`의 ‘빠른 시작’을 참고하세요.
+각 모듈의 `build.gradle.kts`에서는 `compileOnly(project(":roy-core"))`로 이 코어 모듈의 클래스를 참조합니다. 서버에는 `RoyCore-1.8.0.jar`와 각 모듈 jar를 함께 넣으면 됩니다. `roy-rpg` · `roy-visual` 설치는 루트 `README.md`의 ‘빠른 시작’을 참고하세요.
 
 ---
 
@@ -42,7 +43,7 @@ api-version: '26.3'
 - 공통 저장소(mavenCentral·PaperMC)와 Java 25 툴체인·UTF-8 인코딩은 루트 `build.gradle.kts`의 `subprojects` 블록에서 상속됩니다.
 
 ### Windows에서 한 번에 빌드
-저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.7.6.jar`.
+저장소 루트에서 **`build.bat` 더블클릭** → Java 25 확인 → `gradlew.bat clean build --no-daemon` → `roy-core\build\libs\RoyCore-1.8.0.jar`.
 
 ### 명령줄에서 빌드 (저장소 루트에서 실행)
 ```bat
@@ -57,7 +58,7 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew :roy-core:build       # 이 모듈만 빌드
 ./gradlew clean build           # settings.gradle.kts에 include된 모든 모듈을 clean 후 빌드
 ```
-성공하면 **`roy-core/build/libs/RoyCore-1.7.6.jar`** 가 생성됩니다.
+성공하면 **`roy-core/build/libs/RoyCore-1.8.0.jar`** 가 생성됩니다.
 
 > 빌드 결과물(jar)은 저장소에 커밋하지 않습니다(`.gitignore`의 `*.jar` — Gradle wrapper jar만 예외).
 
@@ -67,7 +68,7 @@ export JAVA_HOME=/path/to/jdk-25
 
 ## 4. 서버 적용 & 첫 설정
 
-1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.7.6.jar`를 복사하고 서버를 재시작합니다.
+1. Paper 26.3 서버의 `plugins/`에 `RoyCore-1.8.0.jar`를 복사하고 서버를 재시작합니다.
 2. `plugins/RoyCore/config.yml`과 `roycore.db`가 자동 생성됩니다.
    - 1.2.1에서 올라오면 기존 `config.yml`은 `config-v1.2.1.bak.yml`로 백업되고 새 1.2.2 기본 설정이 생성됩니다. (DB 유지)
    - 1.1.0에서 올라오면 `config-v1.1.0.bak.yml`, 1.0.0에서 올라오면 `config-v1.0.0.bak.yml`로 백업됩니다.
@@ -199,6 +200,27 @@ export JAVA_HOME=/path/to/jdk-25
 
 ---
 
+### 5.10 아늑함(Cozy) 등급 — 1.8.0 신규 (Homestead Phase 1)
+
+- **침대 앵커**: 구역당 1개(발 위치 기준). 본인 구역(`Homestead`) 침대에서 **취침 성공** 시 미지정이면 자동 등록 · GUI 「현재 침대 앵커 등록」 · `/roycore cozy anchor`(침대 위에 서 있거나 침대를 바라보고 실행). 앵커 침대(머리/발 어느 쪽이든)가 **플레이어 파괴·폭발**로 부서지면 즉시 자동 해제(`anchor_x/y/z = NULL`, `tier = 0`, `score = 0`, 소유자 안내).
+- **스캔**: 앵커 중심 X/Z ±12 · Y −4..+8(25×13×25 = 8,125블록), 구역 밖 제외, **언로드 청크는 건너뛰고 강제 로드 금지**(`일부 청크 미확인` 표시). 틱당 `cozy.scan.blocks-per-tick`(기본 2,000)블록 분할. 상시·주기 스캔 없음 — ① 본인 구역 침대 취침 성공 직후 ② 수동 `/roycore cozy scan`·GUI 재측정(60초 쿨다운) ③ 하루 첫 코지 월드(`Homestead`) 입장 시 1회.
+- **점수(총 100점, 종류 다양성만 — 개수 무관)**: **지붕·채광 10(필수)** — 앵커 열 `anchorY+1..+8`에 고체 블록 + 반경 4(9×9=81열, 구역 밖 제외)의 **60% 이상** 덮임 + 앵커 블록광 ≥ 7, **미달 시 Lv.0 고정** · **조명 4점×5종(20)** · **가구·수납·작업 3점×10종(30)** · **장식·식물 2점×10종(20)** · **구조 다양성 2점×10종(20)**. 한 블록은 `조명 > 가구·수납·작업 > 장식·식물` 우선순위 1범주만 카운트.
+- **계열 정규화**: 16색 접두사 제거, `WALL_TORCH→TORCH`, `SOUL_WALL_TORCH→SOUL_TORCH`, `CHIPPED/DAMAGED_ANVIL→ANVIL`, `POTTED_*→POTTED`, `*_SIGN/*_HANGING_SIGN→SIGN`, `*_LEAVES→LEAVES`, `*_WALL_BANNER→BANNER`. 구조 계열은 나무 수종(OAK·SPRUCE·BIRCH·…·PALE_OAK)·석재(STONE_BRICK·TERRACOTTA·COPPER·QUARTZ·…)로 묶고 흙·풀·돌·모래·자갈은 제외.
+- **장식 엔티티**: 스캔 시점마다 앵커 범위 안 살아 있는 **내용물 있는 `ItemFrame`/`GlowItemFrame`** 과 **장비 있는 `ArmorStand`** 를 장식 1종으로 집계(실수로 부서지면 다음 스캔에서 점수 하락).
+- **등급**: Lv.0 터전 · Lv.1 오두막(20) · Lv.2 아늑한 집(38) · Lv.3 포근한 집(54) · Lv.4 정든 거처(70) · Lv.5 명가의 저택(85).
+- **모닥불 회복 배율**: Lv.1~5 = **1.10 / 1.15 / 1.20 / 1.30 / 1.40**(소유자·멤버 공유 · RoyRPG `CampfireRestService`가 `CozyApi.getCampfireMultiplier` 로 곱함).
+- **외출 보너스 4종**(현실 시간 05:00 KST 기준 하루 **2회**, 지속 20분=1200초 / Lv.5는 30분=1800초 · Lv.2+ 본인 구역 침대 취침 성공으로 충전된 '선택 가능' 플래그 + `boon_uses_today < 2` 둘 다 만족 시 발동):
+
+| 종류 | 효과 | 비고 |
+|---|---|---|
+| `ATTACK` ⚔️ 용기의 발걸음 | 공격력 **+5%** (`ATTACK_DAMAGE` ADD_SCALAR · 에고·일반 무기 모두) | Lv.2+ |
+| `DEFENSE` 🛡️ 든든한 휴식 | 최대 체력 **+2.0 HP**(1하트) & 받는 피해 **−5%** | Lv.2+ |
+| `MOBILITY` 💨 가벼운 발걸음 | 이동속도 **+5%** & 허기 감소 **−20%** (`EntityExhaustionEvent`) | Lv.2+ |
+| `XP` ✨ 맑은 정신 | 경험치 획득 **+10%** (`PlayerExpChangeEvent` · 소수점 누적) | **Lv.5 전용** |
+
+- 만료·사망·**탑 입장**(RoyRPG가 `CozyApi.clearActiveBoon` 호출) 시 해제·속성 제거, 재접속 시 만료 전이면 남은 시간만큼 유지. GUI(`/roycore cozy`, 27칸): 상단 중앙 정보(등급/점수/범주별 내역/지붕·채광/앵커/마지막 측정/활성 보너스) · 「현재 침대 앵커 등록」 · 재측정(쿨타임 표시) · 하단 외출 보너스 4종 버튼(활성·남은 시간·오늘 남은 횟수 X/2).
+- **ZoneGui 버튼 추가(1.8.0)**: CREATE 화면 **`preview`**(16번 · 선택 영역 경계 파티클) · MAIN 화면 **`show`**(19번 · 현재 구역 경계 보기) · **`info`**(21번 · 구역 상세 수치 채팅 출력) · **`guestbook`**(23번 · 방명록 조회 + 서명 안내). 기존 슬롯 유지, `preview`/`show`는 인벤토리를 닫은 뒤 실행됩니다.
+
 ## 6. 명령어 & 권한
 
 | 명령어 | 설명 | 권한 |
@@ -236,19 +258,25 @@ export JAVA_HOME=/path/to/jdk-25
 | **`/roycore zone guestbook [페이지]`** | **1.7.4** 본인 구역 간단 방명록 최근 10건(페이지당) 조회 · `총 N건 · p/q페이지` · 최신순 · MiniMessage 태그는 글자 그대로 표시 | `roycore.zone.use` |
 | **`/roycore zone sign <한 줄 메시지>`** | **1.7.4** 방문 중인 타인 구역에 1~50자 방명록 작성 — 길이 · 금칙어 · 30초 쿨타임 · 구역당 최근 50건 유지 · 주인 온라인 시 알림 | `roycore.zone.use` |
 | **`/roycore zone admin`** | **1.7.0** OP 구역 관리자 설정 GUI(기본 크기·확장 크기·확장 코인·최대 크기·일일 방문권 한도·유지 시간·스폰 반경 · 전체 구역 목록/강제 삭제 · 초기화) | `roycore.admin` |
+| **`/roycore cozy`** | **1.8.0** 아늑함 27칸 GUI(등급·점수·범주 내역·앵커 등록·재측정·외출 보너스 4종) | `roycore.cozy.use` |
+| **`/roycore cozy anchor`** | **1.8.0** 현재 서 있거나 바라보는 본인 구역 침대를 앵커로 등록(발 위치 기준) | `roycore.cozy.use` |
+| **`/roycore cozy scan`** | **1.8.0** 수동 재측정(60초 쿨다운 · 틱당 2,000블록 분할) | `roycore.cozy.use` |
+| **`/roycore cozy info <플레이어>`** | **1.8.0** (관리자) 아늑함 등급·점수·앵커·보너스 상태 | `roycore.admin` |
+| **`/roycore cozy set-tier <플레이어> <0-5>`** | **1.8.0** (관리자) 아늑함 등급 강제 지정 | `roycore.admin` |
 | `/roycore setspawn` | (호환 별칭) `portal setdest`와 동일 + 안내 문구 | `roycore.admin` |
 | `/roycore portal give <플레이어> [수량]` | (호환 별칭) 귀환 주문서 지급 | `roycore.admin` |
 | `/roycore reload` | `config.yml` 다시 불러오기(활성 마을 포탈은 닫힘) | `roycore.admin` |
 | `/roycore info` | 목적지·마을 중심·활성 포탈 수·복귀 영역·DB 상태 확인 | `roycore.admin` |
 | `/portal back` | 마지막 출발 위치로 복귀. **1.4.0**: 본 월드 3개(`Haven`·`Homestead`·`Frontier`)에서는 일반 유저 **차단**(귀환 주문서·마을 포탈 사용 안내), 분리 월드(`Arcade`·`Atelier` 등)에서만 허용, `roycore.admin`은 `portal.command-return-admin-bypass: true`(기본)로 통과 | `roycore.portal.use` |
 
-기본 권한: `roycore.admin`, `roycore.attendance.admin` = OP / `roycore.portal.use`, `roycore.attendance.use`, `roycore.attendance.shop`, `roycore.zone.use` = 모든 플레이어(true).
+기본 권한: `roycore.admin`, `roycore.attendance.admin` = OP / `roycore.portal.use`, `roycore.attendance.use`, `roycore.attendance.shop`, `roycore.zone.use`, `roycore.cozy.use` = 모든 플레이어(true).
 
 ---
 
 ## 7. `config.yml` 핵심 항목
 
-- `config-version`: **14** (1.7.6에서 14로 올림) — 14 미만의 구버전 파일은 자동 백업 후 교체됩니다(13=`config-v1.7.5.bak.yml`, 12=`config-v1.7.4.bak.yml`, 11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
+- `config-version`: **15** (1.8.0에서 15로 올림) — 15 미만의 구버전 파일은 자동 백업 후 교체됩니다(14=`config-v1.7.6.bak.yml`, 13=`config-v1.7.5.bak.yml`, 12=`config-v1.7.4.bak.yml`, 11=`config-v1.6.0.bak.yml`, 10=`config-v1.5.0.bak.yml`, 9=`config-v1.4.2.bak.yml`, 8=`config-v1.4.1.bak.yml`, 7=`config-v1.4.0.bak.yml`, 6=`config-v1.3.0.bak.yml`, 5=`config-v1.2.2.bak.yml`, 4=`config-v1.2.1.bak.yml`, 3=`config-v1.2.0.bak.yml`, 2=`config-v1.1.0.bak.yml`, 1=`config-v1.0.0.bak.yml`, DB 유지).
+- **`cozy.*` (1.8.0 신규)**: `enabled: true` · `worlds: [Homestead]` · `day-reset-hour: 5` · `scan.{radius: 12, y-below: 4, y-above: 8, blocks-per-tick: 2000, cooldown-seconds: 60, scan-on-first-homestead-entry: true, skip-unloaded-chunks: true}` · `roof.{coverage-radius: 4, min-coverage: 0.6, min-block-light: 7}` · `points.{roof: 10, light{per-kind: 4, max-kinds: 5}, furniture{3, 10}, decoration{2, 10}, structure{2, 10}}` · `tiers."1"~"5".{min-score, rest-heal-multiplier}`(20/38/54/70/85 · 1.10/1.15/1.20/1.30/1.40) · `boon.{min-tier: 2, duration-seconds: 1200, max-tier-duration-seconds: 1800, daily-uses: 2, attack-percent: 5.0, defense-max-health: 2.0, defense-damage-reduction-percent: 5.0, mobility-speed-percent: 5.0, mobility-hunger-reduction-percent: 20.0, xp-percent: 10.0, xp-min-tier: 5, remove-in-tower: true}` · `categories.{light, furniture, decoration, decoration-entities, structure}`(Material 이름 또는 계열 키 · 구조는 계열 키 목록)
 - **`shop.free-random-food.*` (1.7.6 신규)**: `enabled: true`(false · `daily-limit: 0`이면 상점에서 `free_random_food` 품목이 숨겨짐) · `daily-limit: 1`(0~10 · 하루 무료 수령 횟수 · 05:00 KST 초기화) · `amount: 10`(1~64 · 한 번에 지급하는 음식 개수) · `pool`(기본 7종 — `COOKED_BEEF` `COOKED_PORKCHOP` `COOKED_RABBIT` `COOKED_CHICKEN` `COOKED_SALMON` `COOKED_COD` `COOKED_MUTTON`, 잘못된 재질은 건너뛰고 비면 기본 7종)
 - **`shop.free-return-scroll.*` (1.7.5 신규)**: `enabled: true`(false 또는 `daily-limit: 0`이면 상점에서 `free_scroll` 품목이 숨겨짐) · `daily-limit: 2`(0~10 · 하루 무료 수령 횟수 · 05:00 KST 초기화)
 - **`attendance.shop.items.free_scroll` (1.7.5 · 1.7.6 슬롯 이동)**: `slot: 29`(4줄 27~35 · 2줄 11번 귀환주문서 바로 아래 · 17번은 빈 칸으로 복원) · `cost: 0` · `action: free_return_scroll` · `material: FILLED_MAP`(귀환 주문서 그림) · 로어 `{free-status}`(오늘 남은 횟수/한도 동적) · `{limit}`
@@ -297,6 +325,7 @@ Paper 26.3 서버에는 SQLite JDBC(`org.sqlite.JDBC`)가 기본 번들되어 �
 |---|---|
 | `roycore_attendance` | 플레이어별 마지막 출석일(KST), 연속/최고/누적 일수, 코인 잔액 (기존 데이터 유지) |
 | `roycore_pending_rewards` | 인벤토리 부족으로 보류된 아이템(직렬화 바이트) |
+| `roycore_cozy_status` | **(1.8.0 신규)** 구역당 1행 아늑함 상태 — `zone_id` PK(구역 FK `ON DELETE CASCADE`) · `owner_uuid` · `world` · `anchor_x/y/z`(nullable) · `score` · `tier`(0~5) · `has_roof` · `last_scan_at` · `boon_type` · `boon_expires_at` · `boon_day_key` · `boon_uses_today` · `boon_ready` · `detail_json`(범주별 점수 요약) · `updated_at` |
 | `roycore_daily_free_claims` | **(1.7.5 신규 · 1.7.6 재사용)** 출석 상점 `일일 무료` 품목 수령 횟수 — `(player_uuid, item_key, day_key)` PK, `count`, `updated_at`. `item_key = free_return_scroll`(1.7.5) · `free_random_food`(1.7.6) · `day_key = (KST-5h) 날짜`(05:00 KST 경계) · 재접속·재시작 유지 |
 | `roycore_attendance_calendar_state` | **(1.2.0 신규)** 플레이어별 첫 접속일(`first_join_date`, KST 날짜) — 달력 1시즌 1일차 기준 |
 | `roycore_attendance_calendar` | **(1.2.0 신규)** 시즌별 일차 수령 기록 — `(player_uuid, cycle_start_date, day_num)` PK, `status` ∈ `CLAIMED`/`MISSED`, `claimed_at`. `day_num`은 1~30 CHECK |
@@ -442,6 +471,21 @@ NamespacedKey ticketKey = keys.zoneTicket(); // roycore:zone_ticket(+ _zone / _i
 
 ---
 
+### 9.1 아늑함 `CozyApi` (1.8.0 · RoyRPG → RoyCore 조회 전용)
+
+```java
+RoyCorePlugin core = RoyCorePlugin.getInstance();
+CozyApi cozy = core.getCozyApi(); // 비활성/미초기화면 null
+
+int tier = cozy.getHouseTier(player.getUniqueId());                 // 0~5 (현재 위치 구역 소유·멤버 → 없으면 홈 구역)
+double mult = cozy.getCampfireMultiplier(player.getUniqueId());     // 1.0 · Lv.1~5 = 1.10/1.15/1.20/1.30/1.40 (현재 위치 구역 소유·멤버)
+boolean cleared = cozy.clearActiveBoon(player.getUniqueId());       // 탑 입장 시 외출 보너스 해제 (remove-in-tower:false 면 no-op)
+
+CozyService cozyService = core.getCozyService();                    // GUI·스캔·상태 직접 접근(내부용)
+```
+
+> 의존 방향은 **RoyRPG → RoyCore 조회만** 입니다. RoyCore는 RoyRPG를 참조하지 않습니다. RoyRPG 0.15.4는 `CozyHook`(안전 리플렉션)으로 `getCozyApi()`를 호출하며, RoyCore 구버전/미설치 시 모닥불 배율 1.0으로 폴백합니다.
+
 ## 10. 테스트 체크리스트 — 관리자/서버 로드
 
 - [ ] 서버 시작 로그에 `RoyCore 활성화 완료 — ... 조합 가능: 주문서=false, 마을 포탈=false ... 마을=미등록 ...` 출력
@@ -544,7 +588,7 @@ RoyMC/                                 ← 모노레포 루트 (문서: 루트 R
 ├─ build.bat / build.sh
 ├─ README.md · CHANGELOG.md
 ├─ roy-core/                           ← 이 모듈
-│  ├─ build.gradle.kts (group com.roy.roycore, version 1.7.6, archivesName RoyCore)
+│  ├─ build.gradle.kts (group com.roy.roycore, version 1.8.0, archivesName RoyCore)
 │  ├─ README.md (이 문서)
 │  └─ src/main/
 │     ├─ resources/

@@ -322,6 +322,29 @@ public final class DatabaseManager {
                 updated_at INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (player_uuid, item_key, day_key)
             )
+            """,
+            // 1.8.0: 아늑함(Cozy) 등급 — 개인 구역별 침대 앵커·점수·등급·외출 보너스 상태 (구역 삭제 시 FK CASCADE · 구역당 1행)
+            """
+            CREATE TABLE IF NOT EXISTS roycore_cozy_status (
+                zone_id INTEGER PRIMARY KEY,
+                owner_uuid TEXT NOT NULL,
+                world TEXT NOT NULL,
+                anchor_x INTEGER,
+                anchor_y INTEGER,
+                anchor_z INTEGER,
+                score INTEGER NOT NULL DEFAULT 0,
+                tier INTEGER NOT NULL DEFAULT 0,
+                has_roof INTEGER NOT NULL DEFAULT 0,
+                last_scan_at INTEGER NOT NULL DEFAULT 0,
+                boon_type TEXT,
+                boon_expires_at INTEGER NOT NULL DEFAULT 0,
+                boon_day_key TEXT,
+                boon_uses_today INTEGER NOT NULL DEFAULT 0,
+                boon_ready INTEGER NOT NULL DEFAULT 0,
+                detail_json TEXT,
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (zone_id) REFERENCES roycore_zones(id) ON DELETE CASCADE
+            )
             """
     };
 

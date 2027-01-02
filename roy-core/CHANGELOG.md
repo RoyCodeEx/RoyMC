@@ -6,6 +6,29 @@
 
 ---
 
+## 1.8.0 변경 요약 (1.7.6 → 1.8.0 — 아늑함(Cozy) 등급 Homestead Phase 1 · 침대 앵커 · 모닥불 회복 배율 · 외출 보너스 4종 · ZoneGui 명령 버튼 · `config-version 15`)
+
+`config-version: 14 → 15` — 1.7.6 `config.yml`은 **`config-v1.7.6.bak.yml`**로 자동 백업 후 1.8.0 기본 파일로 교체됩니다(DB 데이터 유지 · 신규 테이블 `roycore_cozy_status`만 추가 · 기존 테이블 변경 없음). `roy-rpg/`는 0.15.4(같은 날 별도 변경) 외 무변경 · `roy-visual/` · `roy-mob/` · `resourcepack/` 무변경(RoyVisual 0.2.1 · RoyMob 0.3.1 · resourcepack-v2.8.0 그대로 · 신규 텍스처 0장).
+
+| 항목 | 내용 |
+|---|---|
+| 신규 패키지 `com.roy.roycore.cozy` | `CozyService`(DB·스캔·앵커·보너스·효과) · `CozyApi` · `CozyGui`(27칸) · `CozyListener` · `CozyClassifier` · `CozyStatus` · `CozyDetail` · `CozyBoon` |
+| DB `roycore_cozy_status` | 구역당 1행(`zone_id` PK · FK `roycore_zones(id) ON DELETE CASCADE`): `owner_uuid`, `world`, `anchor_x/y/z`(nullable), `score`, `tier`(0~5), `has_roof`, `last_scan_at`, `boon_type`, `boon_expires_at`, `boon_day_key`, `boon_uses_today`, `boon_ready`, `detail_json`, `updated_at` |
+| 침대 앵커 | 구역당 1개(발 위치 기준 · 머리 블록은 발로 정규화). 본인 구역 침대 취침 성공 시 미지정이면 자동 등록 · `/roycore cozy anchor` · GUI 「현재 침대 앵커 등록」. 머리/발 어느 쪽이든 플레이어 파괴·폭발(`BlockBreakEvent`·`BlockExplodeEvent`·`EntityExplodeEvent`) 시 즉시 자동 해제(`anchor_x/y/z = NULL`, `tier = 0`, `score = 0`, 소유자 안내) |
+| 스캔 | 앵커 중심 X/Z ±12 · Y −4..+8(25×13×25 = 8,125블록) · 구역 밖 클램프 · 언로드 청크 건너뛰고 강제 로드 없음(`partial` 표시) · 틱당 `blocks-per-tick: 2000` 분할 · 상시·주기 스캔 없음 — ① 침대 취침 성공 직후 ② 수동 `/roycore cozy scan`·GUI 재측정(60초 쿨다운) ③ 하루 첫 Homestead 입장 1회 |
+| 지붕·채광(필수 10점) | 앵커 열 `anchorY+1..+8` 고체 존재 + 반경 4(9×9=81열, 구역 밖 제외)의 60% 이상 덮임 + 앵커 블록광 ≥ 7 · **미달 시 Lv.0 고정** |
+| 점수표(100점) | 지붕 10 + 조명 4×5=20 + 가구·수납·작업 3×10=30 + 장식·식물 2×10=20 + 구조 다양성 2×10=20 · 한 블록은 `조명 > 가구·수납·작업 > 장식·식물` 1범주만 |
+| 계열 정규화 | 16색 접두사 제거 · `WALL_TORCH→TORCH` · `SOUL_WALL_TORCH→SOUL_TORCH` · `CHIPPED/DAMAGED_ANVIL→ANVIL` · `POTTED_*→POTTED` · `*_SIGN/*_HANGING_SIGN→SIGN` · `*_LEAVES→LEAVES` · `*_WALL_BANNER→BANNER` · 구조는 나무 수종·석재 계열 묶음(흙·풀·돌·모래·자갈 제외) · 같은 계열은 개수 무관 1종 |
+| 장식 엔티티 | 스캔 시점마다 앵커 범위 안 살아 있는 내용물 있는 `ItemFrame`/`GlowItemFrame` · 장비 있는 `ArmorStand` 를 장식 1종으로 집계(부서지면 다음 스캔에서 점수 하락) |
+| 등급 | Lv.0 터전 · Lv.1 오두막 20 · Lv.2 아늑한 집 38 · Lv.3 포근한 집 54 · Lv.4 정든 거처 70 · Lv.5 명가의 저택 85 |
+| 모닥불 회복 배율 | Lv.1~5 = 1.10/1.15/1.20/1.30/1.40(소유자·멤버 공유) — `CozyApi.getCampfireMultiplier(UUID)` · `cozy.tiers.<n>.rest-heal-multiplier` |
+| 외출 보너스 4종 | `ATTACK` 공격력 +5%(`ATTACK_DAMAGE` ADD_SCALAR) · `DEFENSE` 최대 체력 +2.0 HP & 받는 피해 −5% · `MOBILITY` 이동속도 +5% & 허기 감소 −20%(`EntityExhaustionEvent`) · `XP` **Lv.5 전용** 경험치 +10%(`PlayerExpChangeEvent` 소수점 누적) — Lv.2+ 본인 구역 침대 취침 충전(`boon_ready`) + `boon_uses_today < 2` 둘 다 만족 시 발동 · 05:00 KST 하루 2회 · 20분(1200초)/Lv.5 30분(1800초) · 만료·사망·탑 입장(`clearActiveBoon`) 해제·속성 제거 · 재접속 시 남은 시간만큼 유지 |
+| GUI · 명령 · 권한 | `/roycore cozy` 27칸 GUI(정보 4 · 앵커 11 · 재측정 13 · 닫기 15 · 보너스 20~23) · `/roycore cozy [anchor|scan|info <player>|set-tier <player> <0-5>]` · `roycore.cozy.use`(기본 true) · `roycore.admin` children 포함 |
+| ZoneGui 버튼(1.8.0) | CREATE `preview`(16번 · 선택 영역 경계 파티클) · MAIN `show`(19번 · 현재 구역 경계 보기) · MAIN `info`(21번 · 상세 수치 채팅 출력) · MAIN `guestbook`(23번 · 방명록 조회 + 서명 안내) — 기존 슬롯 유지 · `preview`/`show`는 인벤토리를 닫은 뒤 실행 · 새 메시지 `zone-guestbook-sign-hint` |
+| CozyApi | `getHouseTier(UUID)` · `getCampfireMultiplier(UUID)` · `clearActiveBoon(UUID)` — `RoyCorePlugin.getCozyApi()` / `getCozyService()` / `getCozyGui()`. 의존 방향 RoyRPG → RoyCore 조회만 |
+| 새 메시지 | `cozy-usage` · `cozy-disabled` · `cozy-db-error` · `cozy-anchor-no-zone` · `cozy-anchor-not-bed` · `cozy-anchor-registered` · `cozy-anchor-cleared` · `cozy-scan-no-anchor` · `cozy-scan-started` · `cozy-scan-cooldown` · `cozy-scan-done` · `cozy-scan-partial` · `cozy-boon-ready` · `cozy-boon-activated` · `cozy-boon-locked` · `cozy-boon-tier-locked` · `cozy-boon-not-charged` · `cozy-boon-limit` · `cozy-boon-expired` · `cozy-boon-cleared` · `cozy-info` · `cozy-set-tier-success` · `cozy-set-tier-usage` · `roycore-help-14` · `zone-guestbook-sign-hint` |
+| 자동 검증 | `./gradlew clean build --offline` 성공 · Paper 26.3 build 278 4모듈 동시 **`T029Test` 155/155 PASS · 예외 0**(24그룹 — 분류기·앵커·Lv.5 점수 92·DB 재로드·동일 블록 1종/16색 1종/지형 0점·지붕 미달 4케이스 Lv.0 고정·언로드 청크 건너뜀(강제 로드 0)·액자 파손 92→90·CozyApi·보너스 4종 효과/해제/재접속/하루 2회/05:00 경계/XP Lv.5 전용·모닥불 배율 6단계+실시간 80틱·명령어·Cozy GUI·ZoneGui 신규 버튼 8건·침대 머리/발 파괴·폭발 자동 해제·취침 자동 앵커/충전) · **`T029OldCfgTest` 23/23 PASS**(1.7.6 config SHA-256 `1ccdcad0…` → `config-v1.7.6.bak.yml` · 0.15.3 config SHA-256 `567fe30a…` → `config-v0.15.3.bak.yml` · 새 기본값·`roycore_cozy_status` 생성) |
+
 ## 1.7.6 변경 요약 (1.7.5 → 1.7.6 — 출석 상점 `9×5(45칸)` 개편 · 일일 무료 귀환주문서 29번 이동 · `오늘의 식량 (일일 무료)` 무료 음식 7종 랜덤 × 10개 · `config-version 14`)
 
 `config-version: 13 → 14` — 1.7.5 `config.yml`은 **`config-v1.7.5.bak.yml`**로 자동 백업 후 1.7.6 기본 파일로 교체됩니다(DB 유지 · `roycore_daily_free_claims` 스키마 변경 없음 · 기존 `free_return_scroll` 수령 기록 그대로 유효). 새 테이블 없음. `roy-rpg/` · `roy-visual/` · `roy-mob/` · `resourcepack/` 무변경(RoyRPG 0.15.0 · RoyVisual 0.2.1 · RoyMob 0.3.1 그대로).

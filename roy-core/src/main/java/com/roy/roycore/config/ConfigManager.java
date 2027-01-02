@@ -18,6 +18,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Owns config.yml loading, defaults, migrations and prefixed MiniMessage messages. */
 public final class ConfigManager {
     /**
+     * 1.8.0에서 15로 올림 (아늑함(Cozy) 등급 cozy.* · roycore_cozy_status 테이블 · 외출 보너스 4종 · 모닥불 회복 배율 ·
+     * cozy-* 메시지, config-version 14 → 15 · 구버전 1.7.6 config는 config-v1.7.6.bak.yml로 백업).
      * 1.7.6에서 14로 올림 (출석 상점 9×5 = 45칸 레이아웃 개편 · 무료 귀환주문서 17→29번 이동 ·
      * '오늘의 식량 (일일 무료)' attendance.shop.items.free_random_food(slot 33 · action free_random_food) ·
      * shop.free-random-food.* · attendance-shop-free-food-bought 메시지, config-version 13 → 14).
@@ -31,7 +33,7 @@ public final class ConfigManager {
      * 1.6.0·1.5.2는 11 유지 (새 키를 코드 기본값으로만 동작).
      * 1.5.1에서 11로 올림 (출석 상점 고정 NPC /roycore shop setnpc|removenpc|info · shop.npc.* · 상점 OP 무료 구매 메시지, config-version 10 → 11).
      */
-    public static final int CURRENT_CONFIG_VERSION = 14;
+    public static final int CURRENT_CONFIG_VERSION = 15;
 
     private static final Map<String, String> DEFAULT_MESSAGES = Map.ofEntries(
             Map.entry("prefix", "<gradient:#7f5af0:#2cb67d><bold>RoyCore</bold></gradient> <dark_gray>»</dark_gray> "),
@@ -336,7 +338,34 @@ public final class ConfigManager {
             Map.entry("attendance-give-received", "<gold>출석 코인 {amount}개를 받았습니다.</gold>"),
             Map.entry("attendance-give-usage", "<yellow>/attendance give [플레이어] [수량]</yellow>"),
             Map.entry("attendance-command-usage", "<yellow>/attendance [calendar|status|shop|withdraw <수량>|claim|give <플레이어> <수량>]</yellow>"),
-            Map.entry("attendance-error", "<red>처리 중 오류가 발생했습니다. 콘솔 로그를 확인하세요.</red>")
+            Map.entry("attendance-error", "<red>처리 중 오류가 발생했습니다. 콘솔 로그를 확인하세요.</red>"),
+            // ---- 1.8.0 아늑함(Cozy) 등급 · 침대 앵커 · 외출 보너스 4종 ----
+            Map.entry("roycore-help-14", "<yellow>/roycore cozy [anchor|scan|info <플레이어>|set-tier <플레이어> <0-5>]</yellow> <dark_gray>-</dark_gray> <gray>아늑함 등급·침대 앵커·외출 보너스 (1.8.0)</gray>"),
+            Map.entry("cozy-usage", "<yellow>/roycore cozy [anchor|scan|info <플레이어>|set-tier <플레이어> <0-5>]</yellow>"),
+            Map.entry("cozy-disabled", "<red>아늑함 기능이 비활성화되어 있습니다.</red> <gray>(cozy.enabled: false)</gray>"),
+            Map.entry("cozy-db-error", "<red>아늑함 데이터 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"),
+            Map.entry("cozy-anchor-no-zone", "<red>{world} 월드에 본인 개인 구역이 없습니다.</red> <gray>코지 월드(기본 Homestead)에 구역을 먼저 만드세요.</gray>"),
+            Map.entry("cozy-anchor-not-bed", "<red>본인 구역 안 침대 위에 서 있거나 침대를 바라보고 실행하세요.</red>"),
+            Map.entry("cozy-anchor-registered", "<green>현재 침대를 아늑함 앵커로 등록했습니다.</green> <gray>({world} {x}, {y}, {z} · 재측정으로 점수를 갱신하세요)</gray>"),
+            Map.entry("cozy-anchor-cleared", "<yellow>침대 앵커가 사라져 아늑함 등급이 초기화되었습니다.</yellow> <gray>({world} · 다시 침대를 등록하세요)</gray>"),
+            Map.entry("cozy-scan-no-anchor", "<red>먼저 침대 앵커를 등록하세요.</red> <gray>(/roycore cozy anchor 또는 GUI의 「현재 침대 앵커 등록」)</gray>"),
+            Map.entry("cozy-scan-started", "<gray>아늑함 측정을 시작했습니다...</gray>"),
+            Map.entry("cozy-scan-cooldown", "<gray>다시 측정하려면 <yellow>{seconds}초</yellow> 후에 시도하세요.</gray>"),
+            Map.entry("cozy-scan-done", "<green>아늑함 측정 완료:</green> <white>{tier_label}</white> <gray>({score}/100 · 지붕·채광 {roof} · 덮개 {coverage}% · 블록광 {light})</gray>"),
+            Map.entry("cozy-scan-partial", "<gray>일부 청크가 로드되지 않아 건너뛰었습니다.</gray> <gray>(강제 로드하지 않음)</gray>"),
+            Map.entry("cozy-boon-ready", "<green>아늑한 침대에서 푹 잤습니다. 외출 보너스를 선택할 수 있습니다!</green> <gray>(Lv.{tier} · 오늘 남은 횟수 {remaining}/{limit} · /roycore cozy)</gray>"),
+            Map.entry("cozy-boon-activated", "<green>{boon} 효과를 받았습니다.</green> <gray>({minutes}분 · 오늘 남은 횟수 {remaining}/{limit})</gray>"),
+            Map.entry("cozy-boon-locked", "<red>외출 보너스는 Lv.{min_tier} 이상 본인 구역 침대에서 취침해야 사용할 수 있습니다.</red>"),
+            Map.entry("cozy-boon-tier-locked", "<red>{boon}은(는) Lv.{min_tier} 이상부터 사용할 수 있습니다.</red>"),
+            Map.entry("cozy-boon-not-charged", "<red>취침으로 보너스를 충전해야 합니다.</red> <gray>(Lv.{required_tier}+ 본인 구역 침대에서 취침)</gray>"),
+            Map.entry("cozy-boon-limit", "<red>오늘의 외출 보너스 횟수({limit}회)를 모두 사용했습니다.</red> <gray>05:00 KST에 초기화됩니다.</gray>"),
+            Map.entry("cozy-boon-expired", "<gray>{boon} 효과가 만료되었습니다.</gray>"),
+            Map.entry("cozy-boon-cleared", "<gray>{boon} 효과가 해제되었습니다.</gray>"),
+            Map.entry("cozy-info", "<gray>{player}: <white>{tier_label}</white> ({score}/100) · 지붕 {roof} · 앵커 {anchor} · 보너스 {boon} (오늘 {used}/{limit} · 충전 {ready})</gray>"),
+            Map.entry("cozy-set-tier-success", "<green>{player}의 아늑함 등급을 {tier_label}(으)로 설정했습니다.</green>"),
+            Map.entry("cozy-set-tier-usage", "<yellow>/roycore cozy set-tier <플레이어> <0-5></yellow>"),
+            // ---- 1.8.0 ZoneGui 방명록 버튼 — 서명 안내 ----
+            Map.entry("zone-guestbook-sign-hint", "<gray>방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 방명록을 남길 수 있습니다.</gray>")
     );
 
     private final RoyCorePlugin plugin;
@@ -385,6 +414,7 @@ public final class ConfigManager {
                 : version == 11 ? "config-v1.6.0.bak.yml"
                 : version == 12 ? "config-v1.7.4.bak.yml"
                 : version == 13 ? "config-v1.7.5.bak.yml"
+                : version == 14 ? "config-v1.7.6.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(plugin.getDataFolder(), backupName);
         try {

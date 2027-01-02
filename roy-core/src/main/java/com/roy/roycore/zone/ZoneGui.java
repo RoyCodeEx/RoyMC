@@ -45,8 +45,12 @@ public final class ZoneGui implements Listener {
     public static final int MAIN_EXPAND = 12;
     public static final int MAIN_MEMBERS = 14;
     public static final int MAIN_TICKETS = 16;
+    // 1.8.0: 명령어로만 있던 기능 버튼 추가 (기존 슬롯 유지 · 빈 슬롯 19/21/23)
+    public static final int MAIN_SHOW = 19;
     public static final int MAIN_VISITORS = 20;
+    public static final int MAIN_INFO_DETAIL = 21;
     public static final int MAIN_MOVE = 22;
+    public static final int MAIN_GUESTBOOK = 23;
     public static final int MAIN_DELETE = 24;
     public static final int MAIN_CLOSE = 44;
 
@@ -56,6 +60,8 @@ public final class ZoneGui implements Listener {
     public static final int CREATE_WAND = 10;
     public static final int CREATE_CLEAR = 12;
     public static final int CREATE_CONFIRM = 14;
+    // 1.8.0: 선택 영역 경계 파티클 미리보기 버튼 (빈 슬롯 16)
+    public static final int CREATE_PREVIEW = 16;
     public static final int CREATE_CLOSE = 22;
 
     // 멤버·권한 (54칸)
@@ -226,6 +232,15 @@ public final class ZoneGui implements Listener {
         }
         inv.setItem(CREATE_CONFIRM, icon(Material.LIME_CONCRETE, "<green><bold>✅ 선택한 자리로 구역 생성</bold></green>",
                 createLore, true));
+        List<String> previewLore = new ArrayList<>();
+        if (sel != null && sel.complete()) {
+            previewLore.add("<gray>선택: <white>" + selectionText(sel) + "</white></gray>");
+            previewLore.add("<green>클릭하면 인벤토리를 닫고 영역 경계 파티클을 보여줍니다.</green>");
+        } else {
+            previewLore.add("<red>먼저 지정 막대 2점을 지정하세요.</red>");
+        }
+        inv.setItem(CREATE_PREVIEW, icon(Material.ENDER_EYE, "<aqua><bold>👁 선택 영역 미리보기</bold></aqua>",
+                previewLore, sel != null && sel.complete()));
         inv.setItem(CREATE_CLOSE, icon(Material.ARROW, "<yellow>닫기</yellow>", List.of(), false));
         player.openInventory(inv);
     }
@@ -299,15 +314,27 @@ public final class ZoneGui implements Listener {
                         "<gray>1회용 · 사용 시 <yellow>" + service.ticketDurationMinutes() + "분</yellow> 동안</gray>",
                         "<gray><white>입장 + 문 열기</white>만 허용 (상자·설비·건축 불가)</gray>",
                         "<yellow>클릭하여 발행</yellow>"), true));
+        inv.setItem(MAIN_SHOW, icon(Material.BEACON, "<aqua><bold>🧭 구역 경계 보기</bold></aqua>",
+                List.of("<gray>현재 구역의 4면 경계를 파티클로 잠깐 보여줍니다.</gray>",
+                        "<gray>X " + zone.minX() + "~" + zone.maxX() + " · Z " + zone.minZ() + "~" + zone.maxZ() + "</gray>",
+                        "<yellow>클릭하면 인벤토리를 닫고 경계를 표시합니다</yellow>"), false));
         inv.setItem(MAIN_VISITORS, icon(Material.SPYGLASS, "<aqua><bold>👀 방문자 현황 · 강제 퇴장</bold></aqua>",
                 List.of("<gray>지금 구역 안에 있거나 방문권을 가진 플레이어를 보고</gray>",
                         "<gray>클릭으로 구역 밖(입구)으로 내보냅니다.</gray>",
                         "<yellow>클릭하여 열기</yellow>"), false));
+        inv.setItem(MAIN_INFO_DETAIL, icon(Material.WRITABLE_BOOK, "<yellow><bold>📋 구역 상세 정보</bold></yellow>",
+                List.of("<gray>현재 구역의 상세 수치를 채팅으로 출력합니다.</gray>",
+                        "<gray>월드 · 영역 X/Z · 크기 · 입구 · 멤버 수 · 최대 크기</gray>",
+                        "<yellow>클릭하여 상세 보기</yellow>"), false));
         inv.setItem(MAIN_MOVE, icon(Material.COMPASS, "<yellow><bold>📦 구역 이전</bold></yellow>",
                 List.of("<gray>지정 막대 2점으로 새 자리를 고른 뒤 클릭합니다.</gray>",
                         "<gray>확장한 크기(<yellow>" + zone.sizeText() + "</yellow>)를 유지합니다.</gray>",
                         "<gray>현재 선택: <white>" + selectionText(service.selection(player.getUniqueId())) + "</white></gray>",
                         "<yellow>클릭하여 확인 화면으로</yellow>"), false));
+        inv.setItem(MAIN_GUESTBOOK, icon(Material.BOOK, "<green><bold>📖 방명록 보기</bold></green>",
+                List.of("<gray>이 구역의 최근 방명록 10건을 채팅으로 보여줍니다.</gray>",
+                        "<gray>방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 남길 수 있습니다.</gray>",
+                        "<yellow>클릭하여 방명록 보기</yellow>"), false));
         inv.setItem(MAIN_DELETE, icon(Material.BARRIER, "<red><bold>🗑 구역 삭제</bold></red>",
                 List.of("<gray>확인 단계를 거쳐 구역을 삭제합니다.</gray>",
                         "<gray>멤버·방문권·방문 기록도 함께 삭제됩니다.</gray>",
@@ -704,6 +731,18 @@ public final class ZoneGui implements Listener {
             case MAIN_MEMBERS -> openMembers(player, zone.id());
             case MAIN_TICKETS -> openTickets(player, zone.id());
             case MAIN_VISITORS -> openVisitors(player, zone.id());
+            case MAIN_SHOW -> {
+                closeQuietly(player);
+                service.showBoundary(player);
+            }
+            case MAIN_INFO_DETAIL -> {
+                plugin.configManager().send(player, "zone-info", service.infoPlaceholders(zone));
+                openZoneMain(player, zone.id());
+            }
+            case MAIN_GUESTBOOK -> {
+                showGuestbookInChat(player, zone);
+                openZoneMain(player, zone.id());
+            }
             case MAIN_MOVE -> openMoveConfirm(player, zone.id());
             case MAIN_DELETE -> openDeleteConfirm(player, zone.id());
             case MAIN_CLOSE -> closeQuietly(player);
@@ -711,6 +750,49 @@ public final class ZoneGui implements Listener {
             }
         }
     }
+
+    /**
+     * 1.8.0: 방명록 버튼 — 구역 주인에게 최근 방명록 10건과 서명 안내를 채팅으로 보여줍니다.
+     * ({@code /roycore zone guestbook} 과 같은 내용 + 방문객 서명 안내)
+     */
+    private void showGuestbookInChat(Player player, Zone zone) {
+        ZoneGuestbookService guestbook = plugin.getZoneGuestbook();
+        if (guestbook == null) {
+            plugin.configManager().send(player, "zone-db-error", Map.of());
+            return;
+        }
+        String owner = zone.ownerName() == null ? player.getName() : zone.ownerName();
+        int total = guestbook.countEntries(zone.id());
+        if (total == 0) {
+            plugin.configManager().send(player, "zone-guestbook-empty", Map.of("owner", owner));
+            return;
+        }
+        int pages = Math.max(1, (total + ZoneGuestbookService.PAGE_SIZE - 1) / ZoneGuestbookService.PAGE_SIZE);
+        plugin.configManager().send(player, "zone-guestbook-header", Map.of(
+                "owner", owner,
+                "total", String.valueOf(total),
+                "page", "1",
+                "pages", String.valueOf(pages)));
+        int index = 0;
+        for (ZoneGuestbookService.Entry entry : guestbook.listEntries(zone.id(), ZoneGuestbookService.PAGE_SIZE, 0)) {
+            index++;
+            plugin.configManager().send(player, "zone-guestbook-entry", Map.of(
+                    "index", String.valueOf(index),
+                    "writer", entry.writerName() == null ? "?" : entry.writerName(),
+                    "date", GUESTBOOK_TIME.format(java.time.Instant.ofEpochMilli(entry.createdAt())),
+                    "message", com.roy.roycore.util.Text.escapeTags(entry.message())));
+        }
+        plugin.configManager().send(player, "zone-guestbook-sign-hint", Map.of());
+        if (pages > 1) {
+            plugin.configManager().send(player, "zone-guestbook-page-hint", Map.of(
+                    "page", "1",
+                    "pages", String.valueOf(pages),
+                    "next", "2"));
+        }
+    }
+
+    private static final java.time.format.DateTimeFormatter GUESTBOOK_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
 
     private void handleCreateClick(Player player, Holder holder, int slot) {
         switch (slot) {
@@ -721,6 +803,10 @@ public final class ZoneGui implements Listener {
             case CREATE_CLEAR -> {
                 service.clearSelection(player);
                 openCreate(player);
+            }
+            case CREATE_PREVIEW -> {
+                closeQuietly(player);
+                service.preview(player);
             }
             case CREATE_CONFIRM -> {
                 ZoneService.Result result = service.create(player);

@@ -10,6 +10,10 @@ import com.roy.roycore.command.AttendanceCommand;
 import com.roy.roycore.command.PortalCommand;
 import com.roy.roycore.command.RoyCoreCommand;
 import com.roy.roycore.config.ConfigManager;
+import com.roy.roycore.cozy.CozyApi;
+import com.roy.roycore.cozy.CozyGui;
+import com.roy.roycore.cozy.CozyListener;
+import com.roy.roycore.cozy.CozyService;
 import com.roy.roycore.database.DatabaseManager;
 import com.roy.roycore.portal.PortalItemFactory;
 import com.roy.roycore.portal.PortalListener;
@@ -68,6 +72,10 @@ public final class RoyCorePlugin extends JavaPlugin {
     private ZoneGuestbookService zoneGuestbook;
     private ZoneListener zoneListener;
     private ZoneGui zoneGui;
+    // 1.8.0: 아늑함(Cozy) 등급 — 침대 앵커 · 25×13×25 분할 스캔 · 모닥불 회복 배율 API · 외출 보너스 4종
+    private CozyService cozyService;
+    private CozyListener cozyListener;
+    private CozyGui cozyGui;
 
     public static RoyCorePlugin getInstance() {
         RoyCorePlugin current = instance;
@@ -149,6 +157,11 @@ public final class RoyCorePlugin extends JavaPlugin {
         zoneGuestbook = new ZoneGuestbookService(this);
         zoneListener = new ZoneListener(this, zoneService);
         zoneGui = new ZoneGui(this, zoneService);
+        // 1.8.0: 아늑함(Cozy) 등급 — roycore_cozy_status · 구역 상태 로드 후 서비스 시작
+        cozyService = new CozyService(this);
+        cozyService.load();
+        cozyListener = new CozyListener(this, cozyService);
+        cozyGui = new CozyGui(this, cozyService);
 
         registerCommand("roycore", new RoyCoreCommand(this));
         registerCommand("portal", new PortalCommand(this));
@@ -167,6 +180,8 @@ public final class RoyCorePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(worldProtectionListener, this);
         getServer().getPluginManager().registerEvents(zoneListener, this);
         getServer().getPluginManager().registerEvents(zoneGui, this);
+        getServer().getPluginManager().registerEvents(cozyListener, this);
+        getServer().getPluginManager().registerEvents(cozyGui, this);
 
         portalItemFactory.registerRecipes();
         // 1.5.1: 기동 1초 뒤 상점 NPC 확인 + 이후 5초마다 점검
@@ -175,6 +190,8 @@ public final class RoyCorePlugin extends JavaPlugin {
         vaultService.start();
         // 1.7.0: 방문권 만료 점검 스케줄러 (기본 5초 주기)
         zoneService.start();
+        // 1.8.0: 외출 보너스 만료 정리 스케줄러 (기본 1초 주기 · 블록 스캔은 상시/주기 실행 없음)
+        cozyService.start();
         getLogger().info("RoyCore 활성화 완료 — 귀환 주문서·마을 포탈 레시피(조합 가능: 주문서="
                 + portalItemFactory.isScrollCraftEnabled() + ", 마을 포탈=" + portalItemFactory.isTownPortalCraftEnabled()
                 + "), 활성 마을 포탈 "
@@ -191,6 +208,9 @@ public final class RoyCorePlugin extends JavaPlugin {
                 + ", 상점 블록=" + shopBlockService.count() + "곳"
                 + ", 개인 금고=" + vaultService.count() + "곳"
                 + ", 개인 구역=" + zoneService.zoneCount() + "곳"
+                + ", 아늑함=" + (cozyService.enabled() ? "ON(" + cozyService.tierText(0) + "~" + cozyService.tierText(5)
+                + " · 모닥불배율 " + cozyService.restMultiplier(1) + "~" + cozyService.restMultiplier(5)
+                + " · 외출보너스 하루 " + cozyService.boonDailyUses() + "회)" : "OFF")
                 + ", DB="
                 + (databaseManager.isUsingMemoryFallback() ? "메모리 임시 모드" : databaseManager.getDatabaseFile().getFileName()));
     }
@@ -215,6 +235,12 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (zoneGui != null) {
             zoneGui.closeAll();
+        }
+        if (cozyGui != null) {
+            cozyGui.closeAll();
+        }
+        if (cozyService != null) {
+            cozyService.shutdown();
         }
         if (zoneService != null) {
             zoneService.shutdown();
@@ -258,6 +284,9 @@ public final class RoyCorePlugin extends JavaPlugin {
         }
         if (zoneGuestbook != null) {
             zoneGuestbook.clearRuntime();
+        }
+        if (cozyService != null) {
+            cozyService.reloadSettings();
         }
         portalItemFactory.registerRecipes();
     }
@@ -400,6 +429,21 @@ public final class RoyCorePlugin extends JavaPlugin {
     /** 1.7.0: 개인 구역 GUI (/roycore zone · /roycore zone admin). */
     public ZoneGui getZoneGui() {
         return zoneGui;
+    }
+
+    /** 1.8.0: 아늑함(Cozy) 서비스 (/roycore cozy · roycore_cozy_status). */
+    public CozyService getCozyService() {
+        return cozyService;
+    }
+
+    /** 1.8.0: RoyRPG 등 다른 플러그인이 쓰는 아늑함 공개 API. 비활성/미초기화면 null. */
+    public CozyApi getCozyApi() {
+        return cozyService;
+    }
+
+    /** 1.8.0: 아늑함 GUI (/roycore cozy). */
+    public CozyGui getCozyGui() {
+        return cozyGui;
     }
 
     // ------------------------------------------------------------------

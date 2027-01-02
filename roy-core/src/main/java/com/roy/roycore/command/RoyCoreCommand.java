@@ -1,6 +1,7 @@
 package com.roy.roycore.command;
 
 import com.roy.roycore.RoyCorePlugin;
+import com.roy.roycore.cozy.CozyService;
 import com.roy.roycore.portal.PortalService;
 import com.roy.roycore.portal.TownPortalService;
 import com.roy.roycore.shop.ShopBlockService;
@@ -73,6 +74,11 @@ public final class RoyCoreCommand implements TabExecutor {
             handleZone(sender, args);
             return true;
         }
+        // 1.8.0: /roycore cozy — 일반 플레이어(GUI·anchor·scan) + 관리자(info·set-tier)
+        if (args.length > 0 && args[0].equalsIgnoreCase("cozy")) {
+            handleCozy(sender, args);
+            return true;
+        }
         if (!sender.hasPermission("roycore.admin")) {
             if (args.length == 0 && sender.hasPermission("roycore.zone.use")) {
                 sendZoneHelp(sender);
@@ -101,6 +107,127 @@ public final class RoyCoreCommand implements TabExecutor {
             default -> sendHelp(sender);
         }
         return true;
+    }
+
+    // ------------------------------------------------------------------
+    // cozy (1.8.0 아늑함 등급 — roycore.cozy.use · admin 서브커맨드만 roycore.admin)
+    // ------------------------------------------------------------------
+
+    private void handleCozy(CommandSender sender, String[] args) {
+        CozyService cozy = plugin.getCozyService();
+        if (cozy == null) {
+            plugin.configManager().send(sender, "cozy-db-error", Map.of());
+            return;
+        }
+        if (args.length < 2) {
+            if (!(sender instanceof Player player)) {
+                plugin.configManager().send(sender, "cozy-usage", Map.of());
+                return;
+            }
+            if (!player.hasPermission("roycore.cozy.use")) {
+                plugin.configManager().send(player, "no-permission", Map.of());
+                return;
+            }
+            plugin.getCozyGui().open(player);
+            return;
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "help" -> plugin.configManager().send(sender, "roycore-help-14", Map.of());
+            case "anchor" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!player.hasPermission("roycore.cozy.use")) {
+                    plugin.configManager().send(player, "no-permission", Map.of());
+                    return;
+                }
+                cozy.registerAnchor(player);
+            }
+            case "scan" -> {
+                if (!(sender instanceof Player player)) {
+                    plugin.configManager().send(sender, "no-player", Map.of());
+                    return;
+                }
+                if (!player.hasPermission("roycore.cozy.use")) {
+                    plugin.configManager().send(player, "no-permission", Map.of());
+                    return;
+                }
+                cozy.manualScan(player);
+            }
+            case "info" -> {
+                if (!sender.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(sender, "no-permission", Map.of());
+                    return;
+                }
+                if (args.length < 3) {
+                    plugin.configManager().send(sender, "cozy-usage", Map.of());
+                    return;
+                }
+                OfflinePlayer target = resolveCozyTarget(args[2]);
+                if (target == null) {
+                    plugin.configManager().send(sender, "player-not-found", Map.of("player", args[2]));
+                    return;
+                }
+                cozy.sendInfo(sender, target.getUniqueId(), target.getName() == null ? args[2] : target.getName());
+            }
+            case "set-tier", "settier", "set_tier" -> {
+                if (!sender.hasPermission("roycore.admin")) {
+                    plugin.configManager().send(sender, "no-permission", Map.of());
+                    return;
+                }
+                if (args.length < 4) {
+                    plugin.configManager().send(sender, "cozy-set-tier-usage", Map.of());
+                    return;
+                }
+                int tier;
+                try {
+                    tier = Integer.parseInt(args[3].trim());
+                } catch (NumberFormatException ex) {
+                    tier = -1;
+                }
+                if (tier < 0 || tier > 5) {
+                    plugin.configManager().send(sender, "cozy-set-tier-usage", Map.of());
+                    return;
+                }
+                OfflinePlayer target = resolveCozyTarget(args[2]);
+                if (target == null) {
+                    plugin.configManager().send(sender, "player-not-found", Map.of("player", args[2]));
+                    return;
+                }
+                String targetName = target.getName() == null ? args[2] : target.getName();
+                if (!cozy.setTierByAdmin(target.getUniqueId(), tier)) {
+                    plugin.configManager().send(sender, "cozy-anchor-no-zone", Map.of("world", "Homestead"));
+                    return;
+                }
+                Map<String, String> ph = new LinkedHashMap<>();
+                ph.put("player", targetName);
+                ph.put("tier", String.valueOf(tier));
+                ph.put("tier_label", cozy.tierText(tier));
+                plugin.configManager().send(sender, "cozy-set-tier-success", ph);
+            }
+            default -> plugin.configManager().send(sender, "cozy-usage", Map.of());
+        }
+    }
+
+    private OfflinePlayer resolveCozyTarget(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online;
+        }
+        if (plugin.getZoneService() != null) {
+            for (Zone zone : plugin.getZoneService().allZones()) {
+                if (zone.ownerName() != null && zone.ownerName().equalsIgnoreCase(name)) {
+                    return Bukkit.getOfflinePlayer(zone.ownerUuid());
+                }
+            }
+        }
+        OfflinePlayer offline = Bukkit.getOfflinePlayer(name);
+        return offline == null ? null : offline;
     }
 
     // ------------------------------------------------------------------
@@ -1275,6 +1402,9 @@ public final class RoyCoreCommand implements TabExecutor {
         for (int i = 1; i <= 7; i++) {
             plugin.configManager().send(sender, "roycore-help-" + i, Map.of());
         }
+        if (sender.hasPermission("roycore.cozy.use")) {
+            plugin.configManager().send(sender, "roycore-help-14", Map.of());
+        }
         if (sender.hasPermission("roycore.admin")) {
             plugin.configManager().send(sender, "roycore-help-8", Map.of());
             plugin.configManager().send(sender, "roycore-help-9", Map.of());
@@ -1319,6 +1449,9 @@ public final class RoyCoreCommand implements TabExecutor {
             if (sender.hasPermission("roycore.zone.use")) {
                 options.add("zone");
             }
+            if (sender.hasPermission("roycore.cozy.use")) {
+                options.add("cozy");
+            }
             if (sender.hasPermission("roycore.admin")) {
                 options.addAll(List.of("portal", "give", "reset", "town", "tower", "shop", "quest", "vault", "setspawn", "reload", "info"));
             }
@@ -1326,6 +1459,9 @@ public final class RoyCoreCommand implements TabExecutor {
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("zone") && sender.hasPermission("roycore.zone.use")) {
             return zoneTabComplete(sender, args);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("cozy") && sender.hasPermission("roycore.cozy.use")) {
+            return cozyTabComplete(sender, args);
         }
         if (!sender.hasPermission("roycore.admin")) {
             return List.of();
@@ -1395,6 +1531,32 @@ public final class RoyCoreCommand implements TabExecutor {
                 if (kind.equals("townportal") || kind.equals("town_portal")) {
                     return filter(List.of("--force"), args[3]);
                 }
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> cozyTabComplete(CommandSender sender, String[] args) {
+        if (args.length == 2) {
+            List<String> subs = new ArrayList<>(List.of("help", "anchor", "scan"));
+            if (sender.hasPermission("roycore.admin")) {
+                subs.addAll(List.of("info", "set-tier"));
+            }
+            return filter(subs, args[1]);
+        }
+        if (args.length == 3) {
+            String action = args[1].toLowerCase(Locale.ROOT);
+            if (action.equals("info") || action.equals("set-tier") || action.equals("settier")) {
+                if (!sender.hasPermission("roycore.admin")) {
+                    return List.of();
+                }
+                return filter(onlinePlayerNames(), args[2]);
+            }
+        }
+        if (args.length == 4 && sender.hasPermission("roycore.admin")) {
+            String action = args[1].toLowerCase(Locale.ROOT);
+            if (action.equals("set-tier") || action.equals("settier") || action.equals("set_tier")) {
+                return filter(List.of("0", "1", "2", "3", "4", "5"), args[3]);
             }
         }
         return List.of();

@@ -1,5 +1,5 @@
 # ============================================================
-#  RoyCore 1.7.6 설정 (Paper 26.3 / Java 25)
+#  RoyCore 1.8.0 설정 (Paper 26.3 / Java 25)
 #  - 모든 텍스트는 MiniMessage 문법(<gold>, <gray>, <bold> 등)을 사용합니다.
 #  - Material 이름은 https://jd.papermc.io/paper/26.3/org/bukkit/Material.html 기준입니다.
 #  - 포탈 목적지·마을 스팟·복귀 영역 좌표는 명령어로 SQLite에 저장됩니다.
@@ -13,6 +13,14 @@
 #    · 1.6.0(config-version 11) → config-v1.6.0.bak.yml (1.7.0에서 12로 올림)
 #    · 1.7.4(config-version 12) → config-v1.7.4.bak.yml (1.7.5에서 13으로 올림)
 #    · 1.7.5(config-version 13) → config-v1.7.5.bak.yml (1.7.6에서 14로 올림)
+#    · 1.7.6(config-version 14) → config-v1.7.6.bak.yml (1.8.0에서 15로 올림)
+#  - 1.8.0 변경: 아늑함(Cozy) 등급 — Homestead Phase 1 (cozy.* · roycore_cozy_status 테이블 · cozy-* 메시지 · config-version 14 → 15)
+#    · 침대 앵커(구역당 1개 · 발 위치 기준 · 파괴/폭발 시 자동 해제) · 앵커 중심 X/Z ±12 · Y -4..+8 25×13×25 분할 스캔(틱당 2,000블록)
+#    · 점수 100점: 지붕·채광 10(필수) + 조명 4×5 + 가구·수납·작업 3×10 + 장식·식물 2×10 + 구조 다양성 2×10
+#    · 등급 Lv.0 터전 ~ Lv.5 명가의 저택(20/38/54/70/85) · 지붕 미달 시 Lv.0 고정 · 모닥불 회복 배율 Lv.1~5 = 1.10/1.15/1.20/1.30/1.40
+#    · 외출 보너스 4종(ATTACK 공격력 +5% · DEFENSE 최대체력 +2.0 & 피해 -5% · MOBILITY 이속 +5% & 허기 -20% · XP Lv.5 전용 경험치 +10%)
+#      → Lv.2+ 본인 구역 침대 취침 충전 + 하루 2회(05:00 KST) · 20분(Lv.5 30분) · 만료/사망/탑 입장 시 해제
+#    · /roycore cozy(GUI) · /roycore cozy anchor|scan|info <player>|set-tier <player> <0-5> · 권한 roycore.cozy.use
 #  - 1.7.6 변경: 출석 상점 9×5(45칸) 레이아웃 개편 + '오늘의 식량 (일일 무료)' 추가
 #    · 2줄(10~16) 기존 유료 7종 유지 · 17번 무료 귀환주문서 제거(빈 칸) · 4줄 29번 무료 귀환주문서 이동 · 4줄 33번 오늘의 식량
 #    · attendance.shop.rows 3 → 5 · 하단 뒤로가기 버튼 18 → 36번(5줄 첫 칸)
@@ -59,7 +67,7 @@
 #    · 명령어 마을 이동 제한(본 월드 3개 차단, 분리 월드만 허용 · /portal back)
 #    · 경제 재조정: 특수 인챈트 북 100 · 귀환 주문서 10 · 마을 포탈 300 · 조합(제작) 불가(상점 구매 전용)
 # ============================================================
-config-version: 14
+config-version: 15
 
 # ------------------------------------------------------------
 # 디버그 로그 (1.5.2)
@@ -799,6 +807,195 @@ zones:
       - "asshole"
 
 # ------------------------------------------------------------
+# 아늑함(Cozy) 등급 (1.8.0 · Homestead Phase 1 · roycore_cozy_status 테이블)
+#  - 구역당 침대 앵커 1개(발 위치 기준) · 본인 구역 침대 취침 성공 시 미지정이면 자동 등록
+#  - 스캔: 앵커 중심 X/Z ±12 · Y -4..+8 (25×13×25=8,125블록) · 구역 밖 제외 · 언로드 청크는 건너뛰고 강제 로드 없음
+#  - 스캔 시점: ① 침대 취침 성공 직후 ② 수동 /roycore cozy scan(60초 쿨다운) ③ 하루 첫 코지 월드 입장 1회 (상시·주기 스캔 없음)
+#  - 점수 100점: 지붕·채광 10(필수, 미달 시 Lv.0 고정) + 조명 4×5 + 가구·수납·작업 3×10 + 장식·식물 2×10 + 구조 다양성 2×10
+#  - 같은 계열은 개수 무관 1종(16색 접두사 제거 · WALL_TORCH→TORCH · POTTED_*→POTTED · *_SIGN→SIGN · *_LEAVES→LEAVES 등)
+#  - 구조 계열 목록(cozy.categories.structure)은 계열 키(예: OAK, STONE_BRICK, TERRACOTTA)입니다. 흙·풀·돌·모래·자갈은 제외됩니다.
+#  - categories 목록 값은 Material 이름 또는 계열 키(BED · POTTED · CARPET · SIGN 등) 둘 다 가능합니다.
+# ------------------------------------------------------------
+cozy:
+  enabled: true
+  worlds:
+    - "Homestead"
+  # 하루 경계 기준 시각(시, KST) — 05:00 KST
+  day-reset-hour: 5
+
+  scan:
+    radius: 12                 # X/Z ±12 → 25×25
+    y-below: 4
+    y-above: 8                 # 25×13×25 = 8,125블록
+    blocks-per-tick: 2000      # 틱당 처리 블록 수(메인 틱 보호)
+    cooldown-seconds: 60       # 수동 스캔(/roycore cozy scan · GUI 재측정) 쿨다운
+    scan-on-first-homestead-entry: true
+    skip-unloaded-chunks: true # true: 언로드 열을 건너뛰고 '일부 미확인' 표시 · 어느 경우도 강제 로드하지 않음
+
+  roof:
+    coverage-radius: 4         # 반경 4 → 9×9=81열(구역 밖 제외)
+    min-coverage: 0.6          # 60% 이상 덮여야 함
+    min-block-light: 7         # 앵커 블록광(블록 발광) 최소값
+
+  points:
+    roof: 10
+    light:      { per-kind: 4, max-kinds: 5 }     # 20
+    furniture:  { per-kind: 3, max-kinds: 10 }    # 30
+    decoration: { per-kind: 2, max-kinds: 10 }    # 20
+    structure:  { per-kind: 2, max-kinds: 10 }    # 20
+
+  # 등급 문턱(min-score)과 모닥불 휴식 회복 배율(rest-heal-multiplier · 소유자·멤버 공유)
+  tiers:
+    "1": { min-score: 20, rest-heal-multiplier: 1.10 }
+    "2": { min-score: 38, rest-heal-multiplier: 1.15 }
+    "3": { min-score: 54, rest-heal-multiplier: 1.20 }
+    "4": { min-score: 70, rest-heal-multiplier: 1.30 }
+    "5": { min-score: 85, rest-heal-multiplier: 1.40 }
+
+  # 외출 보너스 4종 — Lv.2+ 본인 구역 침대 취침 성공으로 충전(boon_ready) + 하루 daily-uses 회(05:00 KST)
+  # 지속 20분(1200초) · Lv.5는 30분(1800초) · 만료/사망/탑 입장 시 해제 · 재접속 시 남은 시간만큼 유지
+  boon:
+    min-tier: 2
+    duration-seconds: 1200
+    max-tier-duration-seconds: 1800
+    daily-uses: 2
+    attack-percent: 5.0                        # ATTACK: 공격력 +5% (ATTACK_DAMAGE ADD_SCALAR)
+    defense-max-health: 2.0                    # DEFENSE: 최대 체력 +2.0 HP (1하트)
+    defense-damage-reduction-percent: 5.0      # DEFENSE: 받는 피해 -5%
+    mobility-speed-percent: 5.0                # MOBILITY: 이동속도 +5%
+    mobility-hunger-reduction-percent: 20.0    # MOBILITY: 허기(탈진) 감소 -20%
+    xp-percent: 10.0                           # XP: 경험치 획득 +10% (소수점 누적)
+    xp-min-tier: 5                             # XP는 Lv.5 전용
+    remove-in-tower: true                      # 탑 입장 시 RoyRPG가 clearActiveBoon 호출
+
+  normalize-color-prefixes: true
+  categories:
+    light:
+      - TORCH
+      - WALL_TORCH
+      - SOUL_TORCH
+      - SOUL_WALL_TORCH
+      - LANTERN
+      - SOUL_LANTERN
+      - CAMPFIRE
+      - SOUL_CAMPFIRE
+      - CANDLE
+      - GLOWSTONE
+      - SEA_LANTERN
+      - SHROOMLIGHT
+      - REDSTONE_LAMP
+      - END_ROD
+      - OCHRE_FROGLIGHT
+      - VERDANT_FROGLIGHT
+      - PEARLESCENT_FROGLIGHT
+      - JACK_O_LANTERN
+    furniture:
+      - BED
+      - CHEST
+      - TRAPPED_CHEST
+      - BARREL
+      - CRAFTING_TABLE
+      - FURNACE
+      - BLAST_FURNACE
+      - SMOKER
+      - CAULDRON
+      - WATER_CAULDRON
+      - BOOKSHELF
+      - CHISELED_BOOKSHELF
+      - LECTERN
+      - ANVIL
+      - CHIPPED_ANVIL
+      - DAMAGED_ANVIL
+      - SMITHING_TABLE
+      - GRINDSTONE
+      - STONECUTTER
+      - LOOM
+      - CARTOGRAPHY_TABLE
+      - FLETCHING_TABLE
+      - COMPOSTER
+      - JUKEBOX
+      - NOTE_BLOCK
+      - BREWING_STAND
+      - ENCHANTING_TABLE
+      - ENDER_CHEST
+      - RESPAWN_ANCHOR
+      - LODESTONE
+      - SHULKER_BOX
+    decoration:
+      - DANDELION
+      - POPPY
+      - BLUE_ORCHID
+      - ALLIUM
+      - AZURE_BLUET
+      - RED_TULIP
+      - ORANGE_TULIP
+      - WHITE_TULIP
+      - PINK_TULIP
+      - OXEYE_DAISY
+      - CORNFLOWER
+      - LILY_OF_THE_VALLEY
+      - SUNFLOWER
+      - LILAC
+      - ROSE_BUSH
+      - PEONY
+      - FLOWER_POT
+      - POTTED
+      - CARPET
+      - BANNER
+      - GLASS
+      - STAINED_GLASS
+      - GLASS_PANE
+      - STAINED_GLASS_PANE
+      - LADDER
+      - IRON_CHAIN
+      - DECORATED_POT
+      - SIGN
+      - LEAVES
+    # 내용물 있는 ITEM_FRAME / 장비 있는 ARMOR_STAND 만 1종으로 집계
+    decoration-entities:
+      - ITEM_FRAME
+      - GLOW_ITEM_FRAME
+      - ARMOR_STAND
+    # 구조 다양성 계열(계열 키) — 나무 수종·석재·테라코타·구리·콘크리트 등. 지형 블록(흙·풀·돌·모래·자갈) 제외
+    structure:
+      - OAK
+      - SPRUCE
+      - BIRCH
+      - JUNGLE
+      - ACACIA
+      - DARK_OAK
+      - MANGROVE
+      - CHERRY
+      - PALE_OAK
+      - BAMBOO
+      - CRIMSON
+      - WARPED
+      - STONE_BRICK
+      - BRICK
+      - MUD_BRICK
+      - RESIN_BRICK
+      - NETHER_BRICK
+      - END_STONE_BRICK
+      - DEEPSLATE_BRICK
+      - DEEPSLATE_TILE
+      - PRISMARINE
+      - PRISMARINE_BRICK
+      - DARK_PRISMARINE
+      - SANDSTONE
+      - QUARTZ
+      - QUARTZ_BRICK
+      - PURPUR
+      - BLACKSTONE
+      - BLACKSTONE_BRICK
+      - BASALT
+      - TERRACOTTA
+      - GLAZED_TERRACOTTA
+      - CONCRETE
+      - COPPER
+      - TUFF
+      - TUFF_BRICK
+
+# ------------------------------------------------------------
 # 메시지 (MiniMessage)
 # {placeholder}는 코드에서 치환됩니다.
 # ------------------------------------------------------------
@@ -1113,3 +1310,31 @@ messages:
   attendance-give-usage: "<yellow>/attendance give [플레이어] [수량]</yellow>"
   attendance-command-usage: "<yellow>/attendance [calendar|status|shop|withdraw <수량>|claim|give <플레이어> <수량>]</yellow>"
   attendance-error: "<red>처리 중 오류가 발생했습니다. 콘솔 로그를 확인하세요.</red>"
+
+  # ---- 1.8.0 아늑함(Cozy) 등급 · 침대 앵커 · 외출 보너스 4종 ----
+  roycore-help-14: "<yellow>/roycore cozy [anchor|scan|info <플레이어>|set-tier <플레이어> <0-5>]</yellow> <dark_gray>-</dark_gray> <gray>아늑함 등급·침대 앵커·외출 보너스 (1.8.0)</gray>"
+  cozy-usage: "<yellow>/roycore cozy [anchor|scan|info <플레이어>|set-tier <플레이어> <0-5>]</yellow>"
+  cozy-disabled: "<red>아늑함 기능이 비활성화되어 있습니다.</red> <gray>(cozy.enabled: false)</gray>"
+  cozy-db-error: "<red>아늑함 데이터 저장에 실패했습니다. 콘솔 로그를 확인하세요.</red>"
+  cozy-anchor-no-zone: "<red>{world} 월드에 본인 개인 구역이 없습니다.</red> <gray>코지 월드(기본 Homestead)에 구역을 먼저 만드세요.</gray>"
+  cozy-anchor-not-bed: "<red>본인 구역 안 침대 위에 서 있거나 침대를 바라보고 실행하세요.</red>"
+  cozy-anchor-registered: "<green>현재 침대를 아늑함 앵커로 등록했습니다.</green> <gray>({world} {x}, {y}, {z} · 재측정으로 점수를 갱신하세요)</gray>"
+  cozy-anchor-cleared: "<yellow>침대 앵커가 사라져 아늑함 등급이 초기화되었습니다.</yellow> <gray>({world} · 다시 침대를 등록하세요)</gray>"
+  cozy-scan-no-anchor: "<red>먼저 침대 앵커를 등록하세요.</red> <gray>(/roycore cozy anchor 또는 GUI의 「현재 침대 앵커 등록」)</gray>"
+  cozy-scan-started: "<gray>아늑함 측정을 시작했습니다...</gray>"
+  cozy-scan-cooldown: "<gray>다시 측정하려면 <yellow>{seconds}초</yellow> 후에 시도하세요.</gray>"
+  cozy-scan-done: "<green>아늑함 측정 완료:</green> <white>{tier_label}</white> <gray>({score}/100 · 지붕·채광 {roof} · 덮개 {coverage}% · 블록광 {light})</gray>"
+  cozy-scan-partial: "<gray>일부 청크가 로드되지 않아 건너뛰었습니다.</gray> <gray>(강제 로드하지 않음)</gray>"
+  cozy-boon-ready: "<green>아늑한 침대에서 푹 잤습니다. 외출 보너스를 선택할 수 있습니다!</green> <gray>(Lv.{tier} · 오늘 남은 횟수 {remaining}/{limit} · /roycore cozy)</gray>"
+  cozy-boon-activated: "<green>{boon} 효과를 받았습니다.</green> <gray>({minutes}분 · 오늘 남은 횟수 {remaining}/{limit})</gray>"
+  cozy-boon-locked: "<red>외출 보너스는 Lv.{min_tier} 이상 본인 구역 침대에서 취침해야 사용할 수 있습니다.</red>"
+  cozy-boon-tier-locked: "<red>{boon}은(는) Lv.{min_tier} 이상부터 사용할 수 있습니다.</red>"
+  cozy-boon-not-charged: "<red>취침으로 보너스를 충전해야 합니다.</red> <gray>(Lv.{required_tier}+ 본인 구역 침대에서 취침)</gray>"
+  cozy-boon-limit: "<red>오늘의 외출 보너스 횟수({limit}회)를 모두 사용했습니다.</red> <gray>05:00 KST에 초기화됩니다.</gray>"
+  cozy-boon-expired: "<gray>{boon} 효과가 만료되었습니다.</gray>"
+  cozy-boon-cleared: "<gray>{boon} 효과가 해제되었습니다.</gray>"
+  cozy-info: "<gray>{player}: <white>{tier_label}</white> ({score}/100) · 지붕 {roof} · 앵커 {anchor} · 보너스 {boon} (오늘 {used}/{limit} · 충전 {ready})</gray>"
+  cozy-set-tier-success: "<green>{player}의 아늑함 등급을 {tier_label}(으)로 설정했습니다.</green>"
+  cozy-set-tier-usage: "<yellow>/roycore cozy set-tier <플레이어> <0-5></yellow>"
+  # 1.8.0 ZoneGui 방명록 버튼 — 방명록 조회 시 서명 안내
+  zone-guestbook-sign-hint: "<gray>방문객은 구역 안에서 <white>/roycore zone sign <메시지></white> 로 방명록을 남길 수 있습니다.</gray>"

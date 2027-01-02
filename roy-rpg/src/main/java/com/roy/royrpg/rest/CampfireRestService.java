@@ -1,6 +1,7 @@
 package com.roy.royrpg.rest;
 
 import com.roy.royrpg.RoyRPGPlugin;
+import com.roy.royrpg.compat.CozyHook;
 import com.roy.royrpg.skill.SkillInputMode;
 import com.roy.royrpg.util.Msg;
 import java.util.List;
@@ -38,6 +39,10 @@ import org.bukkit.scheduler.BukkitTask;
  * {@code heal-interval-ticks}(0.15.3 기본 80틱 = 4초 · 0.15.2의 40틱에서 절반 속도)마다
  * {@code heal-amount}(기본 1.0 HP = 반 하트)를 회복합니다.
  * 영혼 모닥불({@code SOUL_CAMPFIRE})은 {@code heal * soul-campfire-multiplier}(기본 1.0) 배율을 적용합니다.</p>
+ *
+ * <p>0.15.4: 최종 회복량에 RoyCore 1.8.0 아늑함 모닥불 회복 배율
+ * {@code CozyHook.campfireMultiplier(player)} 를 곱합니다(구역 소유자·멤버 · Lv.1~5 = 1.10/1.15/1.20/1.30/1.40 ·
+ * RoyCore 미설치/구버전/구역 밖이면 1.0 폴백). 80틱 주기·heal-amount 1.0 은 그대로입니다.</p>
  *
  * <p>"전투 태세" 는 기존 {@link com.roy.royrpg.skill.SkillChainService}(스킬 모드 F 체인 · 사이드바 "스킬 모드: ON/OFF")
  * 토글에 연결합니다. {@code CombatState} 는 스킬 피해 계산 중에만 쓰는 스레드 로컬 문맥과 타격 시각(인챈트용)이라
@@ -211,6 +216,8 @@ public final class CampfireRestService implements Listener {
         if (hit.soul()) {
             heal *= plugin.rpgConfig().campfireRestSoulMultiplier();
         }
+        // 0.15.4: RoyCore 1.8.0 아늑함 등급 모닥불 회복 배율 (Lv.1~5 = 1.10~1.40 · 구역 소유자·멤버 · 없으면 1.0)
+        heal *= CozyHook.campfireMultiplier(player.getUniqueId());
         if (heal <= 0.0) {
             return false;
         }

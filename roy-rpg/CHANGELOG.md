@@ -1,3 +1,17 @@
+## 0.15.4 패치 요약 (0.15.3 → 0.15.4 — 아늑함(Cozy) 연동: 모닥불 회복 배율 · 탑 입장 시 외출 보너스 해제 · `config-version 28`)
+
+`RoyCore 1.8.0 연동 · RoyVisual 0.2.1 · RoyMob 0.3.1 무변경 · DB 변경 없음 · 리소스팩 무변경 · 새 config 키 없음`.
+
+| 항목 | 내용 |
+|---|---|
+| 모닥불 회복 배율 | `CampfireRestService.tickPlayer` 최종 회복량 `heal *= CozyHook.campfireMultiplier(player.getUniqueId())` 1줄 — 구역 소유자·멤버 공유 · Lv.1~5 = 1.10/1.15/1.20/1.30/1.40 · 80틱 주기·`heal-amount 1.0` 유지 · 구역 밖/Lv.0/RoyCore 구버전·미설치 시 1.0 폴백 |
+| 탑 입장 훅 | `TowerService.start` 성공 시 참가자 전원 `CozyHook.clearActiveBoon(uuid)` 호출(외출 보너스 해제 · `cozy.boon.remove-in-tower: false` 면 RoyCore가 no-op) |
+| `com.roy.royrpg.compat.CozyHook` | `RoyCorePlugin.instanceOrNull().getCozyApi()` 안전 리플렉션(`getCampfireMultiplier` · `clearActiveBoon`) · 실패 시 예외 없이 1.0/무시 폴백 · `available()` · `resetCache()` |
+| config | **`config-version 27 → 28`** — 0.15.3 config는 **`config-v0.15.3.bak.yml`** 자동 백업 후 교체 · 새 키 없음(`config.yml`은 0.15.4 문서 주석만) |
+| 검증 | `./gradlew clean build --offline` 성공 · Paper 26.3 build 278 **`T029Test` 155/155 PASS · 예외 0**(모닥불 배율 6단계 실측 Lv.0 1.00~Lv.5 1.40 · 멤버 공유 1.40 · 방문객/구역 밖 1.00 · 실시간 80틱 Lv.5 +1.40 HP · `CozyHook.clearActiveBoon` 해제 · `remove-in-tower:false` no-op · `CozyHook.available()` true) · **`T029OldCfgTest` 23/23 PASS**(0.15.3 config-version 27 SHA-256 `567fe30a…` 동일 백업 · config-version 28 · campfire 80·frontier-trader 유지) |
+
+---
+
 ## 0.15.3 패치 요약 (0.15.2 → 0.15.3 — Frontier 유랑 상인 `frontier-trader` + 모닥불 회복 절반 속도 80틱 · `config-version 27`)
 
 `RoyCore 1.7.6 · RoyVisual 0.2.1 · RoyMob 0.3.1 무변경 · DB 변경 없음` · 리소스팩 무변경.

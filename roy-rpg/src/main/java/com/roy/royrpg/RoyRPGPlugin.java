@@ -170,6 +170,7 @@ import org.bukkit.scheduler.BukkitTask;
 public final class RoyRPGPlugin extends JavaPlugin {
     /**
     /**
+     * 0.15.4 config-version 28 (0.15.3의 config-version 27은 config-v0.15.3.bak.yml로 백업 후 교체 — 새 키 없음: 모닥불 회복 배율 CozyApi 연동 · 탑 입장 시 외출 보너스 해제 · DB 변경 없음).
      * 0.15.3 config-version 27 (0.15.2의 config-version 26은 config-v0.15.2.bak.yml로 백업 후 교체 — frontier-trader.* 신규 키 · trader-* 메시지 · campfire-rest.heal-interval-ticks 40 → 80 · DB 변경 없음).
      * 0.15.2 config-version 26 (0.15.1의 config-version 25는 config-v0.15.1.bak.yml로 백업 후 교체 — campfire-rest.* 신규 키 · messages.campfire-rest-actionbar · DB 변경 없음).
      * 0.15.1 config-version 25 (0.15.0의 config-version 24는 config-v0.15.0.bak.yml로 백업 후 교체 — special.elite.visual.glowing 기본값 true → false · DB 변경 없음).
@@ -193,7 +194,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
      * 0.2.1(config-version 3)은 config-v0.2.1.bak.yml, 0.2.0(config-version 2)은 config-v0.2.0.bak.yml,
      * 0.1.0(config-version 1)은 config-v0.1.0.bak.yml로 자동 백업 후 새 기본값으로 교체합니다.
      */
-    public static final int CURRENT_CONFIG_VERSION = 27;
+    public static final int CURRENT_CONFIG_VERSION = 28;
 
     private static volatile RoyRPGPlugin instance;
 
@@ -787,6 +788,7 @@ public final class RoyRPGPlugin extends JavaPlugin {
                 : version == 24 ? "config-v0.15.0.bak.yml"
                 : version == 25 ? "config-v0.15.1.bak.yml"
                 : version == 26 ? "config-v0.15.2.bak.yml"
+                : version == 27 ? "config-v0.15.3.bak.yml"
                 : "config-v" + version + ".bak.yml";
         File backup = new File(getDataFolder(), backupName);
         try {
